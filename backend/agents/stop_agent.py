@@ -298,7 +298,7 @@ def build_stop_state(
 # ---------------------------------------------------------------------------
 
 
-class SignalStatus(str, Enum):
+class SignalStatus(Enum):
     """What ORBIT currently believes about one person (one token) at a stop + route.
 
     ``WAITING`` and ``LEFT_BEHIND`` both count as waiting — a left-behind person is
@@ -306,6 +306,10 @@ class SignalStatus(str, Enum):
     them. ``ASSUMED_BOARDED`` is the one status that does not count. One record per
     token means one token is never counted more than once at a stop and route
     (01 "One phone is one person"; TC150).
+
+    A plain ``Enum`` on purpose (Block 1 Testing Session): members compare only by
+    identity, never with ``<`` / ``>`` and never equal to a raw string, so no rule can
+    come to depend on how the values happen to sort.
     """
 
     WAITING = "waiting"
@@ -313,7 +317,7 @@ class SignalStatus(str, Enum):
     LEFT_BEHIND = "left_behind"
 
 
-class SignalType(str, Enum):
+class SignalType(Enum):
     """The three app signals (01 "One phone is one person"; `demand/signal`).
 
     ``INITIAL`` — "I'm waiting": a new person, or nothing if ORBIT already has them.
@@ -321,6 +325,10 @@ class SignalType(str, Enum):
     person. ``TRANSFER`` — "I've arrived here by changing bus": likewise an update;
     the move out of the other book is :func:`apply_signal_anywhere`. Neither update ever adds a second
     person.
+
+    A plain ``Enum``, like :class:`SignalStatus`: an incoming message is parsed with
+    ``SignalType(value)`` (Block 5), and members are never ordered or compared with
+    raw strings.
     """
 
     INITIAL = "initial"
