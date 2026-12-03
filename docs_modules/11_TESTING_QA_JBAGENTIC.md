@@ -150,7 +150,7 @@ Before this call, three reports were reviewed: coverage as a necessary-but-weak 
 
 Surfaced in the call but not answered. Worth keeping visible for the next conversation with Huiming rather than something to resolve solo:
 
-- What exact CI thresholds (coverage %, mutation kill rate, allowed flaky-test rate) should gate an agent PR merge?
+- What exact CI thresholds (coverage %, mutation kill rate, allowed flaky-test rate) should gate an agent PR merge? *(For ORBIT: answered by the quality gate — Samy picks them from measured numbers; see above.)*
 - How should tests tie back to requirements/specs, so an agent can check a test actually verifies a functional requirement — not just that it passes? (Spec-driven testing.) *(Nov 2026: ORBIT now has a concrete hook for this — every test case in `01` names a requirement ID from `14_SYSTEM_REQUIREMENTS.md`. Worth showing Huiming.)*
 - What CI strategy keeps mutation testing practical at PR-level for ORBIT specifically (targeted/diff mutation, sampling, parallelization)?
 - How much of this can be automated across different repo layouts/languages vs. needing repo-specific setup? (ORBIT spans Python + JS — a live test of exactly this question.)
@@ -163,6 +163,20 @@ Surfaced in the call but not answered. Worth keeping visible for the next conver
 - Excalidraw diagram (Huiming, shared in this call): https://excalidraw.com/#json=SFjVytcm2B6EwbmHQ9Lbx,NsTc_cdN1YWjuvs5jjq89Q
 - "Factory AI" — referenced as an existing "software factory" / early coding-agent-with-monitoring concept (name only, not independently verified).
 - Stripe "Minion" — referenced as a production example of agent-assisted development (name only, not independently verified).
+
+---
+
+## The quality gate — adopted 3 Dec 2026
+
+Samy refined the testing approach from this collaboration into his **Gate Master Prompt** (a claude.ai artifact; tried first on another of his projects, where it worked well) — the latest version of the JB Agentic framework. ORBIT adopted it on 3 Dec 2026. ORBIT's copy, with its setup table filled in, is **`15_GATE_MASTER_PROMPT.md`**.
+
+What it adds to what this module already describes:
+- **One command, two speeds.** A fast gate on every change (mutation only on the files touched, within about 10 minutes) and a full gate at the end of each block.
+- **Checks in a fixed order, cheapest first:** gate integrity → lint → tests → flaky check → coverage → mutation → requirement link.
+- **The owner sets the pass marks, after measuring.** This settles the open question below about CI thresholds: Samy picks them from the Stage 0 numbers, with "never worse than the baseline" as the rule that always holds.
+- **An exclusions file** that records every approved equivalent mutant or skip, with its reason and who approved it — the 181 Block 1 acceptances are its first rows.
+- **Every test names its requirement** — ORBIT's TC and requirement IDs already make this possible.
+- **The agent may never change the gate to pass the gate.**
 
 ---
 

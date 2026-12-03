@@ -14,7 +14,7 @@
 ### What it is
 A directed, weighted graph of UTM Skudai's shuttle roads. Directed because some campus roads are one-way. Each edge carries a base travel time in minutes.
 
-The route map is real data, not simulation. From Block 0 it sits in `backend/simulation/campus_graph.py`; because agent code must not import from `simulation/`, moving it is on Block 2's list.
+The route map is real data, not simulation. It lives in `backend/route_map/campus_graph.py` (moved from `simulation/` in Block 2 task 1, 3 Dec 2026); a guard test stops agent code from importing the simulator.
 
 The map is a set of route subgraphs, not one mesh. A Bus E bus only ever drives Bus E's path. **No rerouting.** A spare on an extra trip for Bus E drives Bus E's normal path.
 
