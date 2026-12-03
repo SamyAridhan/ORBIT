@@ -26,7 +26,7 @@
 
 - Active branch: **`claude/funny-knuth-w6dibj`** on `origin` (`github.com/SamyAridhan/ORBIT`).
 - `main` is at **`8b005cc`** (Block 0 merged, 3 Oct 2026).
-- The working branch is ahead of `main`; tip reported as **`d3ae24d`** (15 Nov 2026).
+- The working branch is ahead of `main`; tip reported as **`854e5e0`** (Block 1 Testing Session, late Nov 2026).
 - Always `git fetch origin` before trusting a local `git log`. Check out the working branch, not `main`, for Block 1+ commits. `main` gets a merge at each block end.
 
 ---
@@ -46,7 +46,7 @@
 |---|---|
 | 0 — Environment and Bus E route map | Complete (on `main`, `8b005cc`) |
 | ★ Whole-system design review | **Done** (17 Oct – 11 Nov 2026). Design locked; modules updated 13 Nov |
-| 1 — Stop Agent | All 8 tasks built — Tasks 1–7 confirmed; Task 8 built (reported `d3ae24d`, pushed). Next: the Block 1 Testing Session |
+| 1 — Stop Agent | All 8 tasks confirmed. Testing Session run (reported `c057de8`, `2d25771`, `854e5e0`, pushed); waiting on Samy's review of the accepted mutants, then merge to `main` |
 | 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Not started |
 | 3 — Bus Agent: state, sources, driver answers | Not started |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
@@ -107,29 +107,41 @@ Effect on built code:
 - [x] **Task 5 — Signal types and the lost-track rule.** `SignalType` (`initial` / `still_waiting` / `transfer`) through one entry point `apply_signal(...)`. Unknown or expired token, any type → one `WAITING` record. `ASSUMED_BOARDED`, any type → restored as one person, start time kept. Known person + `initial` → nothing changes. Two times on the record: `started_waiting_at` and `last_heard_at`. One constant, `SIGNAL_EXPIRY`. TC150 as a Hypothesis `RuleBasedStateMachine`. — TC103, TC150, TC151, TC152. *`1d67a2e` — confirmed on origin.*
 - [x] **Task 6 — After the bus leaves.** Shared contract `backend/contracts/departure.py` (`DepartureFacts`, `TurnedAway`, `DepartureSnapshot`). `record_departure(book, facts, flagged=False)`: snapshot first, then mark who is assumed boarded — only people already waiting; all of them without a door counter, the `boarded` longest-waiting with one. A repeated departure message changes nothing. Attach rule in `apply_signal`: most recent departure that left **full** at or after `started_waiting_at`; none → stays `WAITING`. Live map (`left_behind_by_departure(book)`) moves a person to the last full bus that left them; each snapshot keeps the set of tokens that tapped against it (only grows; only the count is published). `state_from_book` feeds `StopState`. `prune_departures` forgets departures 30 minutes old. — TC110, TC142, TC143, TC153 (record half), TC154. *`03c0846` — confirmed on origin. An "I'm waiting" tap that restores an assumed-boarded person is also recorded as left behind (Samy: yes).*
 - [x] **Task 7 — Strange-count flag (rule layer).** `is_strange_count(count, expected)`: more than 3× `expected` **and** at least 10 people (`STRANGE_COUNT_MULTIPLIER`, `STRANGE_COUNT_MINIMUM`, placeholders in `config/thresholds.py`). `expected is None` → never flagged; `expected = 0` is a real number (ten people where nobody was expected is flagged); a negative `expected` raises. Feeds `StopState.flagged` and `flagged_at_departure` (the count at the moment the bus left). The caller's own flag is OR-ed with the rule, leaving room for Block 11. The count is never changed. — TC105. *`176983d` — confirmed on origin.*
-- [ ] **Task 8 — One person, one book at a time.** `apply_signal_anywhere(books, stop_id, corridor_id, token, type, now, destination)` over books keyed by `(stop_id, corridor_id)`: removes the token from every other book, then applies the signal to the target (a moved person gets one fresh `WAITING` record, so no earlier bus at the new stop can be blamed). `remove_token`, `books_holding`, `book_key`. The old book's departure history is untouched. A missing target book is created; a token found in two books ends in the target only; a book filed under the wrong key raises. Linear scan for now (an index is Block 5's call). — TC109, TC156. *Built, reported `d3ae24d`, pushed. Tick once a later session fetch-confirms.*
+- [x] **Task 8 — One person, one book at a time.** `apply_signal_anywhere(books, stop_id, corridor_id, token, type, now, destination)` over books keyed by `(stop_id, corridor_id)`: removes the token from every other book, then applies the signal to the target (a moved person gets one fresh `WAITING` record, so no earlier bus at the new stop can be blamed). `remove_token`, `books_holding`, `book_key`. The old book's departure history is untouched. A missing target book is created; a token found in two books ends in the target only; a book filed under the wrong key raises. Linear scan for now (an index is Block 5's call). — TC109, TC156. *`d3ae24d` — confirmed on origin.*
 
-**Testing Session (GATE):**
-- [ ] Coverage check on the Stop Agent module (a floor, not a target)
-- [ ] First Hypothesis property test — "the level never goes down when the count goes up" (the `IntEnum` was built for this)
-- [x] Second property — "one person is never counted at two stops at once" — *built early with Task 8 as a three-book `RuleBasedStateMachine` (`d3ae24d`; 200 × 50 committed, a one-off 2,000 × 50 found nothing)*
-- [x] Third property — "one token is never counted more than once at a stop and route", across any mix of `initial`, `still_waiting` and `transfer` signals — *built early with Task 5 as a `RuleBasedStateMachine` (`1d67a2e`); extend it when Task 6 adds departures*
-- [ ] Choose the mutation tool (MutPy or cosmic-ray), note why, confirm it runs here. **First check whether either runs on Python 3.11 at all** — MutPy has not been maintained for years. If neither runs cleanly, report what does instead of forcing one.
-- [ ] **Mutation run executed and its survivors triaged** — record the kill rate as the first baseline; kill each survivor with a test or accept it with a one-line reason
-- [ ] Flaky-test check (random order, repeated runs) before trusting the mutation score
-- [ ] Compare with the 14 hand-made mutants from Tasks 6–8 (all killed, each against an unmutated control copy). Survivors the tool finds that the hand-made ones missed are the result this session is for
-- [ ] **Merge to `main`** once every box above is ticked (module 13: merge at the end of each block)
+**Testing Session (GATE):** run by Coddy after 15 Nov 2026. Boxes marked *reported* are done in commits `c057de8`, `2d25771`, `854e5e0` (pushed) and get ticked when a later session fetch-confirms them.
+- [ ] Coverage check — *reported:* `contracts/departure.py` 100% lines and branches; `agents/stop_agent.py` 100% lines, 63 of 64 branches, and the missing branch (a late-arriving older departure message) is now covered
+- [ ] First Hypothesis property test — "the level never goes down when the count goes up" — *reported (`c057de8`), plus a companion "one more person moves the level up by at most one band", with the 4 / 15 / 30 boundaries pinned because the sampled version missed a mutant*
+- [x] Second property — "one person is never counted at two stops at once" — *three-book `RuleBasedStateMachine`, `d3ae24d` (confirmed)*
+- [x] Third property — "one token is never counted more than once at a stop and route" — *`RuleBasedStateMachine`, `1d67a2e`, extended in Task 6 (confirmed)*
+- [ ] Mutation tool — *reported:* **cosmic-ray 8.9.0**. MutPy 0.6.1 installs but does not run on Python 3.11 (8 of 9 mutants crash with an `AttributeError`; its one "survivor" fails 6 of 7 tests when applied by hand). Config `backend/cosmic-ray.toml` (fixed test order, fixed Hypothesis seed); triage script `backend/tools/cr_triage.py`
+- [ ] Flaky-test check — *reported:* 12 random orders of the full suite, 5 extra seeds of the state machines, 5 more orders after the new tests; all passed
+- [ ] **Mutation run and triage** — *reported:* 574 mutants (554 Stop Agent, 20 contract), unmutated control first. **First baseline: 385 killed (67.1% raw; 94.1% leaving out type-hint mutants; 100% of the mutants not proposed as equivalent).** 22 real gaps found and killed with new tests. **189 survivors proposed as accepted — under review by Samy and Chatty; the box is ticked only after that review** (list in Status below)
+- [ ] Compare with the 14 hand-made mutants — *reported:* on every line the hand-made ones touched, cosmic-ray's mutants were all killed except one (L756, now killed). cosmic-ray cannot express statement deletion or multi-part edits. It found 22 gaps the hand-made ones missed, all at the edges: zero values, scan order and ties, value vs identity, immutability, signature shape
+- [ ] **Merge to `main`** once every box above is ticked (module 13)
 
 > No numeric pass mark is set on purpose. The threshold is an open question with Huiming (`11`).
-> This first session's goal is the baseline and learning the tooling.
+> The first baseline is recorded above; the type-hint noise is why a raw kill rate alone is misleading.
 
-**Status:** All 8 tasks built (15 Nov 2026). Tasks 1–7 confirmed on origin (`176983d`); docs syncs up to `e5c5e7e` confirmed, `53d3e23` reported and pushed. **Task 8 built and pushed (`d3ae24d`, reported): 198 tests green** (13 graph + 7 contract + 178 stop-agent, 25 new). Five more hand-made mutants, all killed against an unmutated control copy — 14 across Tasks 6–8. Three of the Testing Session's property tests already exist (one token one person; one person one stop; the attach bound). **Open with Samy, not needed until Block 5:** what to do with a delayed or out-of-order signal that would move a person back to a stop they have left (Coddy, 15 Nov). Today the latest signal processed wins, and a test pins that. Next: the Block 1 Testing Session.
+**Status:** All 8 tasks confirmed on origin (`d3ae24d`); docs syncs up to `53d3e23` confirmed, `7f83f06` reported and pushed. **Testing Session run; 213 tests green** after the new kill tests. `requirements.txt` is now runtime only; test tools moved to `requirements-dev.txt`. One harness incident, handled: the background mutation job hit its time limit at 452 of 574 and left a mutant in the scratch copy; the copy was restored from the repo and the control re-run before resuming, so every result comes from clean source.
+
+**Proposed accepted (equivalent) mutants — under review:**
+1. **165 type-hint mutants.** Hints are stored as text (`from __future__ import annotations`) and never evaluated. *Re-check in Block 6:* if FastAPI or pydantic ever evaluates these classes' hints, they become live.
+2. **8 × `is` → `==` / `!=` on enum members.** Always agree for enums.
+3. **8 × ordering mutants on enums** (`is X` → `<=`, …). Equivalent only because of how the values happen to sort. *Chatty suggests removing them instead*: drop the `str` mixin from `SignalStatus` and `SignalType`, so ordering raises and these become kills.
+4. **5 × "nothing changed" checks** in `expire_signals` / `prune_departures` (`==` → `>=`, `>`, `is`). *Re-check in Block 5:* if anything uses "the same object came back" to skip a publish, the `is` variants become real.
+5. **2 × redundant negative-count guards** (L265, L267). A later step raises the same error; the guards stay as documentation and protection.
+6. **1 × `and` → `or`** in `left_behind_by_departure`, equivalent under the invariant the state machines check after every step.
+
+Still open with Samy, not needed until Block 5: delayed signals (Block 5 list). Next: Samy's review of the list above → merge to `main` → Block 2.
 
 ---
 
 ## Block 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule
 
 Data foundations. Small, and safe to do before anything else changes.
+
+**Suggested order** (Chatty; Coddy may propose another): (1) move the route map out of `simulation/`, with the "interchange node is a routing word" note; (2) the ETA rule — `get_eta` on `base_time`, delete `update_edge_weights()` and its test in the same commit; (3) Bus E's second path; (4) the return leg; (5) the timetable file; (6) the fleet file; (7) `backend/demand/`, the expected-number model.
 
 - [ ] Bus E second path: CP → Jalan Amal → KTC for E2/E4/E6; E1/E3/E5 keep CP → N24 → KTC. Each bus carries a `path_variant`. — TC137
 - [ ] Bus E return leg (Cluster → … → KDOJ) so a simulated bus can run its 60-minute cycle. Stop order is an assumption until Samy supplies it.

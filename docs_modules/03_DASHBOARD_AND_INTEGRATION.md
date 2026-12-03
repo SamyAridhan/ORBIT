@@ -256,7 +256,11 @@ backend/
 │   ├── fleet.json
 │   └── scenarios.json
 ├── tests/
-└── requirements.txt
+├── tools/
+│   └── cr_triage.py            # sorts cosmic-ray survivors (type hints / to judge by hand)
+├── cosmic-ray.toml             # re-runnable mutation config
+├── requirements.txt            # runtime only
+└── requirements-dev.txt        # test tools: pytest, Hypothesis, cosmic-ray, coverage
 ```
 
 **`agents/` never imports from `simulation/`.** The simulator feeds the system through the same interfaces real sources use; agent code must not know it exists.

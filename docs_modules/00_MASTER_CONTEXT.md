@@ -13,7 +13,7 @@
 
 - **PSM1 is complete and submitted.** The thesis is not edited.
 - **Now:** industrial training (Sept 2026 – Feb 2027). Development happens on weekends. PSM2 runs March – July 2027.
-- **Build:** Block 0 is on `main` (`8b005cc`). **The build resumed on 13 Nov 2026.** Coddy synced `docs_modules/` and reworked the Stop Agent to the new design: Task 1 kept; Tasks 2R, 3R and 9 built and confirmed (`81b6e75` on `claude/funny-knuth-w6dibj`); Tasks 4 to 8 built — the waiting count from app taps, the signal types with the lost-track rule, what happens to the count when a bus leaves, the strange-count flag, and one person at one stop at a time (`176983d` confirmed; `d3ae24d` reported, pushed; 198 tests). **All 8 Block 1 tasks are built.** Next: the first Testing Session.
+- **Build:** Block 0 is on `main` (`8b005cc`). **The build resumed on 13 Nov 2026.** Coddy synced `docs_modules/` and reworked the Stop Agent to the new design: Task 1 kept; Tasks 2R, 3R and 9 built and confirmed (`81b6e75` on `claude/funny-knuth-w6dibj`); Tasks 4 to 8 built — the waiting count from app taps, the signal types with the lost-track rule, what happens to the count when a bus leaves, the strange-count flag, and one person at one stop at a time (`176983d` confirmed; `d3ae24d` reported, pushed; 198 tests). **All 8 Block 1 tasks are confirmed, and the first Testing Session has run** (cosmic-ray; first mutation baseline recorded; 22 gaps found and closed; 213 tests). Waiting on Samy's review of the mutants proposed as harmless, then merge to `main` and Block 2.
 - **Design:** locked 11 Nov 2026. Modules updated 13 Nov 2026.
 - **13 Nov 2026, confirmed by Samy:** the small rules filled in while writing the modules (tracker 3.15), and the student adoption plan (below; tracker 3.14). New Project instructions are pasted in.
 - **13 Nov 2026 (afternoon), refined with Samy after Coddy's sync report:** three ways to know people were left behind (the driver is asked, not expected to remember); a late "still waiting" tap always counts; holding needs real GPS (tracker 3.16–3.17).
@@ -214,7 +214,7 @@ The PSM1 use case map (UC1–UC12) was accepted by the panel and is part of the 
 | Student app | Frontend | React 18 + Vite PWA | Prototype built (old flow) |
 | Student app | Stop detection | Browser Geolocation + server-side geofence check | Prototype only |
 | Driver mode | Screen inside the PWA | React | Not built |
-| Backend | Agents | Python 3.11+ (suite has passed on 3.11.18 and 3.12.10; no repo pin) | Stop Agent complete: all 8 Block 1 tasks built |
+| Backend | Agents | Python 3.11+ (suite has passed on 3.11.18 and 3.12.10; no repo pin) | Stop Agent complete: all 8 Block 1 tasks built and through the Testing Session |
 | Backend | Messaging | Eclipse Mosquitto (MQTT), paho-mqtt 2.1.0 | Dependency only |
 | Backend | Route map | NetworkX 3.6.1 (DiGraph, Dijkstra) | Bus E, one path built |
 | Backend | Strange-count check | scikit-learn Isolation Forest | Not built |
@@ -222,7 +222,7 @@ The PSM1 use case map (UC1–UC12) was accepted by the panel and is part of the 
 | Dashboard | Frontend | React 18 + Vite | Static-replay prototype (old flow) |
 | Bus position | Sources | PAJ GPS → driver device → timetable estimate | Simulated |
 | Database | Persistence | SQLite | Not built |
-| Tests | Tooling | pytest, Hypothesis, MutPy or cosmic-ray | pytest and Hypothesis 6.170.15 in use (198 passing; two state-machine property tests — one book, and three books — and four properties on the strange-count flag) |
+| Tests | Tooling | pytest, Hypothesis 6.170.15, cosmic-ray 8.9.0 (MutPy does not run on Python 3.11); test tools in `requirements-dev.txt` | 213 passing; first mutation baseline 385 / 574 killed (67.1% raw, 94.1% without type-hint mutants) |
 
 ---
 

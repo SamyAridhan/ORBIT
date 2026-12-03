@@ -130,7 +130,7 @@ Before this call, three reports were reviewed: coverage as a necessary-but-weak 
 
 **Samy:**
 - Continue building the MAS backend with testability as an explicit design concern for the rule-heavy logic.
-- Experiment with Hypothesis (property-based) and a Python mutation-testing tool (MutPy or cosmic-ray) on ORBIT once there's real code to test against.
+- Experiment with Hypothesis (property-based) and a Python mutation-testing tool (MutPy or cosmic-ray) on ORBIT once there's real code to test against. *(Done in the Block 1 Testing Session: cosmic-ray chosen, MutPy does not run on Python 3.11 — see "First Testing Session" above.)*
 - Weekend-paced, part-time — consistent with the existing internship constraint (`00_MASTER_CONTEXT.md`).
 - Share progress with Huiming informally; no fixed cadence.
 
@@ -163,6 +163,32 @@ Surfaced in the call but not answered. Worth keeping visible for the next conver
 - Excalidraw diagram (Huiming, shared in this call): https://excalidraw.com/#json=SFjVytcm2B6EwbmHQ9Lbx,NsTc_cdN1YWjuvs5jjq89Q
 - "Factory AI" — referenced as an existing "software factory" / early coding-agent-with-monitoring concept (name only, not independently verified).
 - Stripe "Minion" — referenced as a production example of agent-assisted development (name only, not independently verified).
+
+---
+
+## First Testing Session — Block 1, Stop Agent (Nov 2026)
+
+What actually happened when the testing approach above met real code. Run by Coddy on `agents/stop_agent.py` and `contracts/departure.py`, Python 3.11. Commits `c057de8`, `2d25771`, `854e5e0`.
+
+**Tools**
+- **MutPy does not run on Python 3.11.** It installs, then most mutants crash (an `AttributeError` that points at how it loads mutated modules, which `@dataclass` needs). Its one reported "survivor" failed 6 of 7 tests when applied by hand — so its score would have been wrong, not just missing.
+- **cosmic-ray 8.9.0 runs cleanly** and is the tool going forward. Config in `backend/cosmic-ray.toml`; a triage script that sorts survivors in `backend/tools/cr_triage.py`.
+- Test-only tools now live in `requirements-dev.txt`; `requirements.txt` is what a deployed backend needs.
+- 574 mutants at about 9 seconds of test suite each: roughly 30–80 minutes. Relevant to the open question about mutation testing at pull-request level.
+
+**Order that worked:** coverage → remaining property tests → flaky check (12 random orders, extra state-machine seeds) → **an unmutated control run** → mutation run → triage every survivor.
+
+**Baseline:** 385 of 574 killed after triage.
+- **67.1% raw** — misleading on its own: 165 of the survivors are mutants inside type hints that Python never evaluates.
+- **94.1%** leaving out the type-hint mutants.
+- **100%** of the mutants not proposed as equivalent.
+
+**Lessons worth taking to Huiming:**
+1. **A raw kill rate is not a usable CI threshold.** Here, 29% of all mutants sat in code that never runs. A gate on the raw number would either be set uselessly low or fail forever. Filtering equivalent noise has to come before any threshold — this directly informs the open question about CI thresholds below.
+2. **Always run an unmutated control first.** Twice in this project a harness fault made "every mutant survived" look identical to "nothing ran" (a missing folder in the scratch copy in Task 7; a killed background job leaving a mutant in the copy in this session). The control is what tells them apart.
+3. **Hand-made and tool mutants cover different ground, with little overlap.** 14 hand-made mutants (Tasks 6–8) targeted the rule each task had just built; all were killed. The tool found 22 real gaps the hand-made ones missed, all at the edges — zero values, scan order and ties, value vs identity, immutability, function signature shape. The tool, in turn, cannot express statement deletion or multi-part changes that the hand-made ones could.
+4. **A sampled property test can miss a boundary.** The "level never goes down" property missed a mutant until the 4 / 15 / 30 boundaries were pinned as explicit cases. Hypothesis plus explicit edge cases, not instead of them.
+5. **Accepting a mutant is a decision about what the tests are allowed to miss**, so it is reviewed, not decided by the tool runner. Some acceptances are conditional — type-hint mutants become live if a framework evaluates hints; "same object back" mutants become live if code relies on identity — and are written down with the block where they need a re-check.
 
 ---
 
