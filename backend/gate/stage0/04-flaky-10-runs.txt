@@ -1,0 +1,19 @@
+$ for seed in 101..110: venv/bin/python -m pytest -q -p no:cacheprovider -p randomly --randomly-seed=$seed --junitxml=run-$seed.xml
+
+seed 101: 217 passed in 5.97s   [6.4 s wall]
+seed 102: 217 passed in 6.63s   [7.1 s wall]
+seed 103: 217 passed in 6.83s   [7.2 s wall]
+seed 104: 217 passed in 6.03s   [6.5 s wall]
+seed 105: 217 passed in 6.36s   [6.9 s wall]
+seed 106: 217 passed in 6.72s   [7.2 s wall]
+seed 107: 217 passed in 6.31s   [6.8 s wall]
+seed 108: 217 passed in 6.21s   [6.6 s wall]
+seed 109: 217 passed in 6.99s   [7.5 s wall]
+seed 110: 217 passed in 6.65s   [7.0 s wall]
+
+===== per-test comparison across the 10 runs =====
+runs: 10; distinct tests seen: 217; tests in every run: 217
+tests that flipped: 0
+skipped anywhere: 0 | failed anywhere: 0
+
+[total 69.4 s]

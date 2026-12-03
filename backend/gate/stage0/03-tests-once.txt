@@ -1,0 +1,15 @@
+$ venv/bin/python -m pytest -q -p no:cacheprovider -p no:randomly --durations=5
+
+........................................................................ [ 33%]
+........................................................................ [ 66%]
+........................................................................ [ 99%]
+.                                                                        [100%]
+============================= slowest 5 durations ==============================
+3.10s call     tests/test_stop_agent.py::TestTC150OneTokenOnePerson::runTest
+2.23s call     tests/test_stop_agent.py::TestOnePersonOneBook::runTest
+0.09s call     tests/test_stop_agent.py::test_property_raising_the_count_never_unflags_it
+0.06s call     tests/test_stop_agent.py::test_property_the_flag_never_changes_the_count
+0.06s call     tests/test_stop_agent.py::test_property_a_lower_expected_never_unflags_it
+217 passed in 6.09s
+
+[exit 0; 6.5 s]

@@ -1,0 +1,19 @@
+$ venv/bin/coverage run --branch --source=agents,contracts,route_map -m pytest -q -p no:cacheprovider -p no:randomly
+$ venv/bin/coverage report -m
+
+217 passed in 15.56s
+Name                        Stmts   Miss Branch BrPart  Cover   Missing
+-----------------------------------------------------------------------
+agents/stop_agent.py          189      0     64      0   100%
+contracts/departure.py         36      0      4      0   100%
+route_map/campus_graph.py      17      0      4      0   100%
+-----------------------------------------------------------------------
+TOTAL                         242      0     72      0   100%
+
+per file (lines covered/total, branches covered/total, missing):
+  agents/stop_agent.py         lines 189/189 (100.0%)  branches 64/64 (100.0%)  missing lines [] missing branches []
+  contracts/departure.py       lines 36/36 (100.0%)  branches 4/4 (100.0%)  missing lines [] missing branches []
+  route_map/campus_graph.py    lines 17/17 (100.0%)  branches 4/4 (100.0%)  missing lines [] missing branches []
+  TOTAL lines 242/242, branches 72/72, combined 100.0%
+
+[16.5 s]
