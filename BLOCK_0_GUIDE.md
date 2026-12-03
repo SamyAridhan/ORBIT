@@ -172,6 +172,9 @@ pip install networkx
 ```
 
 Create `backend/simulation/campus_graph.py`:
+
+> **Moved in Block 2 (Dec 2026):** the file now lives at `backend/route_map/campus_graph.py`
+> and is imported as `from route_map.campus_graph import …`. The paths below are as they were in Block 0.
 ```python
 import networkx as nx
 

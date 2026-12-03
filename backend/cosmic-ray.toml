@@ -1,5 +1,5 @@
 # Mutation testing for the Block 1 Testing Session (module 11; module 12 Block 1).
-# Scope: the Stop Agent and the departure contract. campus_graph.py is left out
+# Scope: the Stop Agent and the departure contract. route_map/campus_graph.py is left out
 # (Block 0 data, rewritten in Block 2).
 #
 # Run from backend/ with the dev venv active, ideally in a scratch copy of the tree

@@ -70,7 +70,7 @@ placeholders, never presented as settled:
 - Python 3.11+, type hints on signatures (tests pass on 3.11; a 3.12 venv is also fine)
 - Small, single-responsibility functions — easy to property-test
 - Tests alongside every task (pytest, in `backend/tests/`). Run from `backend/` with flat imports
-  (`from agents.stop_agent …`, `from simulation.campus_graph …`; no `__init__.py`).
+  (`from agents.stop_agent …`, `from route_map.campus_graph …`; no `__init__.py`).
 - Testing Session (coverage, Hypothesis, mutation run, flaky check) at the END of each block.
   Dev venv: `pip install -r requirements-dev.txt` (runtime deps stay in `requirements.txt`).
   Mutation tool: cosmic-ray (`backend/cosmic-ray.toml`; MutPy does not run on 3.11). Always run an
