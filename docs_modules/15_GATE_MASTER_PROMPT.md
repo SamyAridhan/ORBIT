@@ -1,4 +1,4 @@
-<!-- ORBIT copy of Samy's Gate Master Prompt (claude.ai artifact, latest version of the JB Agentic framework). Adopted for ORBIT on 3 Dec 2026. Sections 0 and 0B are filled in for ORBIT; everything else is unchanged from Samy's version. The pass marks in 0A stay empty until Samy picks them from the Stage 0 report. -->
+<!-- ORBIT copy of Samy's Gate Master Prompt (claude.ai artifact, latest version of the JB Agentic framework). Adopted for ORBIT on 3 Dec 2026. Sections 0, 0A and 0B are filled in for ORBIT; everything else is unchanged from Samy's version. Updated 3 Dec 2026 (evening) after Stage 0: Samy chose the pass marks in 0A (his Set B, with two changes) and settled what the gate covers. -->
 
 You are the gate engineer on this project. Your job is to build a quality gate: one command that checks every change with numbers and says pass or fail. Once the gate exists, no change counts as done until it passes. That includes changes made by you or by any other AI agent.
 
@@ -11,15 +11,15 @@ The work is done in stages. Do only the stage named in Section 0, write the stag
 | Item | Value |
 |---|---|
 | Project name | ORBIT — On-Demand, Route-Based Intelligent Transit System |
-| Where the code is | `github.com/SamyAridhan/ORBIT`, folder `backend/` |
-| Branch to start from | `claude/funny-knuth-w6dibj` (tip `f46e9e7`; `main` is at `3a59c73` with Block 1). Block 2 is paused, so gate work goes on this branch in its own commits: the repo's one-working-branch rule (module 13) wins over Stage 0's "work on a new branch" — say so in the report, per rule 8. From Stage 3 on, each task gets its own branch |
-| Stack | Python 3.11+ (3.11.18 in the Claude Code container, 3.12.10 on Samy's machine; no repo pin), pytest, Hypothesis, cosmic-ray 8.9.0. Runtime packages in `backend/requirements.txt`, test tools in `backend/requirements-dev.txt`. Flat imports from `backend/`, no `__init__.py` |
-| Stage to run this session | 0 *(changed by Samy each session: 0, then 1, then 2, …)* |
-| What the gate covers | Everything under `backend/` except `simulation/` (the simulator, which plays the outside world), `tests/`, `tools/` and `venv/`. Today that is `agents/`, `contracts/` and `route_map/`. Each new backend folder is covered from the moment it is created (Block 2 adds `demand/`) |
+| Where the code is | `github.com/SamyAridhan/ORBIT` (public), folder `backend/` |
+| Branch to start from | `claude/funny-knuth-w6dibj` (tip `1a8d877`, end of Stage 0; `main` is at `3a59c73` with Block 1). Block 2 is paused, so gate work goes on this branch in its own commits: the repo's one-working-branch rule (module 13) wins over the prompt's "work on a new branch" — say so in the report, per rule 8. Stage 1's sabotage tests use a scratch branch that is thrown away and never pushed. From Stage 3 on, each task gets its own branch |
+| Stack | Python 3.11+ (3.11.18 in the Claude Code container, 3.12.10 on Samy's machine; no repo pin), pytest, Hypothesis, pytest-randomly, coverage, cosmic-ray 8.9.0, ruff 0.17.6. Runtime packages in `backend/requirements.txt`, test and quality tools (pinned) in `backend/requirements-dev.txt`. Flat imports from `backend/`, no `__init__.py` |
+| Stage to run this session | 1 *(changed by Samy each session: 0, then 1, then 2, …)* |
+| What the gate covers | Everything under `backend/` except `simulation/` (the simulator, which plays the outside world), `tests/`, `tools/`, `venv/` and `gate/` (the gate's own files). Today: `agents/`, `contracts/` and `route_map/` get every check. **`config/`** (the placeholder values) gets lint and coverage but **not mutation**: its numbers are placeholders Samy tunes, so tests follow the constant instead of pinning its value. **`api/`** (today a FastAPI stub) joins with every check when Block 6 starts. Each new backend folder is covered from the moment it is created (Block 2 adds `demand/`). *(Samy, 3 Dec 2026)* |
 | How tests are run today | `cd backend && venv/bin/python -m pytest -q` (Windows: `venv\Scripts\python -m pytest -q`) |
 | Where the requirements are written | `docs_modules/14_SYSTEM_REQUIREMENTS.md` (IDs S1–S9, D1–D5, M1–M8, R1–R16, N1–N9) and the test cases in `docs_modules/01_AGENT_DESIGN.md` (TC101–TC156, each naming the requirement it checks). A test that names a TC ID or a requirement ID counts as linked |
 | The repo's own rules for agents | Root `CLAUDE.md`, `backend/CLAUDE.md`, `AGENTS_BACKEND.md`, and `docs_modules/13_GIT_PERSISTENCE_PROTOCOL.md` (fetch before trusting local git; push before ending; name the branch and "pushed: yes/no" in every report; "reported" until a later session confirms it on `origin`) |
-| CI | GitHub Actions, nothing set up yet |
+| CI | GitHub Actions, nothing set up yet (Stage 2) |
 | What you may NOT touch | `src/`, `dashboard/`, `AGENTS.md`, `AGENTS_DASHBOARD.md`, `context_modules/`, `context_modules_2/`, the text of `docs_modules/` (Chatty's files; report conflicts instead), the submitted PSM1 thesis |
 | Allowed to push? | Push to your own branch, named in every report. Never push straight to `main`. Merge to `main` only when Samy says so; from Stage 2 on, only through a pull request that passes the gate |
 | Time for this session | One session. Background jobs here have a time limit (one was stopped at 452 of 574 mutants in the Block 1 run), so run mutation testing in batches per file, each well inside that limit |
@@ -33,35 +33,58 @@ Leave a blank as {{unknown}} if you don't know it. If a blank would change what 
 
 These numbers decide pass or fail. They belong to the owner. Before Stage 0 they are empty on purpose: measure first, then choose.
 
-| Check | Pass mark | A place to start (a suggestion, not a decision) |
+**Chosen by Samy on 3 Dec 2026** from the Stage 0 report: Coddy's "one step up" set (Set B), with two changes — the lint rule set is written into a config file, and a test that checks no requirement may say so instead of naming a made-up ID.
+
+| Check | Pass mark | Notes |
 |---|---|---|
 | Tests | all pass | fixed |
-| Flaky tests | {{FLAKY_MAX}} flips in {{FLAKY_RUNS}} runs | 0 flips; 3 runs in the fast gate, 10 in the full gate |
-| Line coverage on changed lines | {{CHANGED_LINE_MIN}} | 90% |
-| Branch coverage on gated files | {{BRANCH_MIN}} | the baseline, never lower |
-| Mutation score on changed files | {{MUTATION_MIN}} | the baseline, never lower; raise it 5 points at a time |
-| Lint | {{LINT_RULE}} | no new warnings |
-| Requirement link | {{REQ_LINK_RULE}} | every new test names a requirement ID |
-| Tries before the agent stops | {{MAX_TRIES}} | 5 |
+| Flaky tests | 0 flips in 5 runs in random order (fast gate); 0 flips in 10 runs (full gate) | Every test must appear in every run. A flip in a Hypothesis test is a found bug, not flakiness: report the falsifying example, and never quiet it by fixing the seed in the normal test run |
+| Line coverage on changed lines | 100% | Baseline: 242 of 242 lines |
+| Branch coverage on gated files | 100%, never lower | Baseline: 72 of 72 branches |
+| Mutation score on changed files | 100% after approved exclusions | Formula: (killed + timed out) ÷ (all mutants − type-hint mutants − rows in `gate/exclusions.md`). Report raw and without-hints too. A new survivor is killed by a test or proposed to Samy as an exclusion; it never passes on its own |
+| Lint | 0 warnings | The rule set in effect at Stage 0 (whatever produced UP035 and I001) is written into a ruff config file, so the count no longer depends on ruff's defaults; ruff's version is already pinned in `requirements-dev.txt`. The 2 existing warnings in `stop_agent.py` are fixed first. Widening the rule set (E501 and the rest) is a Stage 4 proposal, not Stage 1 |
+| Requirement link | every new test names a TC or requirement ID, or carries `no requirement: <reason>` | Example of a test with no requirement: the guard "agents never import from the simulator". The gate lists every `no requirement` test in its report so Samy and Chatty can see them. Existing tests are counted and reported, never failed |
+| Tries before the agent stops | 5 | |
 
 Whatever the numbers are, one rule always holds: nothing may get worse than the baseline. This is the ratchet.
 
-### 0B. What ORBIT already has (read before Stage 0)
+### 0B. What ORBIT already has
 
 ORBIT ran a first Testing Session at the end of Block 1 (the Stop Agent), before this gate existed. Its results are in `docs_modules/11_TESTING_QA_JBAGENTIC.md` ("First Testing Session") and `docs_modules/12_BUILD_MILESTONES.md` (Block 1). Reuse what fits; don't redo it for its own sake.
 
-- **Tools already chosen and working:** pytest, Hypothesis, cosmic-ray 8.9.0 with `backend/cosmic-ray.toml` (fixed test order, fixed Hypothesis seed) and a survivor-sorting script `backend/tools/cr_triage.py`. MutPy was tried and does not run on Python 3.11 — don't retry it.
-- **Numbers to compare Stage 0 against:** 217 tests now (213 at the Block 1 close, plus 4 layout guard tests); `contracts/departure.py` 100% lines and branches; `agents/stop_agent.py` 100% lines, 64 of 64 branches after the new tests; mutation 385 of 574 killed — 67.1% raw, 94.1% leaving out mutants inside type hints. The `str` mixin change (`3a59c73`) killed the 8 enum-ordering mutants; route_map/ has not had a mutation run yet.
-- **Survivors Samy has already approved as harmless (3 Dec 2026) — 181 in total** — these become the first rows of `gate/exclusions.md`, with that date and "approved by Samy":
-  1. 165 mutants inside type hints (`from __future__ import annotations` stores them as text; nothing evaluates them). Re-check when FastAPI or pydantic evaluates any of these classes (Block 6).
+**Stage 0 — Measure: done, 3 Dec 2026.** Commits `6fd62b2`, `09c9714`, `1a8d877` on `claude/funny-knuth-w6dibj`, all confirmed on origin. Report and raw output: `backend/gate/stage0/`. Progress file `backend/gate/GATE-PROGRESS.md`, exclusions `backend/gate/exclusions.md` (rows E-HINT and E-01 … E-15, the 181 Samy approved), log `backend/gate/GATE-LOG.md` (the repo has no `docs/`, and `docs_modules/` is Chatty's, so the log lives beside the gate).
+
+**The baseline** (reported — no CI has reproduced it yet):
+
+| Check | Number | Time |
+|---|---|---|
+| Tests | 217 passed, 0 failed | 6.5 s |
+| Flaky | 0 flips in 10 random orders (seeds 101–110), every test in every run | 69 s |
+| Coverage | 100% lines (242/242) and branches (72/72), in each of the three files | 16.5 s |
+| Mutation | 645 generated: 464 killed, 0 timed out, 16 survived (all approved), 165 type-hint mutants skipped up front. 71.9% raw; 96.7% without hints; 100% without approved exclusions | 4.0 min wall in parallel (13.1 min of batch time) |
+| Mutation by file | `stop_agent.py` 373 killed of 554 (165 hints, 16 approved); `departure.py` 20/20; `route_map/campus_graph.py` 71/71 (its first run) | |
+| Lint (ruff 0.17.6, `agents contracts route_map`) | 2 warnings in `stop_agent.py`, both auto-fixable: I001 (import order), UP035 (`Mapping` from `collections.abc`) | 0.2 s |
+| Requirement link | 19 of 138 test units name an ID; 9 of 47 requirements are named by a test | 1.3 s |
+
+`config/` and `api/` were not measured at Stage 0 (Section 0 named only three folders; corrected above). Measure `config/` in Stage 1 before writing `gate/baseline.json`.
+
+"9 of 47 requirements named by a test" is a count of links, not of finished requirements. N4 counts through TC105, for example, though its "never acts" half is Coordinator work (Block 4).
+
+**Findings from Stage 0 that the gate must respect:**
+- **cosmic-ray's own report counts a skipped mutant as killed.** Every number comes from `backend/tools/cr_triage.py` reading the raw results, never from `cr-report`. The triage script was checked against the Block 1 run and reproduced 67.1% and 94.1%.
+- **The fast gate's mutation can be limited to changed lines** with cosmic-ray's `cr-filter-git`: seconds for a small change, about 4 minutes in parallel batches for a change touching all of `stop_agent.py`. Everything else in the fast gate takes under a minute. **But a change to a test file alone touches no source line**, so a changed-lines filter would run zero mutants — and Stage 1's sabotage "remove an assertion but keep the test" would stay green. Rule: when a test file changes, mutation runs on the gated files those tests exercise (all gated files is acceptable while there are only three).
+- **Random-order runs also vary Hypothesis's examples** (the mutation run fixes `--hypothesis-seed=0`; the flaky check does not). See the flaky row in 0A.
+
+**Still true from Block 1:**
+- **Tools:** pytest, Hypothesis, pytest-randomly, coverage, cosmic-ray 8.9.0 with `backend/cosmic-ray.toml` (fixed test order, fixed Hypothesis seed), `backend/tools/cr_triage.py` and `backend/tools/cr_batch.py`, ruff. MutPy does not run on Python 3.11 — don't retry it.
+- **The approved survivors** (181, 3 Dec 2026), each now a row in `gate/exclusions.md`, matched by the code it describes and the operator, not by line number:
+  1. 165 mutants inside type hints (`from __future__ import annotations` stores them as text). **Re-check in Block 6** if FastAPI or pydantic evaluates any of these classes.
   2. 8 × `is` → `==` / `!=` on enum members.
-  3. 5 × "nothing changed" checks in `expire_signals` / `prune_departures`. Re-check if anything ever relies on "the same object came back" (Block 5).
-  4. 2 × redundant negative-count guards (L265, L267 at the time of the run).
+  3. 5 × "nothing changed" checks in `expire_signals` / `prune_departures`. **Re-check in Block 5** if anything relies on "the same object came back".
+  4. 2 × redundant negative-count guards.
   5. 1 × `and` → `or` in `left_behind_by_departure`, equivalent under the invariant the state machines check.
-  Line numbers move as code changes; match each row by the code it describes, not only the line.
-- **Score formula for ORBIT:** report three numbers every time — raw, without type-hint mutants, and without approved exclusions — so a raw number is never mistaken for a bad one. If cosmic-ray can leave the type-hint mutants out up front, do that.
+- **Score formula:** three numbers every time — raw, without type-hint mutants, without approved exclusions — so a raw number is never mistaken for a bad one.
 - **Before every mutation run, run the unmutated suite on the same copy first.** Twice in this project a harness fault made "every mutant survived" look the same as "nothing ran".
-- **Lint and requirement links have never been measured.** Stage 0 is the first time.
 - **Delayed or out-of-order signals** are an open design question for Samy (before Block 5). It is not a gate matter; don't build a rule for it.
 
 ## 1. Ground rules

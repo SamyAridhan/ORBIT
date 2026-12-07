@@ -152,7 +152,7 @@ Surfaced in the call but not answered. Worth keeping visible for the next conver
 
 - What exact CI thresholds (coverage %, mutation kill rate, allowed flaky-test rate) should gate an agent PR merge? *(For ORBIT: answered by the quality gate — Samy picks them from measured numbers; see above.)*
 - How should tests tie back to requirements/specs, so an agent can check a test actually verifies a functional requirement — not just that it passes? (Spec-driven testing.) *(Nov 2026: ORBIT now has a concrete hook for this — every test case in `01` names a requirement ID from `14_SYSTEM_REQUIREMENTS.md`. Worth showing Huiming.)*
-- What CI strategy keeps mutation testing practical at PR-level for ORBIT specifically (targeted/diff mutation, sampling, parallelization)?
+- What CI strategy keeps mutation testing practical at PR-level for ORBIT specifically (targeted/diff mutation, sampling, parallelization)? *(First answer, 3 Dec 2026: changed lines only plus parallel batches — see "Gate Stage 0" above.)*
 - How much of this can be automated across different repo layouts/languages vs. needing repo-specific setup? (ORBIT spans Python + JS — a live test of exactly this question.)
 - Is there value in an LLM *executing* tests directly rather than generating test code — practical/measurable enough for production use?
 
@@ -177,6 +177,22 @@ What it adds to what this module already describes:
 - **An exclusions file** that records every approved equivalent mutant or skip, with its reason and who approved it — the 181 Block 1 acceptances are its first rows.
 - **Every test names its requirement** — ORBIT's TC and requirement IDs already make this possible.
 - **The agent may never change the gate to pass the gate.**
+
+---
+
+## Gate Stage 0 — the first measurement (3 Dec 2026)
+
+Coddy measured the repo before any gate rule existed (`15` Section 0B has the full table). In short: 217 tests, 0 flips in 10 random orders, 100% lines and branches, mutation 464 of 645 killed — 71.9% raw, 96.7% without type-hint mutants, 100% once Samy's approved exclusions are left out. The whole measurement took about 6 minutes; mutation ran in parallel batches, one per file, each with its own source copy and control run.
+
+Samy chose the pass marks the same evening: the "one step up" set — 0 flips in 5 orders in the fast gate, 100% changed-line and branch coverage, 100% mutation after approved exclusions, 0 lint warnings with the rule set written down, and every new test naming a TC or requirement ID (or saying `no requirement: <reason>`).
+
+**Worth taking to Huiming — true of any repo, not just ORBIT:**
+1. **cosmic-ray's own report counts a skipped mutant as killed.** Once mutants are filtered (type hints left out, or `cr-filter-git` for changed lines), `cr-report` overstates the score. ORBIT takes every number from its own triage script reading the raw results.
+2. **Mutating only the changed lines misses a test-only change.** Weakening an assertion touches no source line, so a changed-lines filter runs zero mutants and the gate stays green. When a test file changes, the files those tests exercise have to be mutated.
+3. **A linter's defaults are a moving target.** "No new warnings" means nothing until the rule set is written into a config file and the linter's version is pinned.
+4. **Requirement links need an honest way out.** Some tests check something that isn't a requirement (a guard that agent code never imports the simulator). Forcing an ID there produces made-up links; a visible `no requirement: <reason>` keeps the count honest.
+
+This also gives a first ORBIT answer to the open question about mutation testing at pull-request level: mutate only the changed lines (`cr-filter-git`), in parallel batches — seconds for a small change, about 4 minutes for a change touching the whole Stop Agent.
 
 ---
 

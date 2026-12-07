@@ -25,8 +25,8 @@
 ## Working branch (read before touching git)
 
 - Active branch: **`claude/funny-knuth-w6dibj`** on `origin` (`github.com/SamyAridhan/ORBIT`).
-- `main` is at **`3a59c73`** (Block 1 merged by fast-forward, 22 commits, 3 Dec 2026 — reported, pushed; Block 0 was `8b005cc`).
-- The working branch is ahead of `main`; tip reported as **`f46e9e7`** (Block 2 task 1, 3 Dec 2026). Block 2 is paused there for the quality gate.
+- `main` is at **`3a59c73`** (Block 1 merged by fast-forward, 22 commits, 3 Dec 2026 — confirmed on origin; Block 0 was `8b005cc`).
+- The working branch is ahead of `main`; tip **`1a8d877`** (end of gate Stage 0, 3 Dec 2026 — confirmed on origin by Chatty's fetch). Block 2 is paused after task 1 (`f46e9e7`) for the quality gate.
 - Always `git fetch origin` before trusting a local `git log`. Check out the working branch, not `main`, for Block 1+ commits. `main` gets a merge at each block end.
 
 ---
@@ -46,9 +46,9 @@
 |---|---|
 | 0 — Environment and Bus E route map | Complete (on `main`, `8b005cc`) |
 | ★ Whole-system design review | **Done** (17 Oct – 11 Nov 2026). Design locked; modules updated 13 Nov |
-| 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (reported, pushed). Testing Session confirmed |
-| ★ Quality gate (Stages 0–2) | Adopted 3 Dec 2026. **Next: Stage 0** |
-| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Task 1 done (`f46e9e7`, reported); paused for the quality gate |
+| 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (confirmed). Testing Session confirmed |
+| ★ Quality gate (Stages 0–2) | Adopted 3 Dec 2026. Stage 0 done (confirmed); pass marks chosen by Samy. **Next: Stage 1** |
+| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Task 1 done (`f46e9e7`, confirmed); paused for the quality gate |
 | 3 — Bus Agent: state, sources, driver answers | Not started |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
 | 5 — MQTT integration and fallback to the timetable | Not started |
@@ -117,14 +117,14 @@ Effect on built code:
 - [x] Third property — "one token is never counted more than once at a stop and route" — *`RuleBasedStateMachine`, `1d67a2e`, extended in Task 6 (confirmed)*
 - [x] Mutation tool — *reported:* **cosmic-ray 8.9.0**. MutPy 0.6.1 installs but does not run on Python 3.11 (8 of 9 mutants crash with an `AttributeError`; its one "survivor" fails 6 of 7 tests when applied by hand). Config `backend/cosmic-ray.toml` (fixed test order, fixed Hypothesis seed); triage script `backend/tools/cr_triage.py`
 - [x] Flaky-test check — *reported:* 12 random orders of the full suite, 5 extra seeds of the state machines, 5 more orders after the new tests; all passed
-- [ ] **Mutation run and triage** — *reported:* 574 mutants (554 Stop Agent, 20 contract), unmutated control first. **First baseline: 385 killed (67.1% raw; 94.1% leaving out type-hint mutants; 100% of the mutants not proposed as equivalent).** 22 real gaps found and killed with new tests. **Acceptances approved by Samy on 3 Dec 2026:** 181 accepted (list in Status below); the other 8 (enum ordering) are to be killed by dropping the `str` mixin. The box is ticked when that change and the merge are reported and fetch-confirmed — *Update 3 Dec: the `str` mixin was dropped from `SignalStatus` and `SignalType` (`3a59c73`, reported); all 32 ordering mutants on those lines killed, the 8 former survivors included. **181 accepted.** Tick when `3a59c73` is fetch-confirmed.*
+- [x] **Mutation run and triage** — *reported:* 574 mutants (554 Stop Agent, 20 contract), unmutated control first. **First baseline: 385 killed (67.1% raw; 94.1% leaving out type-hint mutants; 100% of the mutants not proposed as equivalent).** 22 real gaps found and killed with new tests. **Acceptances approved by Samy on 3 Dec 2026:** 181 accepted (list in Status below); the other 8 (enum ordering) are to be killed by dropping the `str` mixin. The box is ticked when that change and the merge are reported and fetch-confirmed — *Update 3 Dec: the `str` mixin was dropped from `SignalStatus` and `SignalType` (`3a59c73`, reported); all 32 ordering mutants on those lines killed, the 8 former survivors included. **181 accepted.** `3a59c73` confirmed on origin by the 3 Dec Stage 0 session and by Chatty's fetch. The gate's Stage 0 re-ran the whole thing: the 16 non-type-hint survivors are exactly the approved ones.*
 - [x] Compare with the 14 hand-made mutants — *reported:* on every line the hand-made ones touched, cosmic-ray's mutants were all killed except one (L756, now killed). cosmic-ray cannot express statement deletion or multi-part edits. It found 22 gaps the hand-made ones missed, all at the edges: zero values, scan order and ties, value vs identity, immutability, signature shape
-- [ ] **Merge to `main`** once every box above is ticked (module 13) — *done 3 Dec 2026: `main` fast-forwarded `8b005cc` → `3a59c73` (reported, pushed)*
+- [x] **Merge to `main`** once every box above is ticked (module 13) — *done 3 Dec 2026: `main` fast-forwarded `8b005cc` → `3a59c73` (confirmed on origin)*
 
 > No numeric pass mark was set for this session. From 3 Dec 2026 the pass marks are Samy's, chosen from the quality gate's Stage 0 report (`15`).
 > The first baseline is recorded above; the type-hint noise is why a raw kill rate alone is misleading.
 
-**Status: CLOSED, 3 Dec 2026.** Testing Session commits `7f83f06`, `c057de8`, `2d25771`, `854e5e0` confirmed on origin. Closing commits reported and pushed: docs sync `abcca8c`, the `str` mixin change `3a59c73`, the merge of `main` to `3a59c73`. 213 tests at the close. `requirements.txt` is runtime only; test tools are in `requirements-dev.txt`. One harness incident during the mutation run, handled (the scratch copy was restored and the control re-run before resuming).
+**Status: CLOSED, 3 Dec 2026.** Testing Session commits `7f83f06`, `c057de8`, `2d25771`, `854e5e0` confirmed on origin. Closing commits confirmed on origin: docs sync `abcca8c`, the `str` mixin change `3a59c73`, the merge of `main` to `3a59c73`. 213 tests at the close. `requirements.txt` is runtime only; test tools are in `requirements-dev.txt`. One harness incident during the mutation run, handled (the scratch copy was restored and the control re-run before resuming).
 
 **Accepted (equivalent) mutants — approved by Samy, 3 Dec 2026:**
 1. **165 type-hint mutants.** Hints are stored as text (`from __future__ import annotations`) and never evaluated. *Re-check in Block 6:* if FastAPI or pydantic ever evaluates these classes' hints, they become live.
@@ -144,8 +144,8 @@ Samy adopted his Gate Master Prompt — the latest version of the JB Agentic fra
 
 **When:** after Block 1 is merged to `main` and Block 2 task 1 (moving the route map — a file move, no behaviour change) is done. Block 2 then pauses for Stages 0–2, one session each. Coddy stops after every stage.
 
-- [ ] **Stage 0 — Measure.** Baseline table; lint and requirement links measured for the first time; two sets of pass marks offered to Samy. Reuses the Block 1 numbers and tooling (`15` Section 0B).
-- [ ] **Samy picks the pass marks** from the Stage 0 report.
+- [x] **Stage 0 — Measure.** Baseline table; lint and requirement links measured for the first time; two sets of pass marks offered to Samy. *`6fd62b2`, `09c9714`, `1a8d877` — confirmed on origin. 217 tests, 0 flips in 10 orders, 100% lines and branches, mutation 464 / 645 killed (71.9% raw, 96.7% without type hints, 100% without approved exclusions; the 16 survivors are exactly the approved ones; `route_map/` 71 / 71 on its first run), 2 lint warnings, 19 of 138 test units name an ID. Numbers reported, not yet reproduced in CI. Full table in `15` Section 0B.*
+- [x] **Samy picks the pass marks** from the Stage 0 report. *3 Dec 2026: Set B ("one step up") with two changes — the lint rule set written into a config file, and `no requirement: <reason>` allowed for a test that checks no requirement. Also settled: `gate/` is outside the gate; `config/` gets lint and coverage, not mutation; `api/` joins at Block 6. Written into `15` Sections 0 and 0A.*
 - [ ] **Stage 1 — Build the gate.** `gate/run fast` and `gate/run full`; `gate/exclusions.md` starts with the 181 approved survivors; every deliberate break turns the right check red.
 - [ ] **Stage 2 — Enforce it in CI** (GitHub Actions). **Samy changes the GitHub settings** only he can change: the gate must pass before a merge; no direct pushes to `main`.
 - [ ] **Stage 3 — from then on, every task goes through the gate:** its own branch, `gate/run fast` until green, a pull request with the gate table. This changes module 13's one-working-branch habit to a branch per task — module 13 is updated when Stage 2 is done.
@@ -153,7 +153,7 @@ Samy adopted his Gate Master Prompt — the latest version of the JB Agentic fra
 
 Chatty's review of each report continues alongside the gate: the gate checks that the code is well tested; the review checks that it builds the right thing.
 
-**Status:** Block 1 is merged and Block 2 task 1 is done (3 Dec). Stage 0 sent to Coddy. Gate work goes on the working branch in its own commits while Block 2 is paused — the repo's one-working-branch rule wins over Stage 0's "new branch" (`15` rule 8).
+**Status:** Stage 0 done and confirmed; pass marks chosen (3 Dec). **Next: Stage 1**, sent to Coddy. Gate work goes on the working branch in its own commits while Block 2 is paused — the repo's one-working-branch rule wins over the prompt's "new branch" (`15` rule 8). Stage 1 also: fix the 2 lint warnings in `stop_agent.py` in their own commit (no behaviour change), measure `config/`, and make a test-only change trigger mutation (`15` Section 0B).
 
 ---
 
@@ -170,7 +170,7 @@ Data foundations. Small, and safe to do before anything else changes.
 - [ ] Fleet file: buses, seats, role (scheduled / spare), spare waiting spots, drive time from each waiting spot to each route start. — TC141
 - [ ] ~~Rename note~~ — done inside task 1.
 - [ ] Delete `update_edge_weights()` and its test in the same commit that switches `get_eta` to `base_time` — one number per edge (Coddy's call, agreed).
-- [ ] **Task 1 — the route map moved out of `simulation/`:** `backend/route_map/campus_graph.py` (`git mv`, history kept), with the "interchange node is a routing word" note in its docstring. New guard test `tests/test_layout.py`: `agents/`, `contracts/` and `route_map/` never import from `simulation/`. 217 tests. *Reported `f46e9e7`, pushed.*
+- [x] **Task 1 — the route map moved out of `simulation/`:** `backend/route_map/campus_graph.py` (`git mv`, history kept), with the "interchange node is a routing word" note in its docstring. New guard test `tests/test_layout.py`: `agents/`, `contracts/` and `route_map/` never import from `simulation/`. 217 tests. *`f46e9e7` — confirmed on origin.*
 - [ ] `backend/demand/` — ORBIT's own schedule model for the `expected` number, separate from the simulator's crowd generator.
 
 **Testing Session:** the gate's full run at block end (from 3 Dec 2026); plus the property test "ETA to a stop never depends on that stop's queue".
