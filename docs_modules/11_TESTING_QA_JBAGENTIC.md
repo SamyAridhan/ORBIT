@@ -194,6 +194,8 @@ Samy chose the pass marks the same evening: the "one step up" set — 0 flips in
 
 This also gives a first ORBIT answer to the open question about mutation testing at pull-request level: mutate only the changed lines (`cr-filter-git`), in parallel batches — seconds for a small change, about 4 minutes for a change touching the whole Stop Agent.
 
+**Stage 1 (7 Dec 2026)** built the gate; every deliberate break turned the right check red. One lesson for Huiming: the rule that closes the test-only hole (a test file changed → mutate every gated file) makes the slow path the *normal* path, because nearly every real change adds a test. On ORBIT's three files that is 5.6 minutes on 4 cores and 8.5 on 2 — fine today, tight against a 10-minute fast gate as the code grows. Mutating only the files the changed tests import is the likely next step.
+
 ---
 
 ## First Testing Session — Block 1, Stop Agent (Nov 2026)

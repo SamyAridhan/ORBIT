@@ -26,7 +26,8 @@
 
 - Active branch: **`claude/funny-knuth-w6dibj`** on `origin` (`github.com/SamyAridhan/ORBIT`).
 - `main` is at **`3a59c73`** (Block 1 merged by fast-forward, 22 commits, 3 Dec 2026 — confirmed on origin; Block 0 was `8b005cc`).
-- The working branch is ahead of `main`; tip **`1a8d877`** (end of gate Stage 0, 3 Dec 2026 — confirmed on origin by Chatty's fetch). Block 2 is paused after task 1 (`f46e9e7`) for the quality gate.
+- The working branch is ahead of `main`; tip **`d3b11a2`** (end of gate Stage 1, 7 Dec 2026 — confirmed on origin by Chatty's fetch). Block 2 is paused after task 1 (`f46e9e7`) for the quality gate.
+- **Coming in Stage 2 (Samy, 7 Dec 2026):** the whole working branch goes to `main` in one pull request, so the gate lives on `main` — Block 2 task 1 comes with it, ahead of the usual end-of-block merge. That pull request shows the integrity check red by design (it adds the gate's own files); Samy merges it by hand, then turns on the GitHub rules.
 - Always `git fetch origin` before trusting a local `git log`. Check out the working branch, not `main`, for Block 1+ commits. `main` gets a merge at each block end.
 
 ---
@@ -47,7 +48,7 @@
 | 0 — Environment and Bus E route map | Complete (on `main`, `8b005cc`) |
 | ★ Whole-system design review | **Done** (17 Oct – 11 Nov 2026). Design locked; modules updated 13 Nov |
 | 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (confirmed). Testing Session confirmed |
-| ★ Quality gate (Stages 0–2) | Adopted 3 Dec 2026. Stage 0 done (confirmed); pass marks chosen by Samy. **Next: Stage 1** |
+| ★ Quality gate (Stages 0–2) | Adopted 3 Dec 2026. Stages 0 and 1 done (confirmed). **Next: Stage 2** (CI) |
 | 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Task 1 done (`f46e9e7`, confirmed); paused for the quality gate |
 | 3 — Bus Agent: state, sources, driver answers | Not started |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
@@ -146,14 +147,14 @@ Samy adopted his Gate Master Prompt — the latest version of the JB Agentic fra
 
 - [x] **Stage 0 — Measure.** Baseline table; lint and requirement links measured for the first time; two sets of pass marks offered to Samy. *`6fd62b2`, `09c9714`, `1a8d877` — confirmed on origin. 217 tests, 0 flips in 10 orders, 100% lines and branches, mutation 464 / 645 killed (71.9% raw, 96.7% without type hints, 100% without approved exclusions; the 16 survivors are exactly the approved ones; `route_map/` 71 / 71 on its first run), 2 lint warnings, 19 of 138 test units name an ID. Numbers reported, not yet reproduced in CI. Full table in `15` Section 0B.*
 - [x] **Samy picks the pass marks** from the Stage 0 report. *3 Dec 2026: Set B ("one step up") with two changes — the lint rule set written into a config file, and `no requirement: <reason>` allowed for a test that checks no requirement. Also settled: `gate/` is outside the gate; `config/` gets lint and coverage, not mutation; `api/` joins at Block 6. Written into `15` Sections 0 and 0A.*
-- [ ] **Stage 1 — Build the gate.** `gate/run fast` and `gate/run full`; `gate/exclusions.md` starts with the 181 approved survivors; every deliberate break turns the right check red.
+- [x] **Stage 1 — Build the gate.** `gate/run fast` and `gate/run full`; `gate/exclusions.md` starts with the 181 approved survivors; every deliberate break turns the right check red. *`ce48370` (v11 sync), `888ef7e` (`ruff.toml`), `d3c8785` (the 2 lint warnings fixed — imports only), `46955c1` (`gate.toml`, `baseline.json`, `gate/run`), `d3b11a2` (sabotage evidence, report) — confirmed on origin. All 8 sabotage cases turned the right check red. Clean fast gate 1.09 min, full gate 6.18 min (464 killed, 0 new survivors), worst-case fast 5.57 min — Coddy's 4-core container. **Chatty reproduced on a fresh checkout (Python 3.11.18, 2 cores, 7 Dec):** clean fast gate green in 0.88 min; an uncovered new function → changed-line coverage red; a test that runs it but checks nothing → mutation red (21 new survivors); that run took 8.5 min, close to the 10-minute limit. Baseline 247/247 lines, 72/72 branches (`config/` added).*
 - [ ] **Stage 2 — Enforce it in CI** (GitHub Actions). **Samy changes the GitHub settings** only he can change: the gate must pass before a merge; no direct pushes to `main`.
 - [ ] **Stage 3 — from then on, every task goes through the gate:** its own branch, `gate/run fast` until green, a pull request with the gate table. This changes module 13's one-working-branch habit to a branch per task — module 13 is updated when Stage 2 is done.
 - Stage 4 (raise the bar) at the end of each block, with Samy's approval.
 
 Chatty's review of each report continues alongside the gate: the gate checks that the code is well tested; the review checks that it builds the right thing.
 
-**Status:** Stage 0 done and confirmed; pass marks chosen (3 Dec). **Next: Stage 1**, sent to Coddy. Gate work goes on the working branch in its own commits while Block 2 is paused — the repo's one-working-branch rule wins over the prompt's "new branch" (`15` rule 8). Stage 1 also: fix the 2 lint warnings in `stop_agent.py` in their own commit (no behaviour change), measure `config/`, and make a test-only change trigger mutation (`15` Section 0B).
+**Status:** Stage 1 done and confirmed (7 Dec). **Next: Stage 2**, sent to Coddy: the CI workflow, the gate-bringing pull request into `main` (Samy merges it by hand), Samy's GitHub settings, then one pull request that must fail and one that must pass. Watch: the fast gate's time on the real CI runner (`15` Section 0B).
 
 ---
 
@@ -190,6 +191,7 @@ Data foundations. Small, and safe to do before anything else changes.
 - [ ] Publish the departure facts in the shape of `01`'s contract (`left_full`, `boarded`, `turned_people_away`, `departed_at`)
 - [ ] Instruction handling: deliver only while stopped; never to a driver on a break; "OK, going" / "Can't"; no answer = "Can't" — TC127, TC128, TC129
 - [ ] Manager controls are timing-only; a route change is rejected and logged — TC133
+- [ ] `TurnedAway` (`contracts/departure.py`) becomes a plain `Enum` like `SignalStatus` / `SignalType` when the Bus Agent starts producing `DepartureFacts`; re-run mutation on `contracts/departure.py`. Its `str` mixin was copied from the old pattern in Task 6, not chosen (Coddy, 7 Dec)
 
 **Testing Session:** coverage; Hypothesis on the source-priority rules; mutation run.
 

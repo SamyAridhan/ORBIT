@@ -26,7 +26,7 @@
 | `12_BUILD_MILESTONES.md` | **Replanned.** Blocks 0–13 around the new design; Block 1 Tasks 2 and 3 marked for rework; TC cross-reference. | **Every build session** |
 | `13_GIT_PERSISTENCE_PROTOCOL.md` | Unchanged. | Every build session |
 | `claude/14_SYSTEM_REQUIREMENTS.md` | **New.** What ORBIT must do, with IDs; maps the PSM1 use cases to the new design. | Design, tests, PSM2 documents |
-| `15_GATE_MASTER_PROMPT.md` | **New, 3 Dec 2026.** Samy's Gate Master Prompt, with ORBIT's setup table filled in. Same evening, after Stage 0: the pass marks Samy chose, what the gate covers, and the Stage 0 baseline. | Testing; every build session once the gate exists |
+| `15_GATE_MASTER_PROMPT.md` | **New, 3 Dec 2026.** Samy's Gate Master Prompt, with ORBIT's setup table filled in. Same evening, after Stage 0: the pass marks Samy chose, what the gate covers, and the Stage 0 baseline. 7 Dec, after Stage 1: what the gate is made of, the timing finding, and how the gate reaches `main` in Stage 2. | Testing; every build session once the gate exists |
 | `ARCHIVE_PSM1_REPORT_AND_PANEL.md` | **Updated.** Viva answers rewritten for the new design; new answers added. | PSM2 report or viva prep only |
 | `README_MODULE_INDEX.md` | This file. | Rarely |
 
