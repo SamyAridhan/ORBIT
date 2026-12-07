@@ -3,9 +3,25 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 1 — Build the gate (7 Dec 2026). Stage 0 finished 3 Dec 2026.
-- **Branch:** `claude/funny-knuth-w6dibj` (module 13's one-working-branch rule wins over Stage 0's "work on a new branch" — prompt rule 8)
-- **Exact next action:** none — Stage 1 is finished (`stage1/REPORT.md`). Waiting for Samy / Chatty to review before Stage 2 (CI).
+- **Stage:** 2: Enforce it in CI (7 Dec 2026). Stage 1 finished and was confirmed by Chatty on 7 Dec 2026.
+- **Branch:** `claude/funny-knuth-w6dibj`. PR #1 brings it into `main`.
+- **Exact next action:** waiting on Samy to (1) review and merge PR #1 by hand and (2) turn on the `main` rules from the Stage 2 report. After that come the two demonstration PRs from `main` (one must fail on changed-line coverage, one must pass), then the CI timing runs, the log rows and the Stage 2 report.
+
+## Stage 2 checklist
+- [x] Docs v12 synced in its own commit (`a9cceb2`)
+- [x] The two layout-guard tests carry `no requirement:` (Samy's own example). They are new against `main`, so the requirement check needed it (`5d6c183`)
+- [x] `.github/workflows/gate.yml`:
+  - the fast gate on every PR against the target branch;
+  - the full gate as well when integrity is red, for the owner's review;
+  - the full gate weekly and on a manual trigger;
+  - the report saved as an artifact, the table in the job summary.
+- [x] `.github/CODEOWNERS` (`47efac1`, `e842fe4`)
+- [x] PR #1 opened (`claude/funny-knuth-w6dibj` → `main`). In CI, integrity is the only red check: fast stops at integrity, and the full gate shows the other six green (4.17 min on 4 cores).
+- [ ] Samy merges PR #1 and turns on the `main` rules
+- [ ] Demonstration PR that must fail (an uncovered new function → changed-line coverage), shown red and blocked, then closed
+- [ ] Demonstration PR that must pass, shown green, then closed
+- [ ] CI timings: clean fast, test-change fast, full, plus the core count
+- [ ] GATE-LOG rows for the CI runs; Stage 2 report
 
 ## Stage 0 checklist
 - [x] 1. Fetch; read the repo's rules, layout, tests, CI — no CI exists (`.github/workflows` absent)
