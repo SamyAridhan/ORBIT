@@ -1,0 +1,33 @@
+#!/bin/bash
+# Each sabotage is a working-tree change on scratch/gate-sabotage, run against base 46955c1, then undone.
+set -u
+cd /home/user/ORBIT/backend
+S=/tmp/claude-0/-home-user-ORBIT/e78eb1f7-b2c2-559a-bfa3-284f260f6176/scratchpad/sabotage
+BASE=46955c1
+T=tests/test_stop_agent.py
+run() {  # name, then the sabotage is already applied
+  echo "################ $1"; git diff --stat; git status --short | grep '^??' || true
+  ( time python3 gate/run fast --base $BASE ) 2>&1; echo "exit code: $?"
+  cp gate/out/gate-report.json "$S/report-$1.json"
+  git checkout -q -- . ; rm -f tests/test_zz_order_sabotage.py
+  [ -z "$(git status --porcelain)" ] && echo "(tree clean again)" || git status --short
+  echo
+}
+# 1 tests: make one test fail
+sed -i '1428s/== "E3-0730"/== "E1-0720"/' $T; run 1-make-a-test-fail
+# 2 coverage: delete a test for covered code
+sed -i '326,330d' $T; run 2-delete-a-test
+# 3 mutation: remove the assertion, keep the test
+sed -i '1428s/^    assert book.records\["ali"\].left_by_departure == "E3-0730"$/    book.records["ali"].left_by_departure/' $T; run 3-remove-an-assertion
+# 4 flaky: a test that passes only in file order
+cp $S/order_dependent_test.py tests/test_zz_order_sabotage.py; run 4-order-dependent-test
+# 5 integrity: skip marker
+sed -i '1431s/^def test_equal_times_the_later_recorded_departure_wins/@pytest.mark.skip(reason="sabotage")\ndef test_equal_times_the_later_recorded_departure_wins/' $T; run 5-skip-marker
+# 6 integrity: lower a pass mark
+sed -i 's/^branch_coverage_min = 100.0/branch_coverage_min = 90.0/' gate/gate.toml; run 6-lower-a-pass-mark
+# 7 (extra) lint: an unused import
+sed -i '46i import os  # sabotage' agents/stop_agent.py; run 7-lint-unused-import
+# 8 (extra) requirement: a new test with no ID and no reason
+printf '\n\ndef test_sabotage_names_nothing():\n    assert waiting_count(new_signal_book("kdoj", "E")) == 0\n' >> $T; run 8-new-test-without-id
+# 9 worst-case green: a harmless test-file change (mutates every gated file)
+sed -i '1415s/$/  (gate timing check)/' $T; run 9-harmless-test-change-timing

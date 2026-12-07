@@ -3,9 +3,9 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 0 — Measure (started 3 Dec 2026)
+- **Stage:** 1 — Build the gate (7 Dec 2026). Stage 0 finished 3 Dec 2026.
 - **Branch:** `claude/funny-knuth-w6dibj` (module 13's one-working-branch rule wins over Stage 0's "work on a new branch" — prompt rule 8)
-- **Exact next action:** none — Stage 0 is finished. Waiting for Samy to choose the pass marks (Set A or Set B in `stage0/REPORT.md`) before Stage 1.
+- **Exact next action:** none — Stage 1 is finished (`stage1/REPORT.md`). Waiting for Samy / Chatty to review before Stage 2 (CI).
 
 ## Stage 0 checklist
 - [x] 1. Fetch; read the repo's rules, layout, tests, CI — no CI exists (`.github/workflows` absent)
@@ -19,8 +19,17 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 - [x] 9. Every step timed (in each evidence file and in `stage0/REPORT.md`)
 - [x] Stage 0 report written (`stage0/REPORT.md`); first row in `GATE-LOG.md`. Stopped.
 
+## Stage 1 checklist
+- [x] Lint rule source found (ruff 0.17.6 defaults, no config anywhere) and written into `ruff.toml` — `888ef7e`
+- [x] The 2 lint warnings fixed in their own commit — `d3c8785`; stop_agent mutation re-run: nothing moved (373 killed, 16 survivors = E-01…E-15, 0 to review) — `stage1/c-…txt`
+- [x] `config/` measured (lint 0; 4/4 lines, 100%) before the baseline — `stage1/d-…txt`
+- [x] `gate/gate.toml` (Samy's Set B with the two changes) and `gate/baseline.json`
+- [x] `gate/run fast` and `gate/run full` — clean: fast PASS 1.09 min, full PASS 6.18 min, worst-case fast PASS 5.57 min
+- [x] Sabotage table on local `scratch/gate-sabotage` (never pushed, deleted): 6 required + 2 extra, each red on the right check — `stage1/sabotage-runs.txt`
+- [x] GATE-LOG rows; Stage 1 report. Stopped.
+
 ## Evidence
-Raw outputs of each step are in `backend/gate/stage0/` (committed). Mutation session databases stay in the scratch area (not committed).
+Raw outputs of each step are in `backend/gate/stage0/` and `backend/gate/stage1/` (committed). Mutation session databases stay in the scratch area (not committed).
 
 ## Running jobs
 (none)
@@ -33,6 +42,6 @@ Raw outputs of each step are in `backend/gate/stage0/` (committed). Mutation ses
 - Rule 5 ("every number from a command run in this session"): Block 1's mutation numbers are compared against, not reused; every gated file is re-run here.
 
 ## Needs the owner
-- Pass marks (Section 0A): choose Set A ("hold the line") or Set B ("one step up") in `stage0/REPORT.md`.
-- Add `gate/` to the folders the gate does not cover (Section 0 predates it).
-- Whether to pin the ruff rule set in a config file in Stage 1 (needed for a stable lint count).
+- Stage 0 items settled in the v11 reply: pass marks (Set B with two changes), `gate/` out of scope, ruff rule set pinned.
+- Stage 2: CI must use the pull request's target as the integrity base; the first PR that brings the gate in changes every gate file, so it needs Samy's approval for that reason.
+- Later (not Stage 1): `TurnedAway` to a plain Enum — see `stage1/REPORT.md`.
