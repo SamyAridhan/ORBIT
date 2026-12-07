@@ -1,0 +1,144 @@
+# ORBIT quality gate in CI (docs_modules/15_GATE_MASTER_PROMPT.md, Stage 2).
+#
+# - Every pull request: the fast gate, compared with the branch being merged into
+#   (--base origin/<target>), so a pull request cannot lower its own bar. This job is the
+#   check to require before merge: "gate / fast".
+# - A pull request that changes the gate's own files is red on integrity by design. For the
+#   owner reviewing such a change, the job then also runs the full gate, so the other six checks
+#   are shown too. The job stays red either way.
+# - Weekly, and on a manual trigger: the full gate (or fast, if chosen).
+# - Every run saves the report as an artifact and prints the table in the job summary.
+#
+# This file is a gate file (gate/gate.toml [paths] protected); changing it needs Samy's review.
+name: gate
+
+on:
+  pull_request:
+  schedule:
+    - cron: "23 18 * * 0"   # Sundays 18:23 UTC (Mon 02:23 in Malaysia)
+  workflow_dispatch:
+    inputs:
+      speed:
+        description: "fast or full"
+        type: choice
+        options: [full, fast]
+        default: full
+      base:
+        description: "compare against this ref"
+        type: string
+        default: origin/main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+    shell: bash
+
+jobs:
+  fast:
+    name: fast
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the gate needs the merge base with the target branch
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install (backend/venv, as on a developer machine)
+        run: |
+          python -m venv venv
+          venv/bin/pip install -q -r requirements-dev.txt
+          echo "runner: $(nproc) cores, $(venv/bin/python --version)"
+      - name: Fast gate against origin/${{ github.base_ref }}
+        id: fast
+        run: |
+          set -o pipefail
+          mkdir -p gate/out
+          venv/bin/python gate/run fast --base "origin/${{ github.base_ref }}" 2>&1 | tee gate/out/fast-table.txt
+      - name: Integrity red? Show the other checks too (full gate, for the owner's review)
+        if: failure() && steps.fast.conclusion == 'failure'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cp gate/out/gate-report.json gate/out/fast-report.json
+          if venv/bin/python -c "import json,sys; r=json.load(open('gate/out/gate-report.json')); sys.exit(0 if r['checks'][0]['name']=='integrity' and r['checks'][0]['result']=='fail' else 1)"; then
+            echo "Integrity is red: running the full gate to show the remaining checks. This job stays red."
+            venv/bin/python gate/run full --base "origin/${{ github.base_ref }}" 2>&1 | tee gate/out/full-table.txt
+          else
+            echo "Red on a check other than integrity: nothing more to run."
+          fi
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## ORBIT gate: fast, against origin/${{ github.base_ref }} ($(nproc) cores)"
+            echo '```'; cat gate/out/fast-table.txt 2>/dev/null || echo "(the gate did not run)"; echo '```'
+            if [ -f gate/out/full-table.txt ]; then
+              echo "### Integrity was red, so here is the full gate for review (the job stays red)"
+              echo '```'; cat gate/out/full-table.txt; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-report-pr${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: |
+            backend/gate/out/*.json
+            backend/gate/out/*.txt
+            backend/gate/out/*.xml
+          if-no-files-found: warn
+
+  scheduled:
+    name: ${{ github.event_name == 'workflow_dispatch' && inputs.speed || 'full' }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install (backend/venv)
+        run: |
+          python -m venv venv
+          venv/bin/pip install -q -r requirements-dev.txt
+          echo "runner: $(nproc) cores, $(venv/bin/python --version)"
+      - name: Gate
+        env:
+          SPEED: ${{ github.event_name == 'workflow_dispatch' && inputs.speed || 'full' }}
+          BASE: ${{ github.event_name == 'workflow_dispatch' && inputs.base || 'origin/main' }}
+        run: |
+          set -o pipefail
+          mkdir -p gate/out
+          venv/bin/python gate/run "$SPEED" --base "$BASE" 2>&1 | tee gate/out/table.txt
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## ORBIT gate: ${{ github.event_name }} on ${{ github.ref_name }} ($(nproc) cores)"
+            echo '```'; cat gate/out/table.txt 2>/dev/null || echo "(the gate did not run)"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-report-${{ github.event_name }}-${{ github.run_id }}
+          path: |
+            backend/gate/out/*.json
+            backend/gate/out/*.txt
+            backend/gate/out/*.xml
+          if-no-files-found: warn
