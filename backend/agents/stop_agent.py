@@ -43,15 +43,19 @@ exists (AGENTS_BACKEND.md section 4).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import Enum, IntEnum
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import Any
 
-from config.thresholds import SIGNAL_EXPIRY, STRANGE_COUNT_MINIMUM, STRANGE_COUNT_MULTIPLIER
+from config.thresholds import (
+    SIGNAL_EXPIRY,
+    STRANGE_COUNT_MINIMUM,
+    STRANGE_COUNT_MULTIPLIER,
+)
 from contracts.departure import DepartureFacts, DepartureSnapshot
-
 
 # ---------------------------------------------------------------------------
 # Task 1 — demand level (a colour, nothing more)
