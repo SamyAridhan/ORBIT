@@ -1,0 +1,44 @@
+# (c) Full cosmic-ray run on agents/stop_agent.py after the lint fix (d3c8785): imports only changed.
+# 3 batches, each with an unmutated control first and a source-integrity check after.
+
+batch batch-1.sqlite in t1 with cr.toml
+control (unmutated suite): exit 0
+exec exit 0
+clean after: agents/stop_agent.py
+clean after: contracts/departure.py
+clean after: route_map/campus_graph.py
+results: 0 still pending
+wall: 248.5 s
+
+batch batch-2.sqlite in t2 with cr.toml
+control (unmutated suite): exit 0
+exec exit 0
+clean after: agents/stop_agent.py
+clean after: contracts/departure.py
+clean after: route_map/campus_graph.py
+results: 0 still pending
+wall: 297.0 s
+
+batch batch-3.sqlite in t3 with cr.toml
+control (unmutated suite): exit 0
+exec exit 0
+clean after: agents/stop_agent.py
+clean after: contracts/departure.py
+clean after: route_map/campus_graph.py
+results: 0 still pending
+wall: 298.4 s
+
+mutants generated: 554   results: 554   pending: 0
+outcomes (worker, test): {('SKIPPED', ''): 165, ('NORMAL', 'KILLED'): 373, ('NORMAL', 'SURVIVED'): 16}
+killed 373, timed out 0, survived 16, incompetent 0, skipped 165
+type-hint mutants: 165 (skipped up front 165, ran and survived 0)
+approved exclusions matched: 16 {'E-04': 1, 'E-07': 1, 'E-01': 2, 'E-06': 1, 'E-14': 1, 'E-08': 1, 'E-15': 1, 'E-10': 1, 'E-13': 1, 'E-03': 1, 'E-09': 1, 'E-11': 1, 'E-02': 1, 'E-12': 1, 'E-05': 1}
+survivors still to review: 0
+score raw:          373/554 = 67.3%
+score no hints:     373/389 = 95.9%
+score no excluded:  373/373 = 100.0%
+
+per file:
+  agents/stop_agent.py         generated  554  hints  165  killed  373  excluded  16  to review   0  score no excluded 100.0%
+
+=== survivors still to review ===

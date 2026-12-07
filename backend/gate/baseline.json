@@ -1,0 +1,24 @@
+{
+  "_about": "Stage 1 baseline (7 Dec 2026), measured on claude/funny-knuth-w6dibj after the lint fix d3c8785. The gate never accepts a number below these. Raise them when a change improves them; lowering one needs Samy.",
+  "tests": {"passed": 217, "failed": 0, "skipped": 0},
+  "flaky": {"flips": 0},
+  "lint": {"warnings": 0, "rules": "ruff 0.17.6 defaults, all 407 codes listed in ruff.toml"},
+  "coverage": {
+    "scope": ["agents", "contracts", "route_map", "config"],
+    "line_pct": 100.0, "lines": [247, 247],
+    "branch_pct": 100.0, "branches": [72, 72]
+  },
+  "mutation": {
+    "scope": ["agents", "contracts", "route_map"],
+    "per_file": {
+      "agents/stop_agent.py":      {"generated": 554, "type_hint": 165, "killed": 373, "excluded": 16, "to_review": 0,
+                                    "score_raw_pct": 67.3, "score_no_hints_pct": 95.9, "score_no_excluded_pct": 100.0},
+      "contracts/departure.py":    {"generated": 20, "type_hint": 0, "killed": 20, "excluded": 0, "to_review": 0,
+                                    "score_raw_pct": 100.0, "score_no_hints_pct": 100.0, "score_no_excluded_pct": 100.0},
+      "route_map/campus_graph.py": {"generated": 71, "type_hint": 0, "killed": 71, "excluded": 0, "to_review": 0,
+                                    "score_raw_pct": 100.0, "score_no_hints_pct": 100.0, "score_no_excluded_pct": 100.0}
+    }
+  },
+  "requirement": {"test_units": 138, "with_id": 19, "no_requirement": 0,
+                  "note": "existing tests are counted, never failed; only new tests must name an ID or say 'no requirement: <why>'"}
+}

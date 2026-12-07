@@ -1,0 +1,12 @@
+# (d) config/ measured with lint and coverage (no mutation). Fixed order, branch coverage, source = agents,contracts,route_map,config
+Name                        Stmts   Miss Branch BrPart  Cover   Missing
+-----------------------------------------------------------------------
+agents/stop_agent.py          190      0     64      0   100%
+config/thresholds.py            4      0      0      0   100%
+contracts/departure.py         36      0      4      0   100%
+route_map/campus_graph.py      17      0      4      0   100%
+-----------------------------------------------------------------------
+TOTAL                         247      0     72      0   100%
+
+$ ruff check --no-cache config
+All checks passed!

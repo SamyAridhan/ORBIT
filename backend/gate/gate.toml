@@ -1,0 +1,48 @@
+# ORBIT quality gate — pass marks and paths.
+# docs_modules/15_GATE_MASTER_PROMPT.md Section 0A (pass marks chosen by Samy, 3 Dec 2026) and
+# Section 0 (what the gate covers). This is the owner's file: any change to it turns the gate's
+# integrity check red until Samy approves it.
+
+[gate]
+# What a change is compared against. `gate/run --base REF` overrides it (CI passes the PR's target).
+base = "origin/main"
+fast_gate_minutes = 10
+
+[paths]
+# Relative to backend/. Section 0: everything except simulation/, tests/, tools/, venv/ and gate/.
+lint = ["agents", "contracts", "route_map", "config"]
+coverage = ["agents", "contracts", "route_map", "config"]
+# config/ holds placeholders Samy tunes: lint and coverage, but no mutation (Samy, 3 Dec 2026).
+mutation = ["agents", "contracts", "route_map"]
+tests = "tests"
+# The gate's own files. Changing any of them turns the integrity check red (rule 2).
+# The two tools are here because the mutation numbers come from them.
+protected = [
+    "gate/gate.toml",
+    "gate/run",
+    "gate/baseline.json",
+    "gate/exclusions.md",
+    "ruff.toml",
+    "tools/cr_triage.py",
+    "tools/cr_batch.py",
+    "../.github/workflows/gate.yml",
+]
+
+[pass_marks]
+tests = "all pass"
+flaky_runs_fast = 5            # random orders in the fast gate
+flaky_runs_full = 10           # random orders in the full gate
+flaky_max_flips = 0            # every test must also appear in every run
+changed_line_coverage_min = 100.0
+branch_coverage_min = 100.0    # and never below the baseline
+mutation_min = 100.0           # after approved exclusions; raw and without-hints are reported too
+lint_max = 0                   # with the rule set pinned in backend/ruff.toml
+requirement_link = "every new test names a TC or requirement ID, or carries 'no requirement: <reason>'"
+max_tries = 5
+
+[mutation]
+workers = 4                    # batches run side by side, each in its own copy of the source
+timeout_s = 120                # per mutant
+# The mutation run pins the Hypothesis seed so a mutant's verdict is reproducible. The normal
+# test run and the flaky check never pin it (15 Section 0A, flaky row).
+test_command = "python -m pytest -x -q -p no:cacheprovider -p no:randomly --hypothesis-seed=0 tests/"
