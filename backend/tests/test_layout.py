@@ -24,6 +24,7 @@ def _imported_top_level_modules(path: pathlib.Path) -> set[str]:
     return names
 
 
+# no requirement: structural guard (AGENTS_BACKEND.md section 4) — ORBIT code never imports the simulator
 @pytest.mark.parametrize("folder", GUARDED)
 def test_nothing_orbit_runs_imports_from_simulation(folder):
     files = sorted((BACKEND / folder).rglob("*.py"))
@@ -33,6 +34,7 @@ def test_nothing_orbit_runs_imports_from_simulation(folder):
     assert offenders == []
 
 
+# no requirement: structural guard (Block 2 task 1) — the route map is real data, kept out of simulation/
 def test_the_route_map_is_no_longer_under_simulation():
     assert (BACKEND / "route_map" / "campus_graph.py").is_file()
     assert not (BACKEND / "simulation" / "campus_graph.py").exists()
