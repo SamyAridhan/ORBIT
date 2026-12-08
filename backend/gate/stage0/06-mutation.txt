@@ -1,0 +1,107 @@
+# Stage 0 step 6 — mutation testing (cosmic-ray 8.9.0)
+# Per file: cosmic-ray init; tools/cr_triage.py --skip-annotations (type-hint mutants recorded as SKIPPED, never run);
+# control run (cosmic-ray baseline) in each batch's own tree; cosmic-ray exec; tree checked unmutated afterwards.
+# test-command: python -m pytest -x -q -p no:cacheprovider -p no:randomly --hypothesis-seed=0 tests/
+# stop_agent.py split into 3 batches (tools/cr_batch.py split ... 3), run side by side with departure.py then campus_graph.py.
+
+## batch logs
+batch batch-1.sqlite in tree-1 with cr_stop_agent.toml
+control (unmutated suite): exit 0
+exec exit 0
+clean after: agents/stop_agent.py
+clean after: contracts/departure.py
+clean after: route_map/campus_graph.py
+results: 0 still pending
+wall: 219.8 s
+
+batch batch-2.sqlite in tree-2 with cr_stop_agent.toml
+control (unmutated suite): exit 0
+exec exit 0
+clean after: agents/stop_agent.py
+clean after: contracts/departure.py
+clean after: route_map/campus_graph.py
+results: 0 still pending
+wall: 241.3 s
+
+batch batch-3.sqlite in tree-3 with cr_stop_agent.toml
+control (unmutated suite): exit 0
+exec exit 0
+clean after: agents/stop_agent.py
+clean after: contracts/departure.py
+clean after: route_map/campus_graph.py
+results: 0 still pending
+wall: 222.3 s
+
+batch batch-4-departure.sqlite in tree-4 with cr_departure.toml
+control (unmutated suite): exit 0
+exec exit 0
+clean after: agents/stop_agent.py
+clean after: contracts/departure.py
+clean after: route_map/campus_graph.py
+results: 0 still pending
+wall: 26.5 s
+batch batch-5-campus_graph.sqlite in tree-4 with cr_campus_graph.toml
+control (unmutated suite): exit 0
+exec exit 0
+clean after: agents/stop_agent.py
+clean after: contracts/departure.py
+clean after: route_map/campus_graph.py
+results: 0 still pending
+wall: 76.3 s
+
+## stop_agent
+$ python -I tools/cr_triage.py stop_agent.sqlite . --exclusions gate/exclusions.md --diffs --json stop_agent.json
+mutants generated: 554   results: 554   pending: 0
+outcomes (worker, test): {('SKIPPED', ''): 165, ('NORMAL', 'KILLED'): 373, ('NORMAL', 'SURVIVED'): 16}
+killed 373, timed out 0, survived 16, incompetent 0, skipped 165
+type-hint mutants: 165 (skipped up front 165, ran and survived 0)
+approved exclusions matched: 16 {'E-11': 1, 'E-10': 1, 'E-08': 1, 'E-02': 1, 'E-05': 1, 'E-06': 1, 'E-01': 2, 'E-12': 1, 'E-04': 1, 'E-14': 1, 'E-15': 1, 'E-07': 1, 'E-09': 1, 'E-03': 1, 'E-13': 1}
+survivors still to review: 0
+score raw:          373/554 = 67.3%
+score no hints:     373/389 = 95.9%
+score no excluded:  373/373 = 100.0%
+
+per file:
+  agents/stop_agent.py         generated  554  hints  165  killed  373  excluded  16  to review   0  score no excluded 100.0%
+
+=== survivors still to review ===
+
+## departure
+$ python -I tools/cr_triage.py departure.sqlite . --exclusions gate/exclusions.md --diffs --json departure.json
+mutants generated: 20   results: 20   pending: 0
+outcomes (worker, test): {('NORMAL', 'KILLED'): 20}
+killed 20, timed out 0, survived 0, incompetent 0, skipped 0
+type-hint mutants: 0 (skipped up front 0, ran and survived 0)
+approved exclusions matched: 0 {}
+survivors still to review: 0
+score raw:          20/20 = 100.0%
+score no hints:     20/20 = 100.0%
+score no excluded:  20/20 = 100.0%
+
+per file:
+  contracts/departure.py       generated   20  hints    0  killed   20  excluded   0  to review   0  score no excluded 100.0%
+
+=== survivors still to review ===
+
+## campus_graph
+$ python -I tools/cr_triage.py campus_graph.sqlite . --exclusions gate/exclusions.md --diffs --json campus_graph.json
+mutants generated: 71   results: 71   pending: 0
+outcomes (worker, test): {('NORMAL', 'KILLED'): 71}
+killed 71, timed out 0, survived 0, incompetent 0, skipped 0
+type-hint mutants: 0 (skipped up front 0, ran and survived 0)
+approved exclusions matched: 0 {}
+survivors still to review: 0
+score raw:          71/71 = 100.0%
+score no hints:     71/71 = 100.0%
+score no excluded:  71/71 = 100.0%
+
+per file:
+  route_map/campus_graph.py    generated   71  hints    0  killed   71  excluded   0  to review   0  score no excluded 100.0%
+
+=== survivors still to review ===
+
+## all gated files together
+generated 645, killed 464, timed out 0, survived 16, incompetent 0, type-hint (skipped) 165, approved exclusions 16, to review 0
+score raw:         464/645 = 71.9%   (type-hint mutants count as not killed)
+score no hints:    464/480 = 96.7%
+score no excluded: 464/464 = 100.0%

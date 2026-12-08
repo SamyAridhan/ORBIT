@@ -237,8 +237,9 @@ backend/
 ├── contracts/
 │   └── departure.py            # built — DepartureFacts, TurnedAway, DepartureSnapshot; shared by all three agents
 ├── demand/                     # new — ORBIT's own schedule model (the `expected` number); not the simulator
-├── simulation/
-│   ├── campus_graph.py         # built (Bus E, N24 path). Real route data — due to move out of simulation/ in Block 2
+├── route_map/
+│   └── campus_graph.py         # built (Bus E, N24 path); moved here from simulation/ in Block 2 task 1
+├── simulation/                 # empty until Block 7 — the simulator only
 │   ├── demand_engine.py        # new
 │   ├── injector.py             # new
 │   ├── scenarios.py            # new
@@ -255,7 +256,7 @@ backend/
 │   ├── timetable_2026_sem1.json
 │   ├── fleet.json
 │   └── scenarios.json
-├── tests/
+├── tests/                      # incl. test_layout.py: agents/, contracts/, route_map/ never import simulation/
 ├── tools/
 │   └── cr_triage.py            # sorts cosmic-ray survivors (type hints / to judge by hand)
 ├── cosmic-ray.toml             # re-runnable mutation config

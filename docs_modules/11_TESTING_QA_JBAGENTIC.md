@@ -150,9 +150,9 @@ Before this call, three reports were reviewed: coverage as a necessary-but-weak 
 
 Surfaced in the call but not answered. Worth keeping visible for the next conversation with Huiming rather than something to resolve solo:
 
-- What exact CI thresholds (coverage %, mutation kill rate, allowed flaky-test rate) should gate an agent PR merge?
+- What exact CI thresholds (coverage %, mutation kill rate, allowed flaky-test rate) should gate an agent PR merge? *(For ORBIT: answered by the quality gate — Samy picks them from measured numbers; see above.)*
 - How should tests tie back to requirements/specs, so an agent can check a test actually verifies a functional requirement — not just that it passes? (Spec-driven testing.) *(Nov 2026: ORBIT now has a concrete hook for this — every test case in `01` names a requirement ID from `14_SYSTEM_REQUIREMENTS.md`. Worth showing Huiming.)*
-- What CI strategy keeps mutation testing practical at PR-level for ORBIT specifically (targeted/diff mutation, sampling, parallelization)?
+- What CI strategy keeps mutation testing practical at PR-level for ORBIT specifically (targeted/diff mutation, sampling, parallelization)? *(First answer, 3 Dec 2026: changed lines only plus parallel batches — see "Gate Stage 0" above.)*
 - How much of this can be automated across different repo layouts/languages vs. needing repo-specific setup? (ORBIT spans Python + JS — a live test of exactly this question.)
 - Is there value in an LLM *executing* tests directly rather than generating test code — practical/measurable enough for production use?
 
@@ -163,6 +163,38 @@ Surfaced in the call but not answered. Worth keeping visible for the next conver
 - Excalidraw diagram (Huiming, shared in this call): https://excalidraw.com/#json=SFjVytcm2B6EwbmHQ9Lbx,NsTc_cdN1YWjuvs5jjq89Q
 - "Factory AI" — referenced as an existing "software factory" / early coding-agent-with-monitoring concept (name only, not independently verified).
 - Stripe "Minion" — referenced as a production example of agent-assisted development (name only, not independently verified).
+
+---
+
+## The quality gate — adopted 3 Dec 2026
+
+Samy refined the testing approach from this collaboration into his **Gate Master Prompt** (a claude.ai artifact; tried first on another of his projects, where it worked well) — the latest version of the JB Agentic framework. ORBIT adopted it on 3 Dec 2026. ORBIT's copy, with its setup table filled in, is **`15_GATE_MASTER_PROMPT.md`**.
+
+What it adds to what this module already describes:
+- **One command, two speeds.** A fast gate on every change (mutation only on the files touched, within about 10 minutes) and a full gate at the end of each block.
+- **Checks in a fixed order, cheapest first:** gate integrity → lint → tests → flaky check → coverage → mutation → requirement link.
+- **The owner sets the pass marks, after measuring.** This settles the open question below about CI thresholds: Samy picks them from the Stage 0 numbers, with "never worse than the baseline" as the rule that always holds.
+- **An exclusions file** that records every approved equivalent mutant or skip, with its reason and who approved it — the 181 Block 1 acceptances are its first rows.
+- **Every test names its requirement** — ORBIT's TC and requirement IDs already make this possible.
+- **The agent may never change the gate to pass the gate.**
+
+---
+
+## Gate Stage 0 — the first measurement (3 Dec 2026)
+
+Coddy measured the repo before any gate rule existed (`15` Section 0B has the full table). In short: 217 tests, 0 flips in 10 random orders, 100% lines and branches, mutation 464 of 645 killed — 71.9% raw, 96.7% without type-hint mutants, 100% once Samy's approved exclusions are left out. The whole measurement took about 6 minutes; mutation ran in parallel batches, one per file, each with its own source copy and control run.
+
+Samy chose the pass marks the same evening: the "one step up" set — 0 flips in 5 orders in the fast gate, 100% changed-line and branch coverage, 100% mutation after approved exclusions, 0 lint warnings with the rule set written down, and every new test naming a TC or requirement ID (or saying `no requirement: <reason>`).
+
+**Worth taking to Huiming — true of any repo, not just ORBIT:**
+1. **cosmic-ray's own report counts a skipped mutant as killed.** Once mutants are filtered (type hints left out, or `cr-filter-git` for changed lines), `cr-report` overstates the score. ORBIT takes every number from its own triage script reading the raw results.
+2. **Mutating only the changed lines misses a test-only change.** Weakening an assertion touches no source line, so a changed-lines filter runs zero mutants and the gate stays green. When a test file changes, the files those tests exercise have to be mutated.
+3. **A linter's defaults are a moving target.** "No new warnings" means nothing until the rule set is written into a config file and the linter's version is pinned.
+4. **Requirement links need an honest way out.** Some tests check something that isn't a requirement (a guard that agent code never imports the simulator). Forcing an ID there produces made-up links; a visible `no requirement: <reason>` keeps the count honest.
+
+This also gives a first ORBIT answer to the open question about mutation testing at pull-request level: mutate only the changed lines (`cr-filter-git`), in parallel batches — seconds for a small change, about 4 minutes for a change touching the whole Stop Agent.
+
+**Stage 1 (7 Dec 2026)** built the gate; every deliberate break turned the right check red. One lesson for Huiming: the rule that closes the test-only hole (a test file changed → mutate every gated file) makes the slow path the *normal* path, because nearly every real change adds a test. On ORBIT's three files that is 5.6 minutes on 4 cores and 8.5 on 2 — fine today, tight against a 10-minute fast gate as the code grows. Mutating only the files the changed tests import is the likely next step.
 
 ---
 

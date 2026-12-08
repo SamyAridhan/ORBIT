@@ -1,5 +1,5 @@
-# Test and quality tools only: pytest, Hypothesis, coverage, pytest-randomly and
-# the mutation tool (cosmic-ray). The runtime backend needs requirements.txt alone.
+# Test and quality tools only: pytest, Hypothesis, coverage, pytest-randomly, the
+# mutation tool (cosmic-ray) and the linter (ruff). The runtime backend needs requirements.txt alone.
 # Set up a dev venv with:  pip install -r requirements-dev.txt
 -r requirements.txt
 
@@ -27,6 +27,7 @@ propcache==0.5.4
 pytest-randomly==5.1.0
 pytest==9.1.1
 rich==15.0.0
+ruff==0.17.6
 smmap==5.0.3
 sortedcontainers==2.4.0
 SQLAlchemy==2.1.8

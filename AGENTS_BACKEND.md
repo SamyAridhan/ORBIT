@@ -88,8 +88,9 @@ backend/
 │   ├── bus_agent.py            # Block 3
 │   └── coordinator.py          # Block 4 / 9
 ├── demand/                     # ORBIT's own schedule model: the `expected` number (not the simulator)
+├── route_map/                  # real route data, not simulation; agents and the ETA code may use it
+│   └── campus_graph.py         # built (Bus E, N24 path); second path + return leg in Block 2
 ├── simulation/                 # the outside world: crowd generator, injector, scenarios, runner
-│   ├── campus_graph.py         # built (Bus E, N24 path); second path + return leg in Block 2
 │   ├── demand_engine.py
 │   ├── injector.py
 │   ├── scenarios.py

@@ -1,0 +1,17 @@
+
+ORBIT gate — full — 46955c1 vs HEAD (46955c1) — 6.18 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      16.4s  217 passed, 0 failed, 0 skipped
+4  flaky        PASS      90.8s  10 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.2s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS     261.3s  3 file(s): 100.0% after exclusions (464 killed, 0 new survivors, 0 timed out); raw 71.9%, no hints 96.7%
+7  requirement  PASS       2.0s  0 new tests, 0 without an ID; 19/138 name an ID; 0 say 'no requirement'
+
+RESULT: PASS   (report: gate/out/gate-report.json)
+
+real	6m10.778s
+user	15m46.244s
+sys	0m32.555s
+exit 0

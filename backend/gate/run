@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+"""ORBIT quality gate: one command, pass or fail.
+
+    cd backend
+    python gate/run fast [--base REF]     # every change and every pull request
+    python gate/run full [--base REF]     # before a merge to main, at the end of a block, on a schedule
+
+Exit code 0 = pass, 1 = fail, 2 = the gate itself could not run. The machine-readable report
+goes to gate/out/gate-report.json; a short table is printed for a person.
+
+Built in Stage 1 of docs_modules/15_GATE_MASTER_PROMPT.md. The pass marks and paths are in
+gate/gate.toml (Samy's). Checks, cheapest first; the fast gate stops at the first red check,
+the full gate runs them all:
+
+  1 integrity    a gate file changed, or a new skip / ignore / seed-pinning marker appeared
+  2 lint         ruff with the rule set pinned in ruff.toml
+  3 tests        pytest once, fixed order, under coverage
+  4 flaky        the suite again in N random orders (fresh seeds, recorded); any test whose
+                 result differs from another run, or that is missing from a run, is a flip.
+                 A Hypothesis test that flips is reported as a found bug with its example
+  5 coverage     changed executable lines all run; branch (and line) coverage never below
+                 the pass mark or the baseline
+  6 mutation     cosmic-ray on the changed gated files — and on every gated file when a test
+                 file changed (a test-only change can weaken the tests) — scored after the
+                 approved exclusions; an unmutated control runs first in every copy
+  7 requirement  every new test names a TC or requirement ID, or says `no requirement: why`
+
+"Changed" means: differs between the merge base of --base and the working tree (committed,
+staged, unstaged and untracked files all count).
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import concurrent.futures
+import json
+import math
+import os
+import pathlib
+import random
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+import tomllib
+import xml.etree.ElementTree as ET
+
+BACKEND = pathlib.Path(__file__).resolve().parent.parent
+GATE = BACKEND / "gate"
+OUT = GATE / "out"
+
+
+# ---------------------------------------------------------------------------
+# Run inside backend/venv if we were started with another interpreter.
+# ---------------------------------------------------------------------------
+def _venv_python() -> pathlib.Path | None:
+    for p in (BACKEND / "venv" / "bin" / "python", BACKEND / "venv" / "Scripts" / "python.exe"):
+        if p.exists():
+            return p
+    return None
+
+
+if sys.prefix == sys.base_prefix and _venv_python() and not os.environ.get("GATE_NO_REEXEC"):
+    vp = str(_venv_python())
+    os.execv(vp, [vp, str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
+
+VENV_BIN = pathlib.Path(sys.executable).parent
+ENV = dict(os.environ, PATH=f"{VENV_BIN}{os.pathsep}{os.environ.get('PATH', '')}")
+PY = sys.executable
+REPO = pathlib.Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=BACKEND,
+                                   capture_output=True, text=True, check=False).stdout.strip() or BACKEND.parent)
+
+ID_RE = re.compile(r"\b(TC1\d\d|S[1-9]|D[1-5]|M[1-8]|R1[0-6]|R[1-9]|N[1-9])\b")
+NO_REQ_RE = re.compile(r"no requirement:\s*\S")
+BYPASS_RE = re.compile(
+    r"pytest\.mark\.(skip|skipif|xfail|flaky)|pytest\.(skip|xfail|importorskip)\(|unittest\.skip"
+    r"|pragma:\s*no\s*(cover|mutate)|#\s*noqa|@reruns|reruns\s*=|@seed\(|derandomize\s*=\s*True"
+    r"|--hypothesis-seed"
+)
+
+
+def sh(cmd, cwd=BACKEND, check=False, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, cwd=cwd, env=ENV, text=True, capture_output=True, check=check, **kw)
+
+
+def git(*args) -> str:
+    """Run git from the repo root, so every path in and out is repo-relative."""
+    r = sh(["git", *args], cwd=REPO)
+    if r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return r.stdout
+
+
+# ---------------------------------------------------------------------------
+# What changed
+# ---------------------------------------------------------------------------
+class Change:
+    def __init__(self, base_ref: str):
+        self.base_ref = base_ref
+        self.base = git("merge-base", base_ref, "HEAD").strip()
+        prefix = BACKEND.relative_to(REPO).as_posix() + "/"
+        names = set(git("diff", "--name-only", self.base).split())
+        names |= set(git("ls-files", "--others", "--exclude-standard").split())
+        # repo-relative names; backend-relative for the ones under backend/
+        self.repo_files = sorted(names)
+        self.files = sorted(n[len(prefix):] for n in names if n.startswith(prefix))
+        self.untracked = set(git("ls-files", "--others", "--exclude-standard").split())
+        self.prefix = prefix
+
+    def added_lines(self, path: str) -> dict[int, str]:
+        """Line number -> text of every added line in backend/<path> (all lines if untracked)."""
+        full = self.prefix + path
+        file = BACKEND / path
+        if not file.exists():
+            return {}
+        if full in self.untracked:
+            return {i + 1: t for i, t in enumerate(file.read_text(errors="replace").splitlines())}
+        out = {}
+        text = file.read_text(errors="replace").splitlines()
+        for line in git("diff", "-U0", self.base, "--", full).splitlines():
+            m = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", line)
+            if m:
+                start, count = int(m.group(1)), int(m.group(2) or 1)
+                for n in range(start, start + count):
+                    if 0 < n <= len(text):
+                        out[n] = text[n - 1]
+        return out
+
+    def base_text(self, path: str) -> str | None:
+        r = sh(["git", "show", f"{self.base}:{self.prefix}{path}"], cwd=REPO)
+        return r.stdout if r.returncode == 0 else None
+
+
+def under(path: str, roots) -> bool:
+    return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+
+# ---------------------------------------------------------------------------
+# Checks. Each returns a dict with at least name and result ("pass" / "fail" / "error").
+# ---------------------------------------------------------------------------
+def check_integrity(cfg, ch: Change, to_fix):
+    protected = cfg["paths"]["protected"]
+    touched = []
+    for p in protected:
+        repo_path = os.path.normpath(os.path.join(ch.prefix, p)).replace(os.sep, "/")
+        if repo_path in ch.repo_files:
+            touched.append(p)
+    approved = (GATE / "exclusions.md").read_text() if (GATE / "exclusions.md").exists() else ""
+    bypasses = []
+    for path in ch.files:
+        if not path.endswith((".py", ".toml", ".ini", ".cfg")) or path.startswith("gate/"):
+            continue
+        for n, text in ch.added_lines(path).items():
+            if BYPASS_RE.search(text) and f"`{text.strip()}`" not in approved:
+                bypasses.append({"file": path, "line": n, "text": text.strip()})
+    for p in touched:
+        to_fix.append({"check": "integrity", "file": p, "line": None,
+                       "what": "a gate file changed in this change",
+                       "next": "gate files change only with Samy's approval; revert it, or ask Samy"})
+    for b in bypasses:
+        to_fix.append({"check": "integrity", "file": b["file"], "line": b["line"],
+                       "what": f"new skip / ignore / seed-pinning marker: {b['text']}",
+                       "next": "remove it and fix the cause; an approved row in gate/exclusions.md is the only exception"})
+    return {"name": "integrity", "result": "fail" if touched or bypasses else "pass",
+            "gate_files_changed": touched, "new_markers": bypasses}
+
+
+def check_lint(cfg, ch, to_fix):
+    paths = cfg["paths"]["lint"]
+    r = sh([str(VENV_BIN / "ruff"), "check", "--no-cache", "--output-format=json", *paths])
+    try:
+        items = json.loads(r.stdout or "[]")
+    except json.JSONDecodeError:
+        return {"name": "lint", "result": "error", "detail": (r.stderr or r.stdout)[-500:]}
+    for i in items:
+        to_fix.append({"check": "lint", "file": os.path.relpath(i["filename"], BACKEND),
+                       "line": i["location"]["row"], "what": f"{i['code']} {i['message']}",
+                       "next": "fix the code (ruff check --fix where it is safe)"})
+    limit = cfg["pass_marks"]["lint_max"]
+    return {"name": "lint", "result": "pass" if len(items) <= limit else "fail",
+            "warnings": len(items), "pass_mark": limit}
+
+
+def junit_outcomes(path: pathlib.Path) -> dict[str, tuple[str, str]]:
+    res = {}
+    for tc in ET.parse(path).getroot().iter("testcase"):
+        name = f'{tc.get("classname")}::{tc.get("name")}'
+        bad = tc.find("failure") if tc.find("failure") is not None else tc.find("error")
+        if bad is not None:
+            res[name] = ("fail", (bad.get("message") or "") + "\n" + (bad.text or ""))
+        elif tc.find("skipped") is not None:
+            res[name] = ("skip", "")
+        else:
+            res[name] = ("pass", "")
+    return res
+
+
+def check_tests(cfg, ch, to_fix, state):
+    OUT.mkdir(parents=True, exist_ok=True)
+    junit = OUT / "tests-fixed-order.xml"
+    data = OUT / ".coverage"
+    if data.exists():
+        data.unlink()
+    src = ",".join(cfg["paths"]["coverage"])
+    r = sh([PY, "-m", "coverage", "run", f"--data-file={data}", "--branch", f"--source={src}", "-m",
+            "pytest", "-q", "-p", "no:randomly", "-p", "no:cacheprovider", f"--junitxml={junit}",
+            cfg["paths"]["tests"]])
+    if not junit.exists():
+        return {"name": "tests", "result": "error", "detail": (r.stdout + r.stderr)[-800:]}
+    outcomes = junit_outcomes(junit)
+    state["fixed_order"] = outcomes
+    failed = [n for n, (o, _) in outcomes.items() if o == "fail"]
+    skipped = [n for n, (o, _) in outcomes.items() if o == "skip"]
+    for n in failed:
+        to_fix.append({"check": "tests", "file": n.split("::")[0], "line": None,
+                       "what": f"test fails: {n}: {outcomes[n][1].strip().splitlines()[0] if outcomes[n][1].strip() else ''}",
+                       "next": "fix the code or the test; never skip it or loosen the assertion"})
+    ok = r.returncode == 0 and not failed
+    return {"name": "tests", "result": "pass" if ok else "fail", "passed": sum(o == "pass" for o, _ in outcomes.values()),
+            "failed": len(failed), "skipped": len(skipped), "exit_code": r.returncode}
+
+
+def check_flaky(cfg, ch, to_fix, state, speed):
+    runs = cfg["pass_marks"][f"flaky_runs_{speed}"]
+    rng = random.SystemRandom()
+    seeds = [rng.randrange(1, 2**31) for _ in range(runs)]
+    results = {"fixed order": state.get("fixed_order", {})}
+    for s in seeds:
+        junit = OUT / f"tests-random-{s}.xml"
+        sh([PY, "-m", "pytest", "-q", "-p", "randomly", f"--randomly-seed={s}", "-p", "no:cacheprovider",
+            f"--junitxml={junit}", cfg["paths"]["tests"]])
+        if not junit.exists():
+            return {"name": "flaky", "result": "error", "seeds": seeds, "detail": f"run with seed {s} wrote no report"}
+        results[f"seed {s}"] = junit_outcomes(junit)
+    every = set().union(*[set(r) for r in results.values()])
+    flips, missing, hyp = [], [], []
+    for name in sorted(every):
+        seen = {run: r[name][0] for run, r in results.items() if name in r}
+        absent = [run for run, r in results.items() if name not in r]
+        if absent:
+            missing.append({"test": name, "missing_in": absent})
+        if len(set(seen.values())) > 1:
+            msg = next((r[name][1] for r in results.values() if name in r and r[name][0] == "fail"), "")
+            entry = {"test": name, "outcomes": seen}
+            if "Falsifying example" in msg:
+                example = msg[msg.find("Falsifying example"):].strip().splitlines()[:6]
+                entry["hypothesis_falsifying_example"] = example
+                hyp.append(entry)
+            flips.append(entry)
+    for f in flips:
+        if "hypothesis_falsifying_example" in f:
+            to_fix.append({"check": "flaky", "file": f["test"].split("::")[0], "line": None,
+                           "what": "a Hypothesis test failed in some runs: a found bug, not flakiness. Example: "
+                                   + " / ".join(f["hypothesis_falsifying_example"]),
+                           "next": "fix the code the example breaks; never pin the seed in the normal test run"})
+        else:
+            to_fix.append({"check": "flaky", "file": f["test"].split("::")[0], "line": None,
+                           "what": f"test gives different results across runs: {f['test']} {f['outcomes']}",
+                           "next": "fix the cause (shared state, order, time, randomness); never re-run until green"})
+    for m in missing:
+        to_fix.append({"check": "flaky", "file": m["test"].split("::")[0], "line": None,
+                       "what": f"test missing from some runs: {m['test']} ({m['missing_in']})",
+                       "next": "every test must run in every run"})
+    bad = len(flips) > cfg["pass_marks"]["flaky_max_flips"] or missing
+    return {"name": "flaky", "result": "fail" if bad else "pass", "runs": runs, "seeds": seeds,
+            "flips": len(flips), "flipped": flips, "missing": missing, "hypothesis_bugs": len(hyp)}
+
+
+def check_coverage(cfg, ch, to_fix, baseline):
+    data = OUT / ".coverage"
+    report = OUT / "coverage.json"
+    if not data.exists():
+        return {"name": "coverage", "result": "error", "detail": "no coverage data (the tests check did not run)"}
+    sh([PY, "-m", "coverage", "json", f"--data-file={data}", "-q", "-o", str(report)])
+    cov = json.loads(report.read_text())
+    t = cov["totals"]
+    branch_pct = 100.0 * t["covered_branches"] / t["num_branches"] if t["num_branches"] else 100.0
+    line_pct = 100.0 * t["covered_lines"] / t["num_statements"] if t["num_statements"] else 100.0
+    changed_total = changed_hit = 0
+    for path in ch.files:
+        if not (path.endswith(".py") and under(path, cfg["paths"]["coverage"])):
+            continue
+        entry = cov["files"].get(path) or cov["files"].get(path.replace("/", os.sep))
+        added = ch.added_lines(path)
+        if entry is None:
+            if added:
+                to_fix.append({"check": "coverage", "file": path, "line": None,
+                               "what": "a changed file in a covered folder is never imported by any test",
+                               "next": "add tests that exercise it"})
+                changed_total += 1
+            continue
+        executable = set(entry["executed_lines"]) | set(entry["missing_lines"])
+        for n in sorted(set(added) & executable):
+            changed_total += 1
+            if n in entry["executed_lines"]:
+                changed_hit += 1
+            else:
+                to_fix.append({"check": "coverage", "file": path, "line": n,
+                               "what": "changed line never runs in any test", "next": "add a test that runs it"})
+    for path, entry in cov["files"].items():
+        for a, b in entry.get("missing_branches", []):
+            to_fix.append({"check": "coverage", "file": path, "line": a,
+                           "what": f"branch from line {a} to {b} is never taken", "next": "add a test that takes it"})
+    changed_pct = 100.0 * changed_hit / changed_total if changed_total else None
+    pm = cfg["pass_marks"]
+    base_branch = baseline.get("coverage", {}).get("branch_pct", 0.0)
+    base_line = baseline.get("coverage", {}).get("line_pct", 0.0)
+    ok = (branch_pct >= pm["branch_coverage_min"] and branch_pct >= base_branch and line_pct >= base_line
+          and (changed_pct is None or changed_pct >= pm["changed_line_coverage_min"]))
+    return {"name": "coverage", "result": "pass" if ok else "fail",
+            "changed_lines": changed_total, "changed_lines_pct": None if changed_pct is None else round(changed_pct, 1),
+            "line_pct": round(line_pct, 1), "branch_pct": round(branch_pct, 1),
+            "branches": [t["covered_branches"], t["num_branches"]], "lines": [t["covered_lines"], t["num_statements"]],
+            "baseline_branch_pct": base_branch, "baseline_line_pct": base_line}
+
+
+# ---------------------------------------------------------------------------
+# Mutation
+# ---------------------------------------------------------------------------
+def _copy_tree(dest: pathlib.Path):
+    skip = {"venv", "gate", ".hypothesis", ".pytest_cache", "__pycache__"}
+    dest.mkdir(parents=True)
+    for item in BACKEND.iterdir():
+        if item.name in skip or item.name.startswith("."):
+            continue
+        if item.is_dir():
+            shutil.copytree(item, dest / item.name, ignore=shutil.ignore_patterns("__pycache__"))
+        elif item.suffix in (".py", ".toml", ".txt"):
+            shutil.copy2(item, dest / item.name)
+
+
+def _cr_config(module: str, cfg, path: pathlib.Path):
+    m = cfg["mutation"]
+    path.write_text(
+        f'[cosmic-ray]\nmodule-path = "{module}"\ntimeout = {float(m["timeout_s"])}\nexcluded-modules = []\n'
+        f'test-command = "{m["test_command"]}"\n\n[cosmic-ray.distributor]\nname = "local"\n')
+
+
+def _pending(db: pathlib.Path) -> int:
+    c = sqlite3.connect(db)
+    n = c.execute("select count(*) from work_items w left join work_results r using(job_id) "
+                  "where r.job_id is null").fetchone()[0]
+    c.close()
+    return n
+
+
+def check_mutation(cfg, ch, to_fix, baseline, speed):
+    roots = cfg["paths"]["mutation"]
+    gated = sorted(str(p.relative_to(BACKEND)).replace(os.sep, "/")
+                   for r in roots for p in (BACKEND / r).rglob("*.py") if "__pycache__" not in p.parts)
+    tests_changed = any(under(f, [cfg["paths"]["tests"]]) for f in ch.files)
+    changed_src = [f for f in gated if f in ch.files]
+    if speed == "full":
+        targets, why = gated, "full gate: every gated file"
+    elif tests_changed:
+        targets, why = gated, "a test file changed: every gated file (a test-only change can weaken the tests)"
+    else:
+        targets, why = changed_src, "the changed gated files"
+    if not targets:
+        return {"name": "mutation", "result": "pass", "files": [], "why": "no gated file or test file changed",
+                "killed": 0, "survived": 0, "timeout": 0, "score_pct": None}
+    work = OUT / "mutation"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    workers = max(1, min(cfg["mutation"]["workers"], os.cpu_count() or 1))
+    jobs = []  # (file, batch db, tree)
+    for module in targets:
+        name = module.replace("/", "_").removesuffix(".py")
+        base = work / f"{name}-base"
+        _copy_tree(base)
+        _cr_config(module, cfg, base / "cr.toml")
+        db = base / "session.sqlite"
+        r = sh([str(VENV_BIN / "cosmic-ray"), "init", "cr.toml", str(db)], cwd=base)
+        if r.returncode != 0:
+            return {"name": "mutation", "result": "error", "detail": f"cosmic-ray init failed for {module}: {r.stderr[-300:]}"}
+        sh([PY, "-I", str(BACKEND / "tools" / "cr_triage.py"), str(db), str(base), "--skip-annotations"])
+        control = sh([str(VENV_BIN / "cosmic-ray"), "baseline", "cr.toml"], cwd=base)
+        if control.returncode != 0:
+            return {"name": "mutation", "result": "fail", "detail": f"the unmutated control failed for {module}: "
+                    "the test suite does not pass in the mutation copy, so no mutation result can be trusted"}
+        n = max(1, min(workers, math.ceil(_pending(db) / 40)))
+        if _pending(db) == 0:
+            jobs.append((module, None, None, db, base))
+            continue
+        sh([PY, "-I", str(BACKEND / "tools" / "cr_batch.py"), "split", str(db), str(n), str(work / f"{name}-batches")])
+        for i in range(1, n + 1):
+            tree = work / f"{name}-tree-{i}"
+            _copy_tree(tree)
+            shutil.copy2(base / "cr.toml", tree / "cr.toml")
+            jobs.append((module, work / f"{name}-batches" / f"batch-{i}.sqlite", tree, db, base))
+
+    def run(job):
+        module, batch, tree, _, _ = job
+        if batch is None:
+            return job, 0, ""
+        r = sh([str(VENV_BIN / "cosmic-ray"), "exec", "cr.toml", str(batch)], cwd=tree)
+        dirty = [str(p) for p in ((tree / module),) if (tree / module).read_bytes() != (BACKEND / module).read_bytes()]
+        return job, r.returncode, ("source left mutated: " + ", ".join(dirty)) if dirty else ""
+
+    harness = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        for job, rc, problem in pool.map(run, jobs):
+            if rc != 0 or problem:
+                harness.append(f"{job[0]}: exec exit {rc} {problem}".strip())
+    if harness:
+        return {"name": "mutation", "result": "error", "detail": harness}
+
+    per_file, totals = {}, {"generated": 0, "killed": 0, "timed_out": 0, "survived": 0, "type_hint": 0,
+                            "excluded": 0, "to_review": 0}
+    for module in targets:
+        name = module.replace("/", "_").removesuffix(".py")
+        base = work / f"{name}-base"
+        db = base / "session.sqlite"
+        batches = sorted((work / f"{name}-batches").glob("batch-*.sqlite"))
+        if batches:
+            sh([PY, "-I", str(BACKEND / "tools" / "cr_batch.py"), "merge", str(db), *map(str, batches)])
+        if _pending(db):
+            return {"name": "mutation", "result": "error", "detail": f"{module}: {_pending(db)} mutants have no result"}
+        js = base / "triage.json"
+        sh([PY, "-I", str(BACKEND / "tools" / "cr_triage.py"), str(db), str(base),
+            "--exclusions", str(GATE / "exclusions.md"), "--json", str(js)])
+        d = json.loads(js.read_text())
+        per_file[module] = {k: d[k] for k in ("generated", "killed", "timed_out", "survived", "type_hint",
+                                              "excluded", "to_review", "score_raw_pct", "score_no_hints_pct",
+                                              "score_no_excluded_pct")}
+        for k in totals:
+            totals[k] += d[k]
+        for s in d["survivors_to_review"]:
+            what = " / ".join(l[1:].strip() for l in (s["diff"] or "").splitlines()
+                              if l.startswith(("-", "+")) and not l.startswith(("---", "+++")))
+            to_fix.append({"check": "mutation", "file": s["file"], "line": s["line"],
+                           "what": f"{s['operator']}: {what} — and no test failed",
+                           "next": "add a test that fails on this change, or propose an exclusion row to Samy"})
+    hit = totals["killed"] + totals["timed_out"]
+    pct = lambda a, b: round(100.0 * a / b, 1) if b else None
+    score = pct(hit, totals["generated"] - totals["type_hint"] - totals["excluded"])
+    base_files = baseline.get("mutation", {}).get("per_file", {})
+    below_base = [m for m, f in per_file.items()
+                  if m in base_files and (f["score_no_excluded_pct"] or 0) < base_files[m]["score_no_excluded_pct"]]
+    ok = (score is None or score >= cfg["pass_marks"]["mutation_min"]) and not below_base
+    shutil.rmtree(work, ignore_errors=True) if ok else None
+    return {"name": "mutation", "result": "pass" if ok else "fail", "files": targets, "why": why,
+            "killed": totals["killed"], "survived": totals["to_review"], "timeout": totals["timed_out"],
+            "approved_survivors": totals["excluded"], "type_hint_skipped": totals["type_hint"],
+            "generated": totals["generated"], "score_pct": score,
+            "score_raw_pct": pct(hit, totals["generated"]),
+            "score_no_hints_pct": pct(hit, totals["generated"] - totals["type_hint"]),
+            "pass_mark_pct": cfg["pass_marks"]["mutation_min"], "below_baseline": below_base, "per_file": per_file}
+
+
+# ---------------------------------------------------------------------------
+# Requirement link
+# ---------------------------------------------------------------------------
+def test_units(src: str) -> dict[str, str]:
+    """name -> the text that may name an ID: comments just above, the name, any pytest alias, the body."""
+    tree = ast.parse(src)
+    lines = src.splitlines()
+    units = {}
+    for node in tree.body:
+        is_test = isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+        is_machine = isinstance(node, ast.ClassDef) and any(getattr(b, "id", "") == "RuleBasedStateMachine"
+                                                            for b in node.bases)
+        if not (is_test or is_machine):
+            continue
+        first = min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", [])])
+        above, i = [], first - 2
+        while i >= 0 and lines[i].lstrip().startswith("#"):
+            above.insert(0, lines[i])
+            i -= 1
+        aliases = [t.id for a in tree.body if isinstance(a, ast.Assign) and isinstance(a.value, ast.Attribute)
+                   and a.value.attr == "TestCase" and getattr(a.value.value, "id", "") == node.name
+                   for t in a.targets if isinstance(t, ast.Name)] if is_machine else []
+        alias_ids = " ".join(m for a in aliases for m in re.findall(r"TC1\d\d", a))
+        units[node.name] = "\n".join(above) + "\n" + node.name + "\n" + alias_ids + "\n" + ast.get_source_segment(src, node)
+    return units
+
+
+def check_requirements(cfg, ch, to_fix):
+    tests_dir = BACKEND / cfg["paths"]["tests"]
+    total = with_id = 0
+    no_req, new_bad, new_units = [], [], []
+    for f in sorted(tests_dir.glob("test_*.py")):
+        rel = str(f.relative_to(BACKEND)).replace(os.sep, "/")
+        now = test_units(f.read_text())
+        old_src = ch.base_text(rel)
+        old = set(test_units(old_src)) if old_src else set()
+        for name, text in now.items():
+            total += 1
+            has_id = bool(ID_RE.search(text))
+            says_none = bool(NO_REQ_RE.search(text))
+            with_id += has_id
+            if says_none:
+                line = next(l for l in text.splitlines() if "no requirement:" in l)
+                no_req.append({"test": f"{rel}::{name}", "reason": line.split("no requirement:", 1)[1].strip()})
+            if name not in old:
+                new_units.append(f"{rel}::{name}")
+                if not (has_id or says_none):
+                    new_bad.append(f"{rel}::{name}")
+    for t in new_bad:
+        to_fix.append({"check": "requirement", "file": t.split("::")[0], "line": None,
+                       "what": f"new test names no TC or requirement ID: {t}",
+                       "next": "name the TC / requirement it checks, or add a comment `no requirement: <why>`"})
+    return {"name": "requirement", "result": "fail" if new_bad else "pass", "test_units": total,
+            "with_id": with_id, "new_tests": len(new_units), "new_without_id": new_bad,
+            "no_requirement": no_req}
+
+
+# ---------------------------------------------------------------------------
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("speed", choices=["fast", "full"])
+    ap.add_argument("--base", help="compare against this ref (default: gate.toml [gate] base)")
+    args = ap.parse_args()
+    cfg = tomllib.loads((GATE / "gate.toml").read_text())
+    baseline = json.loads((GATE / "baseline.json").read_text()) if (GATE / "baseline.json").exists() else {}
+    OUT.mkdir(parents=True, exist_ok=True)
+    started = time.time()
+    try:
+        ch = Change(args.base or cfg["gate"]["base"])
+    except RuntimeError as e:
+        print(f"gate: cannot work out what changed: {e}", file=sys.stderr)
+        return 2
+    to_fix, state, checks = [], {}, []
+    plan = [
+        ("integrity", lambda: check_integrity(cfg, ch, to_fix)),
+        ("lint", lambda: check_lint(cfg, ch, to_fix)),
+        ("tests", lambda: check_tests(cfg, ch, to_fix, state)),
+        ("flaky", lambda: check_flaky(cfg, ch, to_fix, state, args.speed)),
+        ("coverage", lambda: check_coverage(cfg, ch, to_fix, baseline)),
+        ("mutation", lambda: check_mutation(cfg, ch, to_fix, baseline, args.speed)),
+        ("requirement", lambda: check_requirements(cfg, ch, to_fix)),
+    ]
+    stop = False
+    for name, fn in plan:
+        if stop:
+            checks.append({"name": name, "result": "not run"})
+            continue
+        t0 = time.time()
+        res = fn()
+        res["seconds"] = round(time.time() - t0, 1)
+        checks.append(res)
+        if res["result"] != "pass" and args.speed == "fast":
+            stop = True
+    failed = [c for c in checks if c["result"] in ("fail", "error")]
+    result = "pass" if not failed else ("error" if any(c["result"] == "error" for c in failed) else "fail")
+    report = {
+        "result": result, "speed": args.speed,
+        "commit": git("rev-parse", "--short", "HEAD").strip(),
+        "dirty": bool(sh(["git", "status", "--porcelain"]).stdout.strip()),
+        "base": {"ref": ch.base_ref, "merge_base": ch.base[:7]},
+        "changed_files": ch.files,
+        "minutes": round((time.time() - started) / 60, 2),
+        "fast_gate_minutes": cfg["gate"]["fast_gate_minutes"],
+        "checks": checks, "to_fix": to_fix,
+    }
+    (OUT / "gate-report.json").write_text(json.dumps(report, indent=2))
+
+    def summary(c):
+        n = c["name"]
+        if c["result"] == "not run":
+            return "-"
+        if n == "integrity":
+            return f"gate files changed {len(c.get('gate_files_changed', []))}, new markers {len(c.get('new_markers', []))}"
+        if n == "lint":
+            return f"{c.get('warnings')} warnings (pass mark {c.get('pass_mark')})"
+        if n == "tests":
+            return f"{c.get('passed')} passed, {c.get('failed')} failed, {c.get('skipped')} skipped"
+        if n == "flaky":
+            return f"{c.get('runs')} random orders, {c.get('flips')} flips, {len(c.get('missing', []))} missing" + \
+                   (f", {c['hypothesis_bugs']} Hypothesis bug(s)" if c.get("hypothesis_bugs") else "")
+        if n == "coverage":
+            ch_ = "n/a" if c.get("changed_lines_pct") is None else f"{c['changed_lines_pct']}%"
+            return f"changed lines {ch_} of {c.get('changed_lines')}; branch {c.get('branch_pct')}%; line {c.get('line_pct')}%"
+        if n == "mutation":
+            if not c.get("files"):
+                return c.get("why", "")
+            return (f"{len(c['files'])} file(s): {c.get('score_pct')}% after exclusions "
+                    f"({c.get('killed')} killed, {c.get('survived')} new survivors, {c.get('timeout')} timed out); "
+                    f"raw {c.get('score_raw_pct')}%, no hints {c.get('score_no_hints_pct')}%")
+        if n == "requirement":
+            return (f"{c.get('new_tests')} new tests, {len(c.get('new_without_id', []))} without an ID; "
+                    f"{c.get('with_id')}/{c.get('test_units')} name an ID; {len(c.get('no_requirement', []))} say 'no requirement'")
+        return c.get("detail", "")
+
+    print(f"\nORBIT gate — {args.speed} — {report['commit']}{' (+ uncommitted changes)' if report['dirty'] else ''} "
+          f"vs {ch.base_ref} ({ch.base[:7]}) — {report['minutes']} min")
+    print(f"{'#':<2} {'check':<12} {'result':<8} {'time':>6}  detail")
+    for i, c in enumerate(checks, 1):
+        t = f"{c['seconds']}s" if "seconds" in c else ""
+        print(f"{i:<2} {c['name']:<12} {c['result'].upper():<8} {t:>6}  {summary(c)}")
+        if c["result"] == "error" and c.get("detail"):
+            print(f"   {c['detail']}")
+    if to_fix:
+        print(f"\nto fix ({len(to_fix)}):")
+        for f in to_fix[:15]:
+            where = f"{f['file']}:{f['line']}" if f.get("line") else f["file"]
+            print(f"  [{f['check']}] {where} — {f['what']}\n      next: {f['next']}")
+        if len(to_fix) > 15:
+            print(f"  … {len(to_fix) - 15} more in gate/out/gate-report.json")
+    print(f"\nRESULT: {result.upper()}   (report: gate/out/gate-report.json)")
+    return 0 if result == "pass" else (2 if result == "error" else 1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

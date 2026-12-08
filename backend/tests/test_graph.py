@@ -7,7 +7,7 @@ coverage (edge-weight refresh, absent-node ETA, direct T02->T08 edge).
 import networkx as nx
 import pytest
 
-from simulation.campus_graph import (
+from route_map.campus_graph import (
     CORRIDOR_E_EDGES,
     build_corridor_e_graph,
     get_eta,

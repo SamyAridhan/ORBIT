@@ -1,0 +1,20 @@
+$ python -I req_links.py tests ../docs_modules/14_SYSTEM_REQUIREMENTS.md ../docs_modules/01_AGENT_DESIGN.md
+# a state machine counts as naming an ID if its pytest alias (TestX = Machine.TestCase) does
+
+test units (test functions + state machines): 138
+  name a TC or requirement ID: 19   name none: 119
+    test_departure_contract.py     1/7 name an ID
+    test_graph.py                  0/13 name an ID
+    test_layout.py                 0/2 name an ID
+    test_stop_agent.py             18/116 name an ID
+
+IDs named, with how many tests name each:
+  D1 x1, R1 x1, S6 x1, TC101 x1, TC102 x1, TC103 x1, TC105 x1, TC107 x2, TC108 x1, TC109 x1, TC110 x1, TC142 x1, TC143 x1, TC146 x1, TC150 x1, TC151 x1, TC152 x1, TC153 x1, TC154 x1, TC156 x1
+
+requirements in module 14: 47
+  with at least one test (directly or through a TC): 9
+  S1 (1), S4 (3), S5 (4), S6 (3), D1 (1), R1 (4), R5 (3), R10 (1), N4 (1)
+  with no test: 38
+  S2, S3, S7, S8, S9, D2, D3, D4, D5, M1, M2, M3, M4, M5, M6, M7, M8, R2, R3, R4, R6, R7, R8, R9, R11, R12, R13, R14, R15, R16, N1, N2, N3, N5, N6, N7, N8, N9
+
+[1.3 s]

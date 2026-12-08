@@ -1,0 +1,11 @@
+# Gate log — ORBIT
+
+One row for each run worth keeping (`docs_modules/15_GATE_MASTER_PROMPT.md` Section 8).
+Rows are added, never edited. Same columns in every repo.
+
+| Date | Repo | Commit | Task | Speed | Tests | Flips | Line % | Branch % | Changed-line % | Killed / survived / timed out | Score % | Minutes | Tries to green | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-03 | ORBIT | f46e9e7 | Stage 0 baseline (measure only) | full | 217 | 0 / 10 runs | 100 | 100 | n/a | 464 / 16 / 0 (+165 type-hint, skipped) | 71.9 raw · 96.7 no hints · 100 no excluded | ~6 (mutation 4.0 wall, 13.1 batch) | n/a | 16 survivors all matched Samy's approved rows; route_map/ first mutation run, 71/71; no CI yet — reported |
+| 2026-12-07 | ORBIT | 46955c1 | Stage 1 gate, clean branch | fast | 217 | 0 / 5 runs | 100 | 100 | n/a | not needed (no change) | n/a | 1.09 | 1 | --base HEAD; first green run of gate/run |
+| 2026-12-07 | ORBIT | 46955c1 | Stage 1 gate, clean branch | full | 217 | 0 / 10 runs | 100 | 100 | n/a | 464 / 0 new (+16 approved) / 0 (+165 type-hint, skipped) | 71.9 raw · 96.7 no hints · 100 no excluded | 6.18 | 1 | lines 247 / branches 72 now include config/ |
+| 2026-12-07 | ORBIT | 46955c1 + test-file edit | Stage 1 worst-case fast timing (scratch, never pushed) | fast | 217 | 0 / 5 runs | 100 | 100 | n/a | 464 / 0 new (+16 approved) / 0 | 71.9 raw · 96.7 no hints · 100 no excluded | 5.57 | 1 | a test-file change mutates every gated file; inside the 10-min limit |

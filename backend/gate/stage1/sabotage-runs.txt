@@ -1,0 +1,232 @@
+# Stage 1 sabotage runs. Local branch scratch/gate-sabotage (from 46955c1), never pushed, deleted after.
+# Each sabotage is a working-tree change, run with: python3 gate/run fast --base 46955c1, then undone.
+
+################ 1-make-a-test-fail
+ backend/tests/test_stop_agent.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 0.31 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        FAIL      18.8s  216 passed, 1 failed, 0 skipped
+4  flaky        NOT RUN          -
+5  coverage     NOT RUN          -
+6  mutation     NOT RUN          -
+7  requirement  NOT RUN          -
+
+to fix (1):
+  [tests] tests.test_stop_agent — test fails: tests.test_stop_agent::test_a_bus_with_room_recorded_first_does_not_stop_the_search: AssertionError: assert 'E3-0730' == 'E1-0720'
+      next: fix the code or the test; never skip it or loosen the assertion
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+real	0m19.042s
+user	0m18.571s
+sys	0m0.152s
+exit code: 1
+(tree clean again)
+
+################ 2-delete-a-test
+ backend/tests/test_stop_agent.py | 5 -----
+ 1 file changed, 5 deletions(-)
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 1.06 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      18.1s  216 passed, 0 failed, 0 skipped
+4  flaky        PASS      45.4s  5 random orders, 0 flips, 0 missing
+5  coverage     FAIL       0.2s  changed lines n/a of 0; branch 98.6%; line 99.6%
+6  mutation     NOT RUN          -
+7  requirement  NOT RUN          -
+
+to fix (1):
+  [coverage] agents/stop_agent.py:465 — branch from line 465 to 466 is never taken
+      next: add a test that takes it
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+real	1m3.806s
+user	1m2.513s
+sys	0m0.591s
+exit code: 1
+(tree clean again)
+
+################ 3-remove-an-assertion
+ backend/tests/test_stop_agent.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 5.22 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      18.1s  217 passed, 0 failed, 0 skipped
+4  flaky        PASS      44.7s  5 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.2s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     FAIL     250.3s  3 file(s): 99.8% after exclusions (463 killed, 1 new survivors, 0 timed out); raw 71.8%, no hints 96.5%
+7  requirement  NOT RUN          -
+
+to fix (1):
+  [mutation] agents/stop_agent.py:424 — core/ReplaceContinueWithBreak: continue / break — and no test failed
+      next: add a test that fails on this change, or propose an exclusion row to Samy
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+real	5m13.528s
+user	14m53.046s
+sys	0m32.796s
+exit code: 1
+(tree clean again)
+
+################ 4-order-dependent-test
+?? tests/test_zz_order_sabotage.py
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 1.03 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      19.5s  223 passed, 0 failed, 0 skipped
+4  flaky        FAIL      42.1s  5 random orders, 1 flips, 0 missing
+5  coverage     NOT RUN          -
+6  mutation     NOT RUN          -
+7  requirement  NOT RUN          -
+
+to fix (1):
+  [flaky] tests.test_zz_order_sabotage — test gives different results across runs: tests.test_zz_order_sabotage::test_runs_first {'fixed order': 'pass', 'seed 1057203104': 'fail', 'seed 167592694': 'pass', 'seed 43619618': 'fail', 'seed 38619479': 'fail', 'seed 603225919': 'fail'}
+      next: fix the cause (shared state, order, time, randomness); never re-run until green
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+real	1m1.760s
+user	1m0.653s
+sys	0m0.586s
+exit code: 1
+(tree clean again)
+
+################ 5-skip-marker
+ backend/tests/test_stop_agent.py | 1 +
+ 1 file changed, 1 insertion(+)
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 0.0 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 0, new markers 1
+2  lint         NOT RUN          -
+3  tests        NOT RUN          -
+4  flaky        NOT RUN          -
+5  coverage     NOT RUN          -
+6  mutation     NOT RUN          -
+7  requirement  NOT RUN          -
+
+to fix (1):
+  [integrity] tests/test_stop_agent.py:1431 — new skip / ignore / seed-pinning marker: @pytest.mark.skip(reason="sabotage")
+      next: remove it and fix the cause; an approved row in gate/exclusions.md is the only exception
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+real	0m0.159s
+user	0m0.123s
+sys	0m0.031s
+exit code: 1
+(tree clean again)
+
+################ 6-lower-a-pass-mark
+ backend/gate/gate.toml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 0.0 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 1, new markers 0
+2  lint         NOT RUN          -
+3  tests        NOT RUN          -
+4  flaky        NOT RUN          -
+5  coverage     NOT RUN          -
+6  mutation     NOT RUN          -
+7  requirement  NOT RUN          -
+
+to fix (1):
+  [integrity] gate/gate.toml — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+real	0m0.147s
+user	0m0.120s
+sys	0m0.024s
+exit code: 1
+(tree clean again)
+
+################ 7-lint-unused-import
+ backend/agents/stop_agent.py | 1 +
+ 1 file changed, 1 insertion(+)
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 0.0 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         FAIL       0.0s  1 warnings (pass mark 0)
+3  tests        NOT RUN          -
+4  flaky        NOT RUN          -
+5  coverage     NOT RUN          -
+6  mutation     NOT RUN          -
+7  requirement  NOT RUN          -
+
+to fix (1):
+  [lint] agents/stop_agent.py:46 — F401 `os` imported but unused
+      next: fix the code (ruff check --fix where it is safe)
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+real	0m0.195s
+user	0m0.160s
+sys	0m0.033s
+exit code: 1
+(tree clean again)
+
+################ 8-new-test-without-id
+ backend/tests/test_stop_agent.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 5.02 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      18.4s  218 passed, 0 failed, 0 skipped
+4  flaky        PASS      42.0s  5 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.1s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS     238.7s  3 file(s): 100.0% after exclusions (464 killed, 0 new survivors, 0 timed out); raw 71.9%, no hints 96.7%
+7  requirement  FAIL       2.0s  1 new tests, 1 without an ID; 19/139 name an ID; 0 say 'no requirement'
+
+to fix (1):
+  [requirement] tests/test_stop_agent.py — new test names no TC or requirement ID: tests/test_stop_agent.py::test_sabotage_names_nothing
+      next: name the TC / requirement it checks, or add a comment `no requirement: <why>`
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+real	5m1.461s
+user	14m6.121s
+sys	0m31.479s
+exit code: 1
+(tree clean again)
+
+################ 9-harmless-test-change-timing
+ backend/tests/test_stop_agent.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+ORBIT gate — fast — 46955c1 (+ uncommitted changes) vs 46955c1 (46955c1) — 5.57 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      19.0s  217 passed, 0 failed, 0 skipped
+4  flaky        PASS      41.2s  5 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.1s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS     271.9s  3 file(s): 100.0% after exclusions (464 killed, 0 new survivors, 0 timed out); raw 71.9%, no hints 96.7%
+7  requirement  PASS       1.9s  0 new tests, 0 without an ID; 19/138 name an ID; 0 say 'no requirement'
+
+RESULT: PASS   (report: gate/out/gate-report.json)
+
+real	5m34.318s
+user	15m33.823s
+sys	0m35.145s
+exit code: 0
+(tree clean again)
+

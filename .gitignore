@@ -24,3 +24,6 @@ __pycache__/
 # (The 2.6 MB blob already in history at b3d547b is intentionally left as-is.)
 assets/otherPerson_ani.mp4
 .coverage
+
+# Quality gate: the result of the last run is not committed
+backend/gate/out/

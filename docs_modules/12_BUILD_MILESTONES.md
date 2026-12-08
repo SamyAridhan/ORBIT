@@ -25,8 +25,9 @@
 ## Working branch (read before touching git)
 
 - Active branch: **`claude/funny-knuth-w6dibj`** on `origin` (`github.com/SamyAridhan/ORBIT`).
-- `main` is at **`8b005cc`** (Block 0 merged, 3 Oct 2026).
-- The working branch is ahead of `main`; tip reported as **`854e5e0`** (Block 1 Testing Session, late Nov 2026).
+- `main` is at **`3a59c73`** (Block 1 merged by fast-forward, 22 commits, 3 Dec 2026 — confirmed on origin; Block 0 was `8b005cc`).
+- The working branch is ahead of `main`; tip **`d3b11a2`** (end of gate Stage 1, 7 Dec 2026 — confirmed on origin by Chatty's fetch). Block 2 is paused after task 1 (`f46e9e7`) for the quality gate.
+- **Coming in Stage 2 (Samy, 7 Dec 2026):** the whole working branch goes to `main` in one pull request, so the gate lives on `main` — Block 2 task 1 comes with it, ahead of the usual end-of-block merge. That pull request shows the integrity check red by design (it adds the gate's own files); Samy merges it by hand, then turns on the GitHub rules.
 - Always `git fetch origin` before trusting a local `git log`. Check out the working branch, not `main`, for Block 1+ commits. `main` gets a merge at each block end.
 
 ---
@@ -46,8 +47,9 @@
 |---|---|
 | 0 — Environment and Bus E route map | Complete (on `main`, `8b005cc`) |
 | ★ Whole-system design review | **Done** (17 Oct – 11 Nov 2026). Design locked; modules updated 13 Nov |
-| 1 — Stop Agent | All 8 tasks confirmed. Testing Session run (reported `c057de8`, `2d25771`, `854e5e0`, pushed); waiting on Samy's review of the accepted mutants, then merge to `main` |
-| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Not started |
+| 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (confirmed). Testing Session confirmed |
+| ★ Quality gate (Stages 0–2) | Adopted 3 Dec 2026. Stages 0 and 1 done (confirmed). **Next: Stage 2** (CI) |
+| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Task 1 done (`f46e9e7`, confirmed); paused for the quality gate |
 | 3 — Bus Agent: state, sources, driver answers | Not started |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
 | 5 — MQTT integration and fallback to the timetable | Not started |
@@ -109,31 +111,50 @@ Effect on built code:
 - [x] **Task 7 — Strange-count flag (rule layer).** `is_strange_count(count, expected)`: more than 3× `expected` **and** at least 10 people (`STRANGE_COUNT_MULTIPLIER`, `STRANGE_COUNT_MINIMUM`, placeholders in `config/thresholds.py`). `expected is None` → never flagged; `expected = 0` is a real number (ten people where nobody was expected is flagged); a negative `expected` raises. Feeds `StopState.flagged` and `flagged_at_departure` (the count at the moment the bus left). The caller's own flag is OR-ed with the rule, leaving room for Block 11. The count is never changed. — TC105. *`176983d` — confirmed on origin.*
 - [x] **Task 8 — One person, one book at a time.** `apply_signal_anywhere(books, stop_id, corridor_id, token, type, now, destination)` over books keyed by `(stop_id, corridor_id)`: removes the token from every other book, then applies the signal to the target (a moved person gets one fresh `WAITING` record, so no earlier bus at the new stop can be blamed). `remove_token`, `books_holding`, `book_key`. The old book's departure history is untouched. A missing target book is created; a token found in two books ends in the target only; a book filed under the wrong key raises. Linear scan for now (an index is Block 5's call). — TC109, TC156. *`d3ae24d` — confirmed on origin.*
 
-**Testing Session (GATE):** run by Coddy after 15 Nov 2026. Boxes marked *reported* are done in commits `c057de8`, `2d25771`, `854e5e0` (pushed) and get ticked when a later session fetch-confirms them.
-- [ ] Coverage check — *reported:* `contracts/departure.py` 100% lines and branches; `agents/stop_agent.py` 100% lines, 63 of 64 branches, and the missing branch (a late-arriving older departure message) is now covered
-- [ ] First Hypothesis property test — "the level never goes down when the count goes up" — *reported (`c057de8`), plus a companion "one more person moves the level up by at most one band", with the 4 / 15 / 30 boundaries pinned because the sampled version missed a mutant*
+**Testing Session (GATE):** run by Coddy after 15 Nov 2026 in commits `c057de8`, `2d25771`, `854e5e0` — confirmed on origin by his 3 Dec session. The last two boxes wait only on `3a59c73` being fetch-confirmed.
+- [x] Coverage check — *reported:* `contracts/departure.py` 100% lines and branches; `agents/stop_agent.py` 100% lines, 63 of 64 branches, and the missing branch (a late-arriving older departure message) is now covered
+- [x] First Hypothesis property test — "the level never goes down when the count goes up" — *reported (`c057de8`), plus a companion "one more person moves the level up by at most one band", with the 4 / 15 / 30 boundaries pinned because the sampled version missed a mutant*
 - [x] Second property — "one person is never counted at two stops at once" — *three-book `RuleBasedStateMachine`, `d3ae24d` (confirmed)*
 - [x] Third property — "one token is never counted more than once at a stop and route" — *`RuleBasedStateMachine`, `1d67a2e`, extended in Task 6 (confirmed)*
-- [ ] Mutation tool — *reported:* **cosmic-ray 8.9.0**. MutPy 0.6.1 installs but does not run on Python 3.11 (8 of 9 mutants crash with an `AttributeError`; its one "survivor" fails 6 of 7 tests when applied by hand). Config `backend/cosmic-ray.toml` (fixed test order, fixed Hypothesis seed); triage script `backend/tools/cr_triage.py`
-- [ ] Flaky-test check — *reported:* 12 random orders of the full suite, 5 extra seeds of the state machines, 5 more orders after the new tests; all passed
-- [ ] **Mutation run and triage** — *reported:* 574 mutants (554 Stop Agent, 20 contract), unmutated control first. **First baseline: 385 killed (67.1% raw; 94.1% leaving out type-hint mutants; 100% of the mutants not proposed as equivalent).** 22 real gaps found and killed with new tests. **189 survivors proposed as accepted — under review by Samy and Chatty; the box is ticked only after that review** (list in Status below)
-- [ ] Compare with the 14 hand-made mutants — *reported:* on every line the hand-made ones touched, cosmic-ray's mutants were all killed except one (L756, now killed). cosmic-ray cannot express statement deletion or multi-part edits. It found 22 gaps the hand-made ones missed, all at the edges: zero values, scan order and ties, value vs identity, immutability, signature shape
-- [ ] **Merge to `main`** once every box above is ticked (module 13)
+- [x] Mutation tool — *reported:* **cosmic-ray 8.9.0**. MutPy 0.6.1 installs but does not run on Python 3.11 (8 of 9 mutants crash with an `AttributeError`; its one "survivor" fails 6 of 7 tests when applied by hand). Config `backend/cosmic-ray.toml` (fixed test order, fixed Hypothesis seed); triage script `backend/tools/cr_triage.py`
+- [x] Flaky-test check — *reported:* 12 random orders of the full suite, 5 extra seeds of the state machines, 5 more orders after the new tests; all passed
+- [x] **Mutation run and triage** — *reported:* 574 mutants (554 Stop Agent, 20 contract), unmutated control first. **First baseline: 385 killed (67.1% raw; 94.1% leaving out type-hint mutants; 100% of the mutants not proposed as equivalent).** 22 real gaps found and killed with new tests. **Acceptances approved by Samy on 3 Dec 2026:** 181 accepted (list in Status below); the other 8 (enum ordering) are to be killed by dropping the `str` mixin. The box is ticked when that change and the merge are reported and fetch-confirmed — *Update 3 Dec: the `str` mixin was dropped from `SignalStatus` and `SignalType` (`3a59c73`, reported); all 32 ordering mutants on those lines killed, the 8 former survivors included. **181 accepted.** `3a59c73` confirmed on origin by the 3 Dec Stage 0 session and by Chatty's fetch. The gate's Stage 0 re-ran the whole thing: the 16 non-type-hint survivors are exactly the approved ones.*
+- [x] Compare with the 14 hand-made mutants — *reported:* on every line the hand-made ones touched, cosmic-ray's mutants were all killed except one (L756, now killed). cosmic-ray cannot express statement deletion or multi-part edits. It found 22 gaps the hand-made ones missed, all at the edges: zero values, scan order and ties, value vs identity, immutability, signature shape
+- [x] **Merge to `main`** once every box above is ticked (module 13) — *done 3 Dec 2026: `main` fast-forwarded `8b005cc` → `3a59c73` (confirmed on origin)*
 
-> No numeric pass mark is set on purpose. The threshold is an open question with Huiming (`11`).
+> No numeric pass mark was set for this session. From 3 Dec 2026 the pass marks are Samy's, chosen from the quality gate's Stage 0 report (`15`).
 > The first baseline is recorded above; the type-hint noise is why a raw kill rate alone is misleading.
 
-**Status:** All 8 tasks confirmed on origin (`d3ae24d`); docs syncs up to `53d3e23` confirmed, `7f83f06` reported and pushed. **Testing Session run; 213 tests green** after the new kill tests. `requirements.txt` is now runtime only; test tools moved to `requirements-dev.txt`. One harness incident, handled: the background mutation job hit its time limit at 452 of 574 and left a mutant in the scratch copy; the copy was restored from the repo and the control re-run before resuming, so every result comes from clean source.
+**Status: CLOSED, 3 Dec 2026.** Testing Session commits `7f83f06`, `c057de8`, `2d25771`, `854e5e0` confirmed on origin. Closing commits confirmed on origin: docs sync `abcca8c`, the `str` mixin change `3a59c73`, the merge of `main` to `3a59c73`. 213 tests at the close. `requirements.txt` is runtime only; test tools are in `requirements-dev.txt`. One harness incident during the mutation run, handled (the scratch copy was restored and the control re-run before resuming).
 
-**Proposed accepted (equivalent) mutants — under review:**
+**Accepted (equivalent) mutants — approved by Samy, 3 Dec 2026:**
 1. **165 type-hint mutants.** Hints are stored as text (`from __future__ import annotations`) and never evaluated. *Re-check in Block 6:* if FastAPI or pydantic ever evaluates these classes' hints, they become live.
 2. **8 × `is` → `==` / `!=` on enum members.** Always agree for enums.
-3. **8 × ordering mutants on enums** (`is X` → `<=`, …). Equivalent only because of how the values happen to sort. *Chatty suggests removing them instead*: drop the `str` mixin from `SignalStatus` and `SignalType`, so ordering raises and these become kills.
+3. **8 × ordering mutants on enums** (`is X` → `<=`, …) — **not accepted.** Equivalent only because of how the values happen to sort, so they are removed instead: drop the `str` mixin from `SignalStatus` and `SignalType`, so ordering raises and these become kills (sent to Coddy, 3 Dec).
 4. **5 × "nothing changed" checks** in `expire_signals` / `prune_departures` (`==` → `>=`, `>`, `is`). *Re-check in Block 5:* if anything uses "the same object came back" to skip a publish, the `is` variants become real.
 5. **2 × redundant negative-count guards** (L265, L267). A later step raises the same error; the guards stay as documentation and protection.
 6. **1 × `and` → `or`** in `left_behind_by_departure`, equivalent under the invariant the state machines check after every step.
 
-Still open with Samy, not needed until Block 5: delayed signals (Block 5 list). Next: Samy's review of the list above → merge to `main` → Block 2.
+Still open with Samy, not needed until Block 5: delayed signals (Block 5 list).
+
+---
+
+## ★ Quality gate — adopted 3 Dec 2026 (`15_GATE_MASTER_PROMPT.md`)
+
+Samy adopted his Gate Master Prompt — the latest version of the JB Agentic framework, already used on another of his projects — as ORBIT's testing method from here on. One command checks every change and says pass or fail; no change counts as done until it passes. The per-block Testing Session becomes the gate's **full** run at the end of each block.
+
+**When:** after Block 1 is merged to `main` and Block 2 task 1 (moving the route map — a file move, no behaviour change) is done. Block 2 then pauses for Stages 0–2, one session each. Coddy stops after every stage.
+
+- [x] **Stage 0 — Measure.** Baseline table; lint and requirement links measured for the first time; two sets of pass marks offered to Samy. *`6fd62b2`, `09c9714`, `1a8d877` — confirmed on origin. 217 tests, 0 flips in 10 orders, 100% lines and branches, mutation 464 / 645 killed (71.9% raw, 96.7% without type hints, 100% without approved exclusions; the 16 survivors are exactly the approved ones; `route_map/` 71 / 71 on its first run), 2 lint warnings, 19 of 138 test units name an ID. Numbers reported, not yet reproduced in CI. Full table in `15` Section 0B.*
+- [x] **Samy picks the pass marks** from the Stage 0 report. *3 Dec 2026: Set B ("one step up") with two changes — the lint rule set written into a config file, and `no requirement: <reason>` allowed for a test that checks no requirement. Also settled: `gate/` is outside the gate; `config/` gets lint and coverage, not mutation; `api/` joins at Block 6. Written into `15` Sections 0 and 0A.*
+- [x] **Stage 1 — Build the gate.** `gate/run fast` and `gate/run full`; `gate/exclusions.md` starts with the 181 approved survivors; every deliberate break turns the right check red. *`ce48370` (v11 sync), `888ef7e` (`ruff.toml`), `d3c8785` (the 2 lint warnings fixed — imports only), `46955c1` (`gate.toml`, `baseline.json`, `gate/run`), `d3b11a2` (sabotage evidence, report) — confirmed on origin. All 8 sabotage cases turned the right check red. Clean fast gate 1.09 min, full gate 6.18 min (464 killed, 0 new survivors), worst-case fast 5.57 min — Coddy's 4-core container. **Chatty reproduced on a fresh checkout (Python 3.11.18, 2 cores, 7 Dec):** clean fast gate green in 0.88 min; an uncovered new function → changed-line coverage red; a test that runs it but checks nothing → mutation red (21 new survivors); that run took 8.5 min, close to the 10-minute limit. Baseline 247/247 lines, 72/72 branches (`config/` added).*
+- [ ] **Stage 2 — Enforce it in CI** (GitHub Actions). **Samy changes the GitHub settings** only he can change: the gate must pass before a merge; no direct pushes to `main`.
+- [ ] **Stage 3 — from then on, every task goes through the gate:** its own branch, `gate/run fast` until green, a pull request with the gate table. This changes module 13's one-working-branch habit to a branch per task — module 13 is updated when Stage 2 is done.
+- Stage 4 (raise the bar) at the end of each block, with Samy's approval.
+
+Chatty's review of each report continues alongside the gate: the gate checks that the code is well tested; the review checks that it builds the right thing.
+
+**Status:** Stage 1 done and confirmed (7 Dec). **Next: Stage 2**, sent to Coddy: the CI workflow, the gate-bringing pull request into `main` (Samy merges it by hand), Samy's GitHub settings, then one pull request that must fail and one that must pass. Watch: the fast gate's time on the real CI runner (`15` Section 0B).
 
 ---
 
@@ -148,12 +169,12 @@ Data foundations. Small, and safe to do before anything else changes.
 - [ ] **ETA rule:** arrival times use plain base travel times plus any hold. `update_edge_weights()` must not feed them; remove it or leave it unused — Coddy's call, report which. — TC136
 - [ ] Timetable as a config file per semester: weekday, Friday (no service 12:40–14:00) and weekend patterns; which bus runs which path. Loaded from the Oct 2026 facts in `07`.
 - [ ] Fleet file: buses, seats, role (scheduled / spare), spare waiting spots, drive time from each waiting spot to each route start. — TC141
-- [ ] Rename note in code/docs: "interchange node" is a routing term only.
+- [ ] ~~Rename note~~ — done inside task 1.
 - [ ] Delete `update_edge_weights()` and its test in the same commit that switches `get_eta` to `base_time` — one number per edge (Coddy's call, agreed).
-- [ ] The route map is real data, not simulation: move `campus_graph.py` out of `simulation/` (suggested — the Coordinator and the ETA code need it, and agents must not import from `simulation/`). Coddy's call on the folder name.
+- [x] **Task 1 — the route map moved out of `simulation/`:** `backend/route_map/campus_graph.py` (`git mv`, history kept), with the "interchange node is a routing word" note in its docstring. New guard test `tests/test_layout.py`: `agents/`, `contracts/` and `route_map/` never import from `simulation/`. 217 tests. *`f46e9e7` — confirmed on origin.*
 - [ ] `backend/demand/` — ORBIT's own schedule model for the `expected` number, separate from the simulator's crowd generator.
 
-**Testing Session:** coverage on the loaders; property test "ETA to a stop never depends on that stop's queue".
+**Testing Session:** the gate's full run at block end (from 3 Dec 2026); plus the property test "ETA to a stop never depends on that stop's queue".
 
 **Status:** —
 
@@ -170,6 +191,7 @@ Data foundations. Small, and safe to do before anything else changes.
 - [ ] Publish the departure facts in the shape of `01`'s contract (`left_full`, `boarded`, `turned_people_away`, `departed_at`)
 - [ ] Instruction handling: deliver only while stopped; never to a driver on a break; "OK, going" / "Can't"; no answer = "Can't" — TC127, TC128, TC129
 - [ ] Manager controls are timing-only; a route change is rejected and logged — TC133
+- [ ] `TurnedAway` (`contracts/departure.py`) becomes a plain `Enum` like `SignalStatus` / `SignalType` when the Bus Agent starts producing `DepartureFacts`; re-run mutation on `contracts/departure.py`. Its `str` mixin was copied from the old pattern in Task 6, not chosen (Coddy, 7 Dec)
 
 **Testing Session:** coverage; Hypothesis on the source-priority rules; mutation run.
 
@@ -217,6 +239,7 @@ Data foundations. Small, and safe to do before anything else changes.
 
 Endpoints per `03_DASHBOARD_AND_INTEGRATION.md`.
 
+- [ ] Incoming strings become enums at the boundary (`SignalType(value)`); since 3 Dec 2026 `SignalStatus` / `SignalType` are plain enums, so a raw-string comparison silently fails
 - [ ] `POST /api/demand` — server-side geofence check (coordinates used, then discarded), token check, flag check — TC104
 - [ ] `POST /api/still-waiting`, `POST /api/crowd-report`
 - [ ] `GET /api/trip-plan` (which bus, where to change), `GET /api/eta/...`, `GET /api/buses/{id}`

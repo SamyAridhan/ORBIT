@@ -60,20 +60,19 @@ npm test
 
 ### Backend
 
-The backend scaffold exists for the next implementation phase. No Python environment, FastAPI app, dependencies, or backend logic have been added yet.
-
-Current structure:
+The MAS backend (Python) is being built block by block; progress is in `docs_modules/12_BUILD_MILESTONES.md`.
+Layout, setup (`pip install -r backend/requirements-dev.txt`) and run commands are in `AGENTS_BACKEND.md`.
 
 ```txt
 backend/
-  agents/
-  simulation/
-  api/
-  config/
-  tests/
+  agents/       Stop Agent (built); Bus Agent and Coordinator to come
+  contracts/    shapes shared between agents (departure facts)
+  route_map/    the route map (real data; Bus E built)
+  api/          FastAPI (skeleton)
+  config/       placeholder thresholds; data files to come
+  tests/        pytest + Hypothesis
+  tools/        test tooling (mutation-run triage)
 ```
-
-Backend run commands are not available yet. They should be added when the backend setup guide introduces the FastAPI application and dependency management.
 
 ## Documentation
 

@@ -1,0 +1,34 @@
+# Sabotage (Stage 1, scratch branch only): passes in file order, fails when shuffled.
+# no requirement: gate self-test, thrown away with the scratch branch
+_seen: list[str] = []
+
+
+# no requirement: gate self-test
+def test_runs_first():
+    assert _seen == []
+    _seen.append("first")
+
+
+# no requirement: gate self-test
+def test_b():
+    _seen.append("b")
+
+
+# no requirement: gate self-test
+def test_c():
+    _seen.append("c")
+
+
+# no requirement: gate self-test
+def test_d():
+    _seen.append("d")
+
+
+# no requirement: gate self-test
+def test_e():
+    _seen.append("e")
+
+
+# no requirement: gate self-test
+def test_f():
+    _seen.append("f")

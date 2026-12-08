@@ -1,0 +1,8 @@
+# The gate's own files need the owner's review (docs_modules/15_GATE_MASTER_PROMPT.md, Stage 2).
+# Takes effect when "Require review from Code Owners" is on for main.
+/backend/gate/              @SamyAridhan
+/backend/ruff.toml          @SamyAridhan
+/backend/tools/cr_triage.py @SamyAridhan
+/backend/tools/cr_batch.py  @SamyAridhan
+/.github/workflows/         @SamyAridhan
+/.github/CODEOWNERS         @SamyAridhan

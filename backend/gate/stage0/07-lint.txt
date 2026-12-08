@@ -1,0 +1,40 @@
+$ venv/bin/ruff check --statistics agents contracts route_map          # ruff 0.17.6 defaults (E4, E7, E9, F)
+1	UP035	[*] deprecated-import
+1	I001 	[*] unsorted-imports
+Found 2 errors.
+[*] 2 fixable with `--fix`.
+exit 1
+
+$ venv/bin/ruff check --output-format=concise agents contracts route_map
+agents/stop_agent.py:44:1: I001 [*] Import block is un-sorted or un-formatted
+agents/stop_agent.py:50:1: UP035 [*] Import from `collections.abc` instead: `Mapping`
+Found 2 errors.
+[*] 2 fixable with `--fix`.
+
+# for information only — not proposed as the rule yet: a wider rule set
+$ venv/bin/ruff check --statistics --select E,W,F,B,UP,SIM,I agents contracts route_map
+21	E501 	[ ] line-too-long
+ 1	UP035	[*] deprecated-import
+ 1	UP042	[ ] replace-str-enum
+ 1	I001 	[*] unsorted-imports
+Found 24 errors.
+[*] 2 fixable with `--fix` (1 unsafe fix available with `--fix --unsafe-fixes`).
+
+# tests/ and tools/ are not gated; counted for information
+$ venv/bin/ruff check --statistics tests tools
+2	FLY002	[ ] static-join-to-f-string
+1	C408  	[ ] unnecessary-collection-call
+1	I001  	[*] unsorted-imports
+1	F401  	[*] unused-import
+1	RUF059	[ ] unused-unpacked-variable
+Found 6 errors.
+[*] 2 fixable with `--fix` (4 unsafe fixes available with `--fix --unsafe-fixes`).
+
+$ venv/bin/ruff format --check agents contracts route_map
+43 +     ("ktc", "cluster_t02", 4),  # KTC -> Cluster T02
+44 |     ("cluster_t02", "cluster_t08", 3),  # Cluster T02 -> T08 (one-way loop; T06 absent)
+   |
+
+2 files would be reformatted, 1 file already formatted
+
+[0.2 s]

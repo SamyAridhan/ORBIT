@@ -1,67 +1,202 @@
-"""Classify cosmic-ray survivors (Block 1 Testing Session tooling; see cosmic-ray.toml).
+"""Read a cosmic-ray session and give the gate's three mutation numbers.
 
-Usage: python -I cr_triage.py SESSION.sqlite SRC_ROOT [--diffs] [--reset-other]
---reset-other deletes the recorded results of the non-annotation survivors, so
-`cosmic-ray exec` re-runs exactly those (to check that new tests kill them).
-A survivor whose mutated position lies inside a type annotation (a parameter's
-annotation, a return annotation, or an AnnAssign annotation) is reported as
-ANNOTATION: under `from __future__ import annotations` those are never evaluated.
-Everything else is printed with its diff for hand triage.
+Block 1 Testing Session tooling, extended for gate Stage 0 (docs_modules/15, Section 0B).
+
+Usage (run with the dev venv's python, from backend/):
+  python -I tools/cr_triage.py SESSION.sqlite SRC_ROOT [options]
+
+  --skip-annotations   Before a run: mark every mutant whose position is inside a type
+                       annotation as SKIPPED (the way cosmic-ray's own filters do), so
+                       `cosmic-ray exec` never runs it. Exclusion row E-HINT.
+  --exclusions FILE    Read gate/exclusions.md and leave its approved survivors out of
+                       the third number.
+  --diffs              Print the diff of each survivor still to review.
+  --reset-other        Delete the results of survivors still to review, so `cosmic-ray
+                       exec` re-runs exactly those (to check that new tests kill them).
+  --json OUT           Also write the numbers and the survivors to review as JSON.
+
+Counting. Every number is computed here from the raw results, never taken from
+`cr-report`: cosmic-ray's own WorkResult.is_killed treats any outcome that is not
+"survived" as killed, so a SKIPPED mutant would count as killed in its percentage.
+  killed   = test outcome KILLED (a timeout is reported separately and counted with it,
+             as the gate prompt's Section 5 formula says)
+  raw          = killed / every mutant generated
+  no hints     = killed / (every mutant - type-hint mutants)
+  no excluded  = killed / (every mutant - type-hint mutants - approved survivors)
 """
-import ast, sqlite3, sys, pathlib
+import argparse
+import ast
+import json
+import pathlib
+import re
+import sqlite3
 from collections import Counter, defaultdict
 
-db_path, root = sys.argv[1], pathlib.Path(sys.argv[2])
-show = "--diffs" in sys.argv
-reset = "--reset-other" in sys.argv
-db = sqlite3.connect(db_path)
-rows = db.execute("""select s.job_id, s.module_path, s.operator_name, s.start_pos_row, s.start_pos_col,
-                            s.end_pos_row, s.end_pos_col, s.definition_name, r.worker_outcome, r.test_outcome, r.diff
-                     from mutation_specs s join work_results r using(job_id)""").fetchall()
-total = db.execute("select count(*) from mutation_specs").fetchone()[0]
+ap = argparse.ArgumentParser()
+ap.add_argument("session")
+ap.add_argument("src_root")
+ap.add_argument("--skip-annotations", action="store_true")
+ap.add_argument("--exclusions")
+ap.add_argument("--diffs", action="store_true")
+ap.add_argument("--reset-other", action="store_true")
+ap.add_argument("--json")
+args = ap.parse_args()
+root = pathlib.Path(args.src_root)
 
-spans = defaultdict(list)          # module -> [(start,end)] of annotation nodes
-futures = {}
-for mod in {r[1] for r in rows}:
-    src = (root / mod).read_text()
+
+def annotation_spans(module_path):
+    src = (root / module_path).read_text()
     tree = ast.parse(src)
-    futures[mod] = any(isinstance(n, ast.ImportFrom) and n.module == "__future__" and
-                       any(a.name == "annotations" for a in n.names) for n in tree.body)
+    future = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
+                 and any(a.name == "annotations" for a in n.names) for n in tree.body)
+    spans = []
     for n in ast.walk(tree):
         anns = []
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
             a = n.args
             anns += [x.annotation for x in a.posonlyargs + a.args + a.kwonlyargs if x.annotation]
             anns += [x.annotation for x in (a.vararg, a.kwarg) if x is not None and x.annotation]
-            if n.returns: anns.append(n.returns)
+            if n.returns:
+                anns.append(n.returns)
         elif isinstance(n, ast.AnnAssign):
             anns.append(n.annotation)
-        for x in anns:
-            spans[mod].append(((x.lineno, x.col_offset), (x.end_lineno, x.end_col_offset)))
+        spans += [((x.lineno, x.col_offset), (x.end_lineno, x.end_col_offset)) for x in anns]
+    return future, spans, src.splitlines()
+
+
+db = sqlite3.connect(args.session)
+specs = db.execute("""select job_id, module_path, operator_name, start_pos_row, start_pos_col,
+                             definition_name from mutation_specs""").fetchall()
+info = {}
+for mod in {s[1] for s in specs}:
+    info[mod] = annotation_spans(mod)
+
 
 def in_annotation(mod, row, col):
-    return any(s <= (row, col) < e for s, e in spans[mod])
+    future, spans, _ = info[mod]
+    return future and any(s <= (row, col) < e for s, e in spans)
 
-outcomes = Counter((r[8], r[9]) for r in rows)
-surv = [r for r in rows if r[9] == "SURVIVED"]
-ann = [r for r in surv if futures[r[1]] and in_annotation(r[1], r[3], r[4])]
-other = [r for r in surv if r not in ann]
-killed = sum(1 for r in rows if r[9] == "KILLED")
-print(f"jobs: {total}, completed: {len(rows)}, outcomes: {dict(outcomes)}")
-print(f"killed {killed}, survived {len(surv)} (annotation {len(ann)}, other {len(other)})")
-if rows:
-    print(f"raw kill rate: {killed}/{len(rows)} = {100*killed/len(rows):.1f}%")
-    denom = len(rows) - len(ann)
-    print(f"kill rate excluding annotation mutants: {killed}/{denom} = {100*killed/denom:.1f}%")
-print("\nannotation survivors by module/line:", dict(Counter(f"{r[1].split('/')[-1]}:L{r[3]}" for r in ann)))
-print("\n=== other survivors ===")
-for r in sorted(other, key=lambda r: (r[1], r[3], r[4], r[2])):
-    print(f"{r[1].split('/')[-1]} L{r[3]}:{r[4]} {r[2]} [{r[7] or ''}] job={r[0][:8]}")
-    if show:
-        print("\n".join("    " + l for l in r[10].splitlines() if l.startswith(("+", "-")) and not l.startswith(("+++", "---"))))
 
-if reset:
-    ids = [r[0] for r in other]
-    db.executemany("delete from work_results where job_id = ?", [(i,) for i in ids])
+hint_jobs = {s[0] for s in specs if in_annotation(s[1], s[3], s[4])}
+
+if args.skip_annotations:
+    from cosmic_ray.work_db import WorkDB, use_db
+    from cosmic_ray.work_item import WorkerOutcome, WorkResult
+    done = {r[0] for r in db.execute("select job_id from work_results")}
+    todo = sorted(hint_jobs - done)
+    db.close()
+    with use_db(args.session, WorkDB.Mode.open) as work_db:
+        for job_id in todo:
+            work_db.set_result(job_id, WorkResult(worker_outcome=WorkerOutcome.SKIPPED,
+                                                  output="type-hint mutant: E-HINT"))
+    print(f"marked {len(todo)} type-hint mutants as SKIPPED (of {len(specs)} generated)")
+    db = sqlite3.connect(args.session)
+
+# ---- approved exclusions -------------------------------------------------
+rows = []
+if args.exclusions:
+    text = pathlib.Path(args.exclusions).read_text()
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 8 and re.fullmatch(r"E-\d+", cells[0]):
+            rows.append({"id": cells[0], "file": cells[1], "original": cells[2].strip("`"),
+                         "mutated": cells[3].strip("`"), "operator": cells[4]})
+
+results = {r[0]: r for r in db.execute(
+    "select job_id, worker_outcome, test_outcome, output, diff from work_results")}
+spec_by_job = {s[0]: s for s in specs}
+
+
+def mutated_line(diff):
+    plus = [l[1:].strip() for l in (diff or "").splitlines() if l.startswith("+") and not l.startswith("+++")]
+    return plus[0] if len(plus) == 1 else None
+
+
+def matching_row(job):
+    _, mod, op, row, col, _ = spec_by_job[job]
+    original = info[mod][2][row - 1].strip()
+    mutated = mutated_line(results[job][4])
+    for r in rows:
+        if r["file"] == mod and r["operator"] == op and r["original"] == original and r["mutated"] == mutated:
+            return r["id"]
+    return None
+
+
+def up(x):
+    return (x or "").upper()
+
+
+total = len(specs)
+pending = [j for j in spec_by_job if j not in results]
+outcome = Counter((up(results[j][1]), up(results[j][2])) for j in results)
+skipped = [j for j in results if up(results[j][1]) == "SKIPPED"]
+timeouts = [j for j in results if "TIMEOUT" in up(results[j][3]) or up(results[j][1]) == "ABNORMAL"]
+killed = [j for j in results if up(results[j][2]) == "KILLED" and j not in timeouts]
+incompetent = [j for j in results if up(results[j][2]) == "INCOMPETENT"]
+survived = [j for j in results if up(results[j][2]) == "SURVIVED"]
+hints_total = len(hint_jobs)
+surv_hint = [j for j in survived if j in hint_jobs]
+surv_other = [j for j in survived if j not in hint_jobs]
+excluded = {j: matching_row(j) for j in surv_other}
+excluded = {j: rid for j, rid in excluded.items() if rid}
+to_review = [j for j in surv_other if j not in excluded]
+
+hit = len(killed) + len(timeouts)
+den_raw = total
+den_hint = total - hints_total
+den_excl = den_hint - len(excluded)
+pct = lambda a, b: round(100 * a / b, 1) if b else None
+
+print(f"mutants generated: {total}   results: {len(results)}   pending: {len(pending)}")
+print(f"outcomes (worker, test): {dict(outcome)}")
+print(f"killed {len(killed)}, timed out {len(timeouts)}, survived {len(survived)}, "
+      f"incompetent {len(incompetent)}, skipped {len(skipped)}")
+print(f"type-hint mutants: {hints_total} (skipped up front {len([j for j in skipped if j in hint_jobs])}, "
+      f"ran and survived {len(surv_hint)})")
+print(f"approved exclusions matched: {len(excluded)} {dict(Counter(excluded.values()))}")
+print(f"survivors still to review: {len(to_review)}")
+print(f"score raw:          {hit}/{den_raw} = {pct(hit, den_raw)}%")
+print(f"score no hints:     {hit}/{den_hint} = {pct(hit, den_hint)}%")
+print(f"score no excluded:  {hit}/{den_excl} = {pct(hit, den_excl)}%")
+if pending:
+    print(f"NOTE: {len(pending)} mutants have no result yet — these numbers are not final")
+
+by_file = defaultdict(lambda: Counter())
+for j, s in spec_by_job.items():
+    f = by_file[s[1]]
+    f["generated"] += 1
+    if j in hint_jobs: f["hints"] += 1
+    if j in killed or j in timeouts: f["killed"] += 1
+    if j in excluded: f["excluded"] += 1
+    if j in to_review: f["review"] += 1
+print("\nper file:")
+for mod, f in sorted(by_file.items()):
+    d = f["generated"] - f["hints"] - f["excluded"]
+    print(f"  {mod:<28} generated {f['generated']:>4}  hints {f['hints']:>4}  killed {f['killed']:>4}  "
+          f"excluded {f['excluded']:>3}  to review {f['review']:>3}  score no excluded {pct(f['killed'], d)}%")
+
+print("\n=== survivors still to review ===")
+for j in sorted(to_review, key=lambda j: (spec_by_job[j][1], spec_by_job[j][3], spec_by_job[j][4], spec_by_job[j][2])):
+    _, mod, op, row, col, name = spec_by_job[j]
+    print(f"{mod} L{row}:{col} {op} [{name or ''}] job={j[:8]}")
+    if args.diffs:
+        print("\n".join("    " + l for l in (results[j][4] or "").splitlines()
+                        if l.startswith(("+", "-")) and not l.startswith(("+++", "---"))))
+
+if args.reset_other and to_review:
+    db.executemany("delete from work_results where job_id = ?", [(j,) for j in to_review])
     db.commit()
-    print(f"\nreset {len(ids)} results; `cosmic-ray exec` will re-run them")
+    print(f"\nreset {len(to_review)} results; `cosmic-ray exec` will re-run them")
+
+if args.json:
+    pathlib.Path(args.json).write_text(json.dumps({
+        "generated": total, "results": len(results), "pending": len(pending),
+        "killed": len(killed), "timed_out": len(timeouts), "survived": len(survived),
+        "incompetent": len(incompetent), "skipped": len(skipped), "type_hint": hints_total,
+        "excluded": len(excluded), "to_review": len(to_review),
+        "score_raw_pct": pct(hit, den_raw), "score_no_hints_pct": pct(hit, den_hint),
+        "score_no_excluded_pct": pct(hit, den_excl),
+        "per_file": {m: dict(f) for m, f in by_file.items()},
+        "survivors_to_review": [{"file": spec_by_job[j][1], "line": spec_by_job[j][3],
+                                 "operator": spec_by_job[j][2], "diff": results[j][4]} for j in to_review],
+    }, indent=2))

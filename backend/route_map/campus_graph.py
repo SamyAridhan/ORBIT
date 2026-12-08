@@ -13,6 +13,15 @@ September-2026 Corridor E correction applied:
 Result: 8 nodes, 7 directed edges, forming the single outbound path
 ``kdoj -> klg -> kdse -> cp -> n24 -> ktc -> cluster_t02 -> cluster_t08``.
 Verified: ``kdoj -> cluster_t02 = 23`` min, ``kdoj -> cluster_t08 = 26`` min.
+
+Where this lives (Block 2 Task 1): ``route_map/``, not ``simulation/``. The route map
+is real data that the Coordinator and the ETA code need, and agent code must never
+import from ``simulation/``. Nothing here imports from ``simulation/`` either.
+
+Words: "interchange node" means a stop that sits on more than one route's path
+(module 02's ``INTERCHANGE_NODES``: cp, jalan_amal, n24, ktc). It is a routing word
+only. It says nothing about demand — never reuse it for counting people (the Stop
+Agent's ``NO_EXPECTED_STOP_IDS`` is a different set, for a different reason).
 """
 
 from __future__ import annotations

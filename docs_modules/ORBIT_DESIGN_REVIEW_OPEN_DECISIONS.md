@@ -24,7 +24,7 @@
 
 ## 1. Build status
 - Block 0 complete and on `main`. Block 1 Tasks 1–3 built and pushed (`47262d8`): demand levels, broadcast decision, interchange gate.
-- **The build resumed on 13 Nov 2026.** Coddy synced the docs, reworked the Stop Agent (Tasks 2R, 3R and 9; `81b6e75`, confirmed) and built Tasks 4 to 8 — the waiting count, the signal types with the lost-track rule, what happens when a bus leaves, the strange-count flag, and one person at one stop at a time (`176983d` confirmed; `d3ae24d` reported and pushed; 198 tests). All 8 Block 1 tasks are confirmed and the first Testing Session has run (213 tests; first mutation baseline recorded). Next: Samy's review of the accepted mutants, merge to `main`, Block 2.
+- **The build resumed on 13 Nov 2026.** Coddy synced the docs, reworked the Stop Agent (Tasks 2R, 3R and 9; `81b6e75`, confirmed) and built Tasks 4 to 8 — the waiting count, the signal types with the lost-track rule, what happens when a bus leaves, the strange-count flag, and one person at one stop at a time (`176983d` confirmed; `d3ae24d` reported and pushed; 198 tests). All 8 Block 1 tasks are confirmed and the first Testing Session has run (213 tests; first mutation baseline recorded). Samy approved the accepted mutants on 3 Dec 2026 (181 accepted; the other 8 killed by a small code change). **Block 1 merged to `main` (`3a59c73`); Block 2 task 1 done (route map moved to `backend/route_map/`).** Next: the quality gate, Stage 0.
 - Effect of the locked design on what's built: Task 1 (levels) stays, as display only. Task 2 (broadcast rules) changes: stops report all the time. Task 3 (interchange gate) changes: app signals at CP / Jalan Amal now count (3.6).
 - `12_BUILD_MILESTONES.md` was replanned on 13 Nov into Blocks 0–13 (core-first). First task on resume: Block 1 Task 2R.
 
@@ -224,6 +224,13 @@ Raised by Coddy's sync report (a late "still waiting" tap would have been droppe
 4. The learned app share is an upper bound (noted in `01`).
 5. The catch-up brief is saved in the repo; `AGENTS_BACKEND.md` rewritten short by Coddy, with no rule table.
 6. Names: instruction field `kind`; topic `stops/{corridor_id}/{stop_id}/state`. Python: 3.11+, no repo pin.
+
+### 3.18 Testing method — the quality gate (Samy, 3 Dec 2026)
+- **Block 1's proposed harmless mutants approved:** 181 accepted; the 8 enum-ordering ones are removed by a small code change instead.
+- **Samy's Gate Master Prompt adopted** as ORBIT's testing method — the latest version of the JB Agentic framework, already tried on another of his projects. ORBIT's copy: `15_GATE_MASTER_PROMPT.md`.
+- Runs after Block 1 is merged and Block 2 task 1 is done; Stages 0–2, one session each, then every task goes through the gate.
+- Pass marks are Samy's, picked from the Stage 0 numbers. GitHub settings at Stage 2 are his too.
+- Chatty's design review of each report continues alongside the gate.
 
 ---
 
