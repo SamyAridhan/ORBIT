@@ -774,3 +774,10 @@ def apply_signal_anywhere(
         target_book = new_signal_book(stop_id, corridor_id)
     result[target] = apply_signal(target_book, token, signal_type, now, destination)
     return MappingProxyType(result)
+
+
+def _gate_demo_uncovered(count: int) -> int:
+    """Gate Stage 2 demonstration only: no test calls this, so this pull request must fail."""
+    if count > 0:
+        return count
+    return 0
