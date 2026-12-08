@@ -2,6 +2,7 @@
 
 Unified suite: the trunk's structural/ETA tests plus the parallel rebuild's extra
 coverage (edge-weight refresh, absent-node ETA, direct T02->T08 edge).
+The route map lives in route_map/ since Block 2 task 1 (it is real data, not simulation).
 """
 
 import networkx as nx
