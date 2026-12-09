@@ -18,6 +18,11 @@ Where this lives (Block 2 Task 1): ``route_map/``, not ``simulation/``. The rout
 is real data that the Coordinator and the ETA code need, and agent code must never
 import from ``simulation/``. Nothing here imports from ``simulation/`` either.
 
+Arrival times (Block 2 Task 2; R13, TC136): an edge carries one number, its
+``base_time``. ``get_eta`` adds those up and nothing else, so a queue at a stop can never
+make that stop look closer. The old queue-adjusted edge weight (module 02, removed) and
+``update_edge_weights()`` are gone.
+
 Words: "interchange node" means a stop that sits on more than one route's path
 (module 02's ``INTERCHANGE_NODES``: cp, jalan_amal, n24, ktc). It is a routing word
 only. It says nothing about demand — never reuse it for counting people (the Stop
@@ -46,39 +51,29 @@ CORRIDOR_E_EDGES: list[tuple[str, str, int]] = [
 
 
 def build_corridor_e_graph() -> nx.DiGraph:
-    """Build the directed, weighted Corridor E graph. Implements Block 0 Task 3.
+    """Build the directed Corridor E graph. Implements Block 0 Task 3.
 
-    Each edge carries ``base_time`` (fixed segment estimate) and ``weight`` (used for
-    ETA/pathfinding). On build, ``weight`` equals ``base_time``; call
-    :func:`update_edge_weights` each tick to fold in live queue data.
+    Each edge carries one number, ``base_time``: the fixed segment estimate in minutes
+    (Block 2 Task 2, R13). There is no second, queue-adjusted weight.
     """
     g = nx.DiGraph()
     for source, dest, base_time in CORRIDOR_E_EDGES:
-        g.add_edge(source, dest, base_time=base_time, weight=base_time)
+        g.add_edge(source, dest, base_time=base_time)
     return g
 
 
-def update_edge_weights(g: nx.DiGraph, queue_states: dict[str, int]) -> None:
-    """Refresh edge weights from current queue data (module 02 edge-weight formula).
-
-    ``W_edge = base_time * (1 + 1 / (queue_count_at_destination + 1))``. A higher queue
-    at the destination lowers the penalty (bus is drawn there); an empty destination
-    approaches a 2x penalty. Mutates ``g`` in place.
-    """
-    for _source, dest, data in g.edges(data=True):
-        queue = queue_states.get(dest, 0)
-        data["weight"] = data["base_time"] * (1 + 1 / (queue + 1))
-
-
 def get_eta(g: nx.DiGraph, source: str, target: str) -> float:
-    """Return estimated travel time (minutes) from ``source`` to ``target``.
-    Implements Block 0 Task 4.
+    """Return the plain travel time (minutes) from ``source`` to ``target``.
+    Implements Block 0 Task 4 and Block 2 Task 2; R13, TC136.
 
-    Shortest path by ``weight`` via Dijkstra. Returns ``float("inf")`` when no directed
-    path exists (e.g. a reverse traversal on this one-way corridor) or when either node
-    is absent. See `docs_modules/02_GRAPH_AND_SIMULATION.md`.
+    The sum of ``base_time`` along the shortest path (Dijkstra). Nothing else on the
+    graph is read, so no queue, count or other edge attribute can change the result: a
+    busy stop never gets a shorter time because it is busy. Any hold is added by the
+    caller on top of this (R13: travel time plus any hold). Returns ``float("inf")`` when
+    no directed path exists (e.g. a reverse traversal on this one-way corridor) or when
+    either node is absent. See `docs_modules/02_GRAPH_AND_SIMULATION.md`.
     """
     try:
-        return nx.dijkstra_path_length(g, source, target, weight="weight")
+        return nx.dijkstra_path_length(g, source, target, weight="base_time")
     except (nx.NetworkXNoPath, nx.NodeNotFound):
         return float("inf")
