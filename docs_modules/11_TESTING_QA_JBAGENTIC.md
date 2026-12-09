@@ -196,6 +196,8 @@ This also gives a first ORBIT answer to the open question about mutation testing
 
 **Stage 1 (7 Dec 2026)** built the gate; every deliberate break turned the right check red. One lesson for Huiming: the rule that closes the test-only hole (a test file changed → mutate every gated file) makes the slow path the *normal* path, because nearly every real change adds a test. On ORBIT's three files that is 5.6 minutes on 4 cores and 8.5 on 2 — fine today, tight against a 10-minute fast gate as the code grows. Mutating only the files the changed tests import is the likely next step.
 
+**Stage 2 (8 Dec 2026)** put the gate in GitHub Actions and protected `main`: a pull request that added code no test runs was shown red and blocked; a harmless test change was green in 3.9 minutes on GitHub's 4-core runner. One more lesson for Huiming: the same mutation run took anywhere from 199 to 333 seconds across five CI runs, so a time limit needs headroom for the runner's slow days, not just its average. And one about agents: Coddy works through Samy's own admin token, so GitHub can't tell the agent from the owner — "the agent never merges or bypasses" has to be a written rule until the agent has its own, lesser identity.
+
 ---
 
 ## First Testing Session — Block 1, Stop Agent (Nov 2026)

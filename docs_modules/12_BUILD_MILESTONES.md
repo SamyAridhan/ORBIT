@@ -22,13 +22,13 @@
 
 ---
 
-## Working branch (read before touching git)
+## Branches (read before touching git)
 
-- Active branch: **`claude/funny-knuth-w6dibj`** on `origin` (`github.com/SamyAridhan/ORBIT`).
-- `main` is at **`3a59c73`** (Block 1 merged by fast-forward, 22 commits, 3 Dec 2026 — confirmed on origin; Block 0 was `8b005cc`).
-- The working branch is ahead of `main`; tip **`d3b11a2`** (end of gate Stage 1, 7 Dec 2026 — confirmed on origin by Chatty's fetch). Block 2 is paused after task 1 (`f46e9e7`) for the quality gate.
-- **Coming in Stage 2 (Samy, 7 Dec 2026):** the whole working branch goes to `main` in one pull request, so the gate lives on `main` — Block 2 task 1 comes with it, ahead of the usual end-of-block merge. That pull request shows the integrity check red by design (it adds the gate's own files); Samy merges it by hand, then turns on the GitHub rules.
-- Always `git fetch origin` before trusting a local `git log`. Check out the working branch, not `main`, for Block 1+ commits. `main` gets a merge at each block end.
+- **`main` is the truth** (`github.com/SamyAridhan/ORBIT`). It is at **`816ecc6`** — Samy's merge of PR #1 on 8 Dec 2026, a merge commit whose parents are `3a59c73` (Block 1) and `abc496c` (the gate, Stages 0–2, and Block 2 task 1). Confirmed on origin by Chatty's fetch.
+- **Since 8 Dec 2026, one branch per task** (module 13 §2): a new branch from `origin/main`, the gate's `fast` check green, a pull request, **Samy merges** (merge commits only). A task's box is ticked when its merge commit is on `origin/main`.
+- `main` is protected by a ruleset (`15` Section 0): no direct pushes, the `fast` check required and up to date, no force pushes or deletion; Samy can bypass on a pull request.
+- `claude/funny-knuth-w6dibj` was the single working branch from Block 0 to gate Stage 2 (now at `68a5be7`, the Stage 2 report, in PR #5). Kept for history; new work doesn't start there.
+- Always `git fetch origin` before trusting a local `git log`.
 
 ---
 
@@ -48,8 +48,8 @@
 | 0 — Environment and Bus E route map | Complete (on `main`, `8b005cc`) |
 | ★ Whole-system design review | **Done** (17 Oct – 11 Nov 2026). Design locked; modules updated 13 Nov |
 | 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (confirmed). Testing Session confirmed |
-| ★ Quality gate (Stages 0–2) | Adopted 3 Dec 2026. Stages 0 and 1 done (confirmed). **Next: Stage 2** (CI) |
-| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Task 1 done (`f46e9e7`, confirmed); paused for the quality gate |
+| ★ Quality gate (Stages 0–2) | **Done** (3–8 Dec 2026). The gate runs in CI on every pull request and `main` is protected. From now on every task goes through it (Stage 3) |
+| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Task 1 done (`f46e9e7`, on `main`). **Resumes with task 2, the ETA rule — the first task through the gate** |
 | 3 — Bus Agent: state, sources, driver answers | Not started |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
 | 5 — MQTT integration and fallback to the timetable | Not started |
@@ -148,13 +148,13 @@ Samy adopted his Gate Master Prompt — the latest version of the JB Agentic fra
 - [x] **Stage 0 — Measure.** Baseline table; lint and requirement links measured for the first time; two sets of pass marks offered to Samy. *`6fd62b2`, `09c9714`, `1a8d877` — confirmed on origin. 217 tests, 0 flips in 10 orders, 100% lines and branches, mutation 464 / 645 killed (71.9% raw, 96.7% without type hints, 100% without approved exclusions; the 16 survivors are exactly the approved ones; `route_map/` 71 / 71 on its first run), 2 lint warnings, 19 of 138 test units name an ID. Numbers reported, not yet reproduced in CI. Full table in `15` Section 0B.*
 - [x] **Samy picks the pass marks** from the Stage 0 report. *3 Dec 2026: Set B ("one step up") with two changes — the lint rule set written into a config file, and `no requirement: <reason>` allowed for a test that checks no requirement. Also settled: `gate/` is outside the gate; `config/` gets lint and coverage, not mutation; `api/` joins at Block 6. Written into `15` Sections 0 and 0A.*
 - [x] **Stage 1 — Build the gate.** `gate/run fast` and `gate/run full`; `gate/exclusions.md` starts with the 181 approved survivors; every deliberate break turns the right check red. *`ce48370` (v11 sync), `888ef7e` (`ruff.toml`), `d3c8785` (the 2 lint warnings fixed — imports only), `46955c1` (`gate.toml`, `baseline.json`, `gate/run`), `d3b11a2` (sabotage evidence, report) — confirmed on origin. All 8 sabotage cases turned the right check red. Clean fast gate 1.09 min, full gate 6.18 min (464 killed, 0 new survivors), worst-case fast 5.57 min — Coddy's 4-core container. **Chatty reproduced on a fresh checkout (Python 3.11.18, 2 cores, 7 Dec):** clean fast gate green in 0.88 min; an uncovered new function → changed-line coverage red; a test that runs it but checks nothing → mutation red (21 new survivors); that run took 8.5 min, close to the 10-minute limit. Baseline 247/247 lines, 72/72 branches (`config/` added).*
-- [ ] **Stage 2 — Enforce it in CI** (GitHub Actions). **Samy changes the GitHub settings** only he can change: the gate must pass before a merge; no direct pushes to `main`.
-- [ ] **Stage 3 — from then on, every task goes through the gate:** its own branch, `gate/run fast` until green, a pull request with the gate table. This changes module 13's one-working-branch habit to a branch per task — module 13 is updated when Stage 2 is done.
+- [x] **Stage 2 — Enforce it in CI** (GitHub Actions). **Samy changes the GitHub settings** only he can change: the gate must pass before a merge; no direct pushes to `main`. *Part 1 (8 Dec 2026) — `a9cceb2` (v12 sync), `5d6c183` (`no requirement:` comments on the two layout-guard tests, comments only), `47efac1` + `e842fe4` (`.github/workflows/gate.yml`, `.github/CODEOWNERS`), `abc496c` (progress) — confirmed on origin. PR #1 open; in CI (GitHub runner, 4 cores) the full gate took 4.2–5.2 min with every check green except integrity (by design). **Part 2 (8 Dec 2026):** Samy merged PR #1 as `816ecc6` (merge commit, confirmed on `main`) and created the `main` ruleset. In CI (Coddy reports, 4 cores): clean `main` fast 0.92 min, full 7.05 min; PR #3 (a new function no test calls) red on changed-line coverage, 25% of 4 lines, merge blocked; PR #4 (a test-file change) green in 3.92 min; PR #2 (v13 docs) green. #3 and #4 closed, not merged. Report `68a5be7` on `claude/funny-knuth-w6dibj` (PR #5) — confirmed on origin. Coddy never merged, bypassed or changed settings.*
+- [x] **Stage 3 — from then on, every task goes through the gate:** its own branch, `gate/run fast` until green, a pull request with the gate table. *Started 8 Dec 2026 with Samy's go-ahead; module 13 rewritten for branch-per-task the same day.*
 - Stage 4 (raise the bar) at the end of each block, with Samy's approval.
 
 Chatty's review of each report continues alongside the gate: the gate checks that the code is well tested; the review checks that it builds the right thing.
 
-**Status:** Stage 1 done and confirmed (7 Dec). **Next: Stage 2**, sent to Coddy: the CI workflow, the gate-bringing pull request into `main` (Samy merges it by hand), Samy's GitHub settings, then one pull request that must fail and one that must pass. Watch: the fast gate's time on the real CI runner (`15` Section 0B).
+**Status:** Stages 0–2 done (8 Dec). Stage 3 is how every task now runs. Watch: the fast gate's time after a test change (3.92 min, but the runner's mutation time varies 199–333 s) — re-time on Block 2's first pull requests; propose the narrower mutation rule only if it passes 7 minutes.
 
 ---
 
@@ -176,7 +176,7 @@ Data foundations. Small, and safe to do before anything else changes.
 
 **Testing Session:** the gate's full run at block end (from 3 Dec 2026); plus the property test "ETA to a stop never depends on that stop's queue".
 
-**Status:** —
+**Status:** Resumed 8 Dec 2026 after the gate. Next: **task 2, the ETA rule** — `get_eta` on `base_time`; `update_edge_weights()` and its test deleted in the same commit (agreed in this list, so it is not "weakening a test": say so in the pull request); TC136, and the property test "ETA to a stop never depends on that stop's queue".
 
 ---
 
