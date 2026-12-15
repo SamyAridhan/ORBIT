@@ -56,7 +56,8 @@ If a claimed commit is **absent from origin**, do not assume the work is lost an
 - One task per branch, one pull request per branch. Don't stack two tasks on one branch.
 - Run `gate/run fast` until it's green, then push and open the pull request with the gate table in its description (`15` Stage 3).
 - **If `main` moves while the pull request is open** (the ruleset needs the branch up to date), bring `main` into the branch with a merge (`git merge origin/main`, or GitHub's "Update branch" button). Don't rebase and force-push a branch that already has a pull request: the gate's numbers and the review were taken on its hashes.
-- `claude/funny-knuth-w6dibj` was the single working branch from Block 0 to the gate's Stage 2. It is kept for history and is no longer where new work starts.
+- **After Samy merges, GitHub deletes the branch** ("Automatically delete head branches" is on since 15 Dec 2026). The work is safe in `main`'s merge commit. Don't push to a merged branch again — that would bring it back with stray commits. Fetch with `git fetch origin --prune` so the deleted branch disappears locally too, and start the next task from `origin/main`.
+- `claude/funny-knuth-w6dibj` was the single working branch from Block 0 to the gate's Stage 2. It is no longer where new work starts, and it goes when PR #5 is merged; its history lives on in `main`.
 
 ### 3. Session end — push before you close the chat
 Before ending any session that made commits:
@@ -82,7 +83,7 @@ The incident happened because two containers (one cloud, one local) worked the s
 - The `fast` gate check must be green, on a branch that is up to date with `main`.
 - Merge commits only — no squash, no rebase — so every hash in the milestone file stays in `main`'s history.
 - **Samy merges.** Coddy never merges, never uses an admin bypass, never changes rulesets or settings — even though his GitHub token is Samy's and could. A pull request that is red by design (it changes a gate file, e.g. a new exclusion row Samy approved) is Samy's to bypass.
-- After the merge, the task branch may be deleted; that is Samy's call.
+- After the merge, GitHub deletes the task branch by itself (Samy's setting, 15 Dec 2026). Any other branch deletion is Samy's call.
 
 ### 6. "Reported" vs "Confirmed" in the milestone file
 A milestone box carries its evidence and its confidence level:
