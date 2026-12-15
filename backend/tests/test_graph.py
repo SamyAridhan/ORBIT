@@ -1,17 +1,18 @@
-"""Unit tests for the Corridor E graph and ETA. Covers Block 0 Task 3 and Task 4.
+"""Unit tests for the Corridor E graph and ETA. Covers Block 0 Task 3 and Task 4, and
+Block 2 Task 2 (the ETA rule: plain travel times, never shortened by a queue; R13, TC136).
 
 Unified suite: the trunk's structural/ETA tests plus the parallel rebuild's extra
-coverage (edge-weight refresh, absent-node ETA, direct T02->T08 edge).
+coverage (absent-node ETA, direct T02->T08 edge).
 """
 
 import networkx as nx
-import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from route_map.campus_graph import (
     CORRIDOR_E_EDGES,
     build_corridor_e_graph,
     get_eta,
-    update_edge_weights,
 )
 
 EXPECTED_EDGES = {
@@ -54,14 +55,12 @@ def test_no_cluster_t06_node():
     assert "cluster_t06" not in build_corridor_e_graph().nodes()
 
 
-def test_edges_have_correct_base_time_and_weight():
+# R13: one number per edge, its base travel time; no queue-adjusted weight beside it.
+def test_edges_carry_only_their_base_time():
     G = build_corridor_e_graph()
     assert set(G.edges()) == set(EXPECTED_EDGES)
     for (u, v), base_time in EXPECTED_EDGES.items():
-        data = G.get_edge_data(u, v)
-        assert data["base_time"] == base_time
-        # weight initialises to base_time before any demand-aware refresh
-        assert data["weight"] == base_time
+        assert G.get_edge_data(u, v) == {"base_time": base_time}
 
 
 def test_edge_list_matches_module_source():
@@ -101,12 +100,48 @@ def test_get_eta_absent_node_returns_inf():
     assert get_eta(G, "kdoj", "pku") == float("inf")
 
 
-def test_update_edge_weights_applies_queue_penalty():
-    # W = base * (1 + 1/(queue+1)); an empty destination => 2x base.
+
+# --- Block 2 Task 2: the ETA rule (R13, TC136) ---
+
+STOPS_IN_ORDER = ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"]
+
+
+def _plain_travel_time(source: str, target: str) -> int:
+    """Sum of the base times between two stops on the one-way corridor, worked out from
+    EXPECTED_EDGES and the stop order (independently of get_eta)."""
+    i, j = STOPS_IN_ORDER.index(source), STOPS_IN_ORDER.index(target)
+    return sum(EXPECTED_EDGES[(STOPS_IN_ORDER[k], STOPS_IN_ORDER[k + 1])] for k in range(i, j))
+
+
+def _put_queues_on(G: nx.DiGraph, queues: dict[str, int]) -> None:
+    """Write queue data onto the graph every way a regression might read it: a count on
+    each stop, and the old queue-adjusted ``weight`` (module 02's removed formula) on each
+    edge into a stop."""
+    for stop, queue in queues.items():
+        G.nodes[stop]["queue"] = queue
+    for _u, v, data in G.edges(data=True):
+        data["weight"] = data["base_time"] * (1 + 1 / (queues.get(v, 0) + 1))
+
+
+# TC136 (R13): the queue at a stop grows from 5 to 40; its arrival time does not get shorter.
+def test_tc136_a_growing_queue_never_shortens_the_arrival_time():
     G = build_corridor_e_graph()
-    update_edge_weights(G, {})  # all queues zero
-    assert G["kdoj"]["klg"]["weight"] == pytest.approx(6.0)   # 3 * (1 + 1/1)
-    # A busy destination lowers the penalty toward base.
-    update_edge_weights(G, {"klg": 9})
-    assert G["kdoj"]["klg"]["weight"] == pytest.approx(3.3)   # 3 * (1 + 1/10)
-    assert G["kdoj"]["klg"]["base_time"] == 3                 # base unchanged
+    _put_queues_on(G, {"cp": 5})
+    at_5 = get_eta(G, "kdoj", "cp")
+    _put_queues_on(G, {"cp": 40})
+    at_40 = get_eta(G, "kdoj", "cp")
+    assert at_5 == at_40 == 12   # 3 + 3 + 6: plain travel time, unchanged by the queue
+
+
+# R13, TC136 (property): the ETA to a stop never depends on that stop's queue — or any
+# stop's queue. For every pair of stops in travel order and any queues, it equals the
+# plain sum of base times.
+@given(
+    pair=st.tuples(st.integers(0, 7), st.integers(0, 7)).filter(lambda p: p[0] <= p[1]),
+    queues=st.dictionaries(st.sampled_from(STOPS_IN_ORDER), st.integers(0, 500)),
+)
+def test_r13_eta_never_depends_on_any_queue(pair, queues):
+    source, target = STOPS_IN_ORDER[pair[0]], STOPS_IN_ORDER[pair[1]]
+    G = build_corridor_e_graph()
+    _put_queues_on(G, queues)
+    assert get_eta(G, source, target) == _plain_travel_time(source, target)
