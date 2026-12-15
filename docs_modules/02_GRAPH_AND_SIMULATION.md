@@ -103,16 +103,28 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 2. Otherwise: sum the base travel times from the bus's position to the stop along its path, and add `hold_remaining`.
 3. If the position is only a timetable estimate, label the result "approximate".
 
+**"Along its path" means the bus's own stop list, never a shortest path across the shared graph.** A bus drives its route (no rerouting), so its arrival time follows the stops its `path_variant` lists. A shortest path can pick the other variant. *Example:* CP → KTC is 4 + 3 = 7 min via N24 and 4 + 4 = 8 min via Jalan Amal. A shortest-path ETA for an E2 bus (via Jalan Amal) would say 7 min and skip the stop it really calls at. On one path the two agree; from Block 2 task 3 (TC137) they don't.
+
 ```python
-def get_eta(G: nx.DiGraph, source: str, target: str) -> float:
-    """Minutes of plain travel time. Uses base_time, never a queue-adjusted weight."""
-    try:
-        return nx.dijkstra_path_length(G, source, target, weight="base_time")
-    except (nx.NetworkXNoPath, nx.NodeNotFound):
-        return float("inf")
+# Sketch — Coddy settles the exact shape in Block 2 task 3.
+PATHS = {  # data, not code: from the route / timetable files
+    "via_n24":        ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"],
+    "via_jalan_amal": ["kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08"],
+}
+
+def get_eta(G: nx.DiGraph, path: list[str], source: str, target: str) -> float:
+    """Minutes of plain travel time along the bus's own path. Uses base_time only."""
+    if source not in path or target not in path:
+        return float("inf")          # not a stop this bus calls at
+    i, j = path.index(source), path.index(target)
+    if j < i:
+        return float("inf")          # behind the bus on this leg
+    return sum(G[a][b]["base_time"] for a, b in zip(path[i:j], path[i + 1:j + 1]))
 ```
 
-**Removed:** the old edge-weight formula `base × (1 + 1/(queue + 1))`. It made a busy stop look closer, which is wrong for an arrival time, and its original purpose (choosing where a bus should go) doesn't exist in a no-rerouting system. The code from Block 0 still has `update_edge_weights()`; it must not feed arrival times (Block 2 in `12_BUILD_MILESTONES.md`).
+**Built so far (Block 2 task 2, PR #6, Dec 2026):** `get_eta` sums `base_time` and reads nothing else from the graph; `update_edge_weights()` and its test are deleted. It still finds the path by shortest distance, which is correct only while Bus E has one path. Task 3 switches it to the bus's own path, as above.
+
+**Removed:** the old edge-weight formula `base × (1 + 1/(queue + 1))`. It made a busy stop look closer, which is wrong for an arrival time, and its original purpose (choosing where a bus should go) doesn't exist in a no-rerouting system. `update_edge_weights()` was deleted in Block 2 task 2.
 
 ---
 

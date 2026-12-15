@@ -49,7 +49,7 @@
 | ★ Whole-system design review | **Done** (17 Oct – 11 Nov 2026). Design locked; modules updated 13 Nov |
 | 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (confirmed). Testing Session confirmed |
 | ★ Quality gate (Stages 0–2) | **Done** (3–8 Dec 2026). The gate runs in CI on every pull request and `main` is protected. From now on every task goes through it (Stage 3) |
-| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Task 1 done (`f46e9e7`, on `main`). **Resumes with task 2, the ETA rule — the first task through the gate** |
+| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Task 1 done (`f46e9e7`, on `main`). Task 2 (ETA rule) green, PR #6 waiting for Samy's merge. **Next: task 3, Bus E's second path** |
 | 3 — Bus Agent: state, sources, driver answers | Not started |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
 | 5 — MQTT integration and fallback to the timetable | Not started |
@@ -164,19 +164,19 @@ Data foundations. Small, and safe to do before anything else changes.
 
 **Suggested order** (Chatty; Coddy may propose another): (1) move the route map out of `simulation/`, with the "interchange node is a routing word" note; (2) the ETA rule — `get_eta` on `base_time`, delete `update_edge_weights()` and its test in the same commit; (3) Bus E's second path; (4) the return leg; (5) the timetable file; (6) the fleet file; (7) `backend/demand/`, the expected-number model.
 
-- [ ] Bus E second path: CP → Jalan Amal → KTC for E2/E4/E6; E1/E3/E5 keep CP → N24 → KTC. Each bus carries a `path_variant`. — TC137
+- [ ] Bus E second path: CP → Jalan Amal → KTC for E2/E4/E6; E1/E3/E5 keep CP → N24 → KTC. Each bus carries a `path_variant`. **The ETA follows the bus's own stop list, not a shortest path across the shared graph** (`02` "Arrival times": CP → KTC is 7 min via N24 and 8 via Jalan Amal, so a shortest path would give an E2 bus the wrong stops and time). — TC137
 - [ ] Bus E return leg (Cluster → … → KDOJ) so a simulated bus can run its 60-minute cycle. Stop order is an assumption until Samy supplies it.
-- [ ] **ETA rule:** arrival times use plain base travel times plus any hold. `update_edge_weights()` must not feed them; remove it or leave it unused — Coddy's call, report which. — TC136
+- [ ] **ETA rule:** arrival times use plain base travel times plus any hold. `update_edge_weights()` must not feed them; remove it or leave it unused — Coddy's call, report which. — TC136. *Task 2: `f469013` + `6d8e53d` on `claude/b2-eta-rule`, **PR #6** — confirmed on origin; 218 tests pass on Chatty's fresh checkout. `get_eta` sums `base_time` only; removed, not left unused. Tests: TC136 (CP queue 5 → 40, KDOJ → CP stays 12 min) and a Hypothesis property "the ETA never depends on any queue"; pointing `get_eta` back at the old weight turns 4 tests red. Gate green first try: local 5.68 min, CI 4.63 and 3.72 min (Coddy reports). `campus_graph.py` 17 mutants, all killed. Hold is added by the caller (the Bus Agent, Block 3). Tick when PR #6's merge commit is on `main`.*
 - [ ] Timetable as a config file per semester: weekday, Friday (no service 12:40–14:00) and weekend patterns; which bus runs which path. Loaded from the Oct 2026 facts in `07`.
 - [ ] Fleet file: buses, seats, role (scheduled / spare), spare waiting spots, drive time from each waiting spot to each route start. — TC141
 - [ ] ~~Rename note~~ — done inside task 1.
-- [ ] Delete `update_edge_weights()` and its test in the same commit that switches `get_eta` to `base_time` — one number per edge (Coddy's call, agreed).
+- [ ] Delete `update_edge_weights()` and its test in the same commit that switches `get_eta` to `base_time` — one number per edge (Coddy's call, agreed). *Done in `f469013` (PR #6); the PR quotes this line. Tick with the ETA rule.*
 - [x] **Task 1 — the route map moved out of `simulation/`:** `backend/route_map/campus_graph.py` (`git mv`, history kept), with the "interchange node is a routing word" note in its docstring. New guard test `tests/test_layout.py`: `agents/`, `contracts/` and `route_map/` never import from `simulation/`. 217 tests. *`f46e9e7` — confirmed on origin.*
 - [ ] `backend/demand/` — ORBIT's own schedule model for the `expected` number, separate from the simulator's crowd generator.
 
 **Testing Session:** the gate's full run at block end (from 3 Dec 2026); plus the property test "ETA to a stop never depends on that stop's queue".
 
-**Status:** Resumed 8 Dec 2026 after the gate. Next: **task 2, the ETA rule** — `get_eta` on `base_time`; `update_edge_weights()` and its test deleted in the same commit (agreed in this list, so it is not "weakening a test": say so in the pull request); TC136, and the property test "ETA to a stop never depends on that stop's queue".
+**Status (15 Dec 2026):** task 2 (ETA rule) is PR #6, green, waiting for Samy's merge — the first real task through the gate. **Next: task 3, Bus E's second path**, with the ETA following the bus's own stop list. Notes: `gate/baseline.json` still counts 247 lines / 72 branches, but the code now has 243 / 70 because deleted code took lines with it; the gate compares percentages (100% each), so nothing breaks — refresh the counts at Stage 4 at the end of Block 2 (Samy approves). `kdse → cp = 6` is still a placeholder. Coddy's session can't delete branches (its proxy refuses), so Samy deletes `claude/gate-demo-must-fail` and `claude/gate-demo-must-pass` in GitHub.
 
 ---
 
