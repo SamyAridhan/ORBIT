@@ -39,6 +39,8 @@ The new way of working closes (b) for good: everything that counts ends up on `m
 ## The Protocol
 
 ### 1. Session start — fetch before you trust anything
+**Before even that:** check the message's `Session:` line (`15` Section 0, "Sessions"). One task per session; a `NEW` task in a session that already worked another task is refused, not started.
+
 The **first action** of every build session, before reading local `git log` or concluding anything about repo state:
 ```
 git fetch origin --prune
@@ -102,6 +104,7 @@ This one-session lag is cheap and would have caught the incident immediately: `f
 ## Quick Checklist (paste-friendly)
 
 **Session start:**
+- [ ] message says `Session: NEW` and this session has done no other task? If not → STOP, ask for a new session
 - [ ] `git fetch origin --prune`
 - [ ] verify every milestone-claimed hash exists on origin (`git cat-file -t`) and, for merged tasks, is on `main`
 - [ ] if any claimed hash is missing → STOP, flag, don't rebuild blindly

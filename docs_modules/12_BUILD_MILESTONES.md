@@ -50,7 +50,7 @@
 | ★ Whole-system design review | **Done** (17 Oct – 11 Nov 2026). Design locked; modules updated 13 Nov |
 | 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (confirmed). Testing Session confirmed |
 | ★ Quality gate (Stages 0–2) | **Done** (3–8 Dec 2026). The gate runs in CI on every pull request and `main` is protected. From now on every task goes through it (Stage 3) |
-| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Tasks 1 and 2 done and on `main` (task 2 merged as `fe961c8`, 15 Dec). **Next: task 3, Bus E's second path** |
+| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | Tasks 1 and 2 on `main`. Task 3 (second path) built and green, **PR #7 open — waits for Samy's merge**. **Next: task 4, the return leg** |
 | 3 — Bus Agent: state, sources, driver answers | Not started |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
 | 5 — MQTT integration and fallback to the timetable | Not started |
@@ -165,10 +165,10 @@ Data foundations. Small, and safe to do before anything else changes.
 
 **Suggested order** (Chatty; Coddy may propose another): (1) move the route map out of `simulation/`, with the "interchange node is a routing word" note; (2) the ETA rule — `get_eta` on `base_time`, delete `update_edge_weights()` and its test in the same commit; (3) Bus E's second path; (4) the return leg; (5) the timetable file; (6) the fleet file; (7) `backend/demand/`, the expected-number model.
 
-- [ ] Bus E second path: CP → Jalan Amal → KTC for E2/E4/E6; E1/E3/E5 keep CP → N24 → KTC. Each bus carries a `path_variant`. **The ETA follows the bus's own stop list, not a shortest path across the shared graph** (`02` "Arrival times": CP → KTC is 7 min via N24 and 8 via Jalan Amal, so a shortest path would give an E2 bus the wrong stops and time). — TC137
-- [ ] Bus E return leg (Cluster → … → KDOJ) so a simulated bus can run its 60-minute cycle. Stop order is an assumption until Samy supplies it.
+- [ ] Bus E second path: CP → Jalan Amal → KTC for E2/E4/E6; E1/E3/E5 keep CP → N24 → KTC. Each bus carries a `path_variant`. **The ETA follows the bus's own stop list, not a shortest path across the shared graph** (`02` "Arrival times": CP → KTC is 7 min via N24 and 8 via Jalan Amal, so a shortest path would give an E2 bus the wrong stops and time). — TC137 *Task 3: `47ead68` + `a25c9d8` on `claude/b2-second-path`, **PR #7** — confirmed on origin by Chatty's fetch; on Chatty's fresh checkout (Python 3.11.18, 2 cores) 229 tests pass and the fast gate is **green** (8.03 min; mutation 475 killed, 0 new survivors; the same numbers Coddy reports). Built: CP → Jalan Amal → KTC at 4 + 4 min (placeholders; graph 9 stops, 9 edges, outbound); the two stop lists are data in `config/routes.json`, read by `load_paths("E")`; `get_eta(g, path, at, target)` sums `base_time` along the bus's own path from its position `at` (an index into the path) to the next visit of `target`; **no ETA is `None`** (JSON `null`), not `inf`; a position off the path raises `IndexError`, a hop the map lacks raises `ValueError`; a stop visited twice is timed to the visit ahead (ready for task 4). E2 bus: CP → KTC 8 min (shortest path says 7), KDOJ → T08 27 (shortest path 26). Pointing `get_eta` back at Dijkstra turns 8 tests red (Coddy reports). Gate green first try: local 5.36 min, CI 5.06 and 5.41 min (Coddy reports). `campus_graph.py` 82 of 82 non-hint mutants killed. **Ticked when Samy's merge commit is on `origin/main`.***
+- [ ] Bus E return leg (Cluster → … → KDOJ) so a simulated bus can run its 60-minute cycle. Stop order is an assumption until Samy supplies it. **Working assumption for task 4 (Chatty, 15 Dec; Samy may correct):** the outbound path in reverse with the same times, except at the Cluster, where the loop is one-way (T02 → T08): the bus closes the loop T08 → T02 (time a placeholder, 3 min), leaves T02 for the return (the timetable's "leaves Cluster T02"), then KTC → its own variant (N24 or Jalan Amal) → CP → KDSE → KLG → KDOJ. So T02 is visited twice on one cycle — the case task 3 already handles. **Also in task 4 (Coddy's suggestion, agreed by Chatty):** the edge times move out of `CORRIDOR_E_EDGES` into `config/routes.json`, so every placeholder lives in `config/`; the `kdse → cp` note there loses its old "confirm with Dr Sim / UTM Fleet" wording — it is a placeholder Samy sets (`00`).
 - [x] **ETA rule:** arrival times use plain base travel times plus any hold. `update_edge_weights()` must not feed them; remove it or leave it unused — Coddy's call, report which. — TC136. *Task 2: `f469013` + `6d8e53d` on `claude/b2-eta-rule`, **PR #6** — confirmed on origin; 218 tests pass on Chatty's fresh checkout. `get_eta` sums `base_time` only; removed, not left unused. Tests: TC136 (CP queue 5 → 40, KDOJ → CP stays 12 min) and a Hypothesis property "the ETA never depends on any queue"; pointing `get_eta` back at the old weight turns 4 tests red. Gate green first try: local 5.68 min, CI 4.63 and 3.72 min (Coddy reports). `campus_graph.py` 17 mutants, all killed. Hold is added by the caller (the Bus Agent, Block 3). **Merged by Samy as `fe961c8`, 15 Dec 2026 — confirmed on `origin/main`.***
-- [ ] Timetable as a config file per semester: weekday, Friday (no service 12:40–14:00) and weekend patterns; which bus runs which path. Loaded from the Oct 2026 facts in `07`.
+- [ ] Timetable as a config file per semester: weekday, Friday (no service 12:40–14:00) and weekend patterns; which bus runs which path. Loaded from the Oct 2026 facts in `07`. **Before this task, Samy answers:** E5 and E6 are KDOJ-only (`07`). Do they drive the same road past KLG and KDSE without stopping? If so they need their own path variants, which list the stops the bus *calls at* separately from the road it drives (Coddy's suggestion; shape is Coddy's call).
 - [ ] Fleet file: buses, seats, role (scheduled / spare), spare waiting spots, drive time from each waiting spot to each route start. — TC141
 - [ ] ~~Rename note~~ — done inside task 1.
 - [x] Delete `update_edge_weights()` and its test in the same commit that switches `get_eta` to `base_time` — one number per edge (Coddy's call, agreed). *Done in `f469013` (PR #6, merged as `fe961c8`).*
@@ -177,7 +177,7 @@ Data foundations. Small, and safe to do before anything else changes.
 
 **Testing Session:** the gate's full run at block end (from 3 Dec 2026); plus the property test "ETA to a stop never depends on that stop's queue".
 
-**Status (15 Dec 2026):** task 2 (ETA rule) merged to `main` as `fe961c8` — the first real task through the gate. **Next: task 3, Bus E's second path**, with the ETA following the bus's own stop list. Notes: `gate/baseline.json` still counts 247 lines / 72 branches, but the code now has 243 / 70 because deleted code took lines with it; the gate compares percentages (100% each), so nothing breaks — refresh the counts at Stage 4 at the end of Block 2 (Samy approves). `kdse → cp = 6` is still a placeholder. Coddy's session can't delete branches (its proxy refuses); Samy deleted `claude/gate-demo-must-fail` and `claude/gate-demo-must-pass` in GitHub on 15 Dec and turned on automatic deletion of merged branches.
+**Status (15 Dec 2026, evening):** task 3 (Bus E's second path) built, green on the first try, and checked by Chatty on a fresh checkout; **PR #7 waits for Samy's merge**. **Next: task 4, the return leg**, with the edge times moved into `config/routes.json`. Open for Samy: the return-leg stop order (working assumption above) and E5/E6 (before task 5). Notes: `gate/baseline.json` counts are stale both ways now (the code has 257 lines and 78 branches; the baseline says 247 / 72); the gate compares percentages (100% each), so nothing breaks — refresh at Stage 4 at the end of Block 2 (Samy approves). **Fast-gate time is creeping:** task 2's CI runs 3.7–4.6 min, task 3's 5.06–5.41 (mutation 265–285 s). Still under the 7-minute trigger for the narrower mutation rule (`15` Section 0B); re-time on task 4 and on `demand/`. `kdse → cp = 6` is still a placeholder. **v18 of the modules goes on PR #2** (v17 added the fresh-chat rule; v18 this review). PRs #2 (docs) and #5 (Stage 2 report) are open and mergeable (Coddy reports). Coddy's session can't delete branches; GitHub deletes merged ones itself.
 
 ---
 
@@ -185,6 +185,7 @@ Data foundations. Small, and safe to do before anything else changes.
 
 - [ ] Bus state object and status values (`01` Bus Agent "State"), scheduled and spare roles
 - [ ] Position from the best source: PAJ GPS → driver device → timetable estimate, with `position_source` — TC134
+- [ ] Where a bus is *on its path*: `get_eta` takes the index of a stop (Block 2 task 3). A bus between two stops needs a rule — for example, time from the next stop ahead plus what's left of the current segment, never below 0. Settle it here, with the position sources (Chatty, 15 Dec)
 - [ ] Load from the best source: door counter → driver tap → rider taps, with `load_source` — TC130
 - [ ] "Left full" report when a bus leaves a stop (door counter at seat count, or driver "full"), plus how many boarded at that stop where there is a door counter
 - [ ] The driver's question: when the bus is full at a stop the screen asks "Did you have to turn people away?" by itself; Yes / No / Not sure; no answer = unknown — TC146
@@ -206,7 +207,7 @@ Data foundations. Small, and safe to do before anything else changes.
 
 - [ ] Samy's confirmation received
 
-- [ ] Whole-route count: `route_overflow(seats_left, waiting_in_stop_order)` — TC111
+- [ ] Whole-route count: `route_overflow(seats_left, waiting_in_stop_order)` — TC111. A bus counts only the stops it **calls at**: if E5/E6 skip KLG and KDSE, people waiting there are not set against an E5's seats (Chatty, 15 Dec)
 - [ ] Confirmed overflow: bus left full AND people still waiting, known three ways (app count against door-counter boardings; "still waiting" taps; the driver's "Yes"). Largest source per departure, not the sum. A driver's "Yes" counts for both halves; a flagged count is never used for the automatic check; `max(way 1, way 2, threshold if driver said Yes)`; a driver's "No" does not cancel student taps; an overflow closes once a later bus has left that stop with room — TC112 (detection part), TC113, TC144, TC145, TC147, TC148, TC153 (no-spare half), TC155
 - [ ] No action on a prediction while predicting ahead is off — TC114
 - [ ] Flagged count with nothing confirming it → no overflow; confirmed by driver or door counter → believed — TC105, TC106
@@ -386,6 +387,8 @@ Replaces the old "prototype reconciliation" block. The prototypes in the repo st
 ---
 
 ## Updating this file
+
+**Fresh-chat rule (hard, 15 Dec 2026, `00`):** reviews only in a never-summarised Chatty chat; one task per Coddy session.
 
 At the end of a build session, tell Chatty what was done and any Status notes; Chatty returns the complete updated file and saves it to the Project. Coddy mirrors it into `docs_modules/`. No memory carries between chats — this file is the continuity.
 

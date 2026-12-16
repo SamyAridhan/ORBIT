@@ -13,7 +13,7 @@
 
 - **PSM1 is complete and submitted.** The thesis is not edited.
 - **Now:** industrial training (Sept 2026 – Feb 2027). Development happens on weekends. PSM2 runs March – July 2027.
-- **Build:** Block 0 is on `main` (`8b005cc`). **The build resumed on 13 Nov 2026.** Coddy synced `docs_modules/` and reworked the Stop Agent to the new design: Task 1 kept; Tasks 2R, 3R and 9 built and confirmed (`81b6e75` on `claude/funny-knuth-w6dibj`); Tasks 4 to 8 built — the waiting count from app taps, the signal types with the lost-track rule, what happens to the count when a bus leaves, the strange-count flag, and one person at one stop at a time (`176983d` confirmed; `d3ae24d` reported, pushed; 198 tests). **All 8 Block 1 tasks are confirmed, and the first Testing Session has run** (cosmic-ray; first mutation baseline recorded; 22 gaps found and closed; 213 tests). **Block 1 is closed and merged to `main` (`3a59c73`, 3 Dec 2026).** Block 2 task 1 is done: the route map now lives in `backend/route_map/`. Block 2 is paused for the quality gate (`15_GATE_MASTER_PROMPT.md`, adopted 3 Dec 2026). **Gate Stage 0 (measure) is done and confirmed on origin; Samy chose the pass marks the same evening** (Set B, with two changes — `15` Section 0A). **Gate Stage 1 (build) is done and confirmed (7 Dec 2026):** `gate/run fast|full` exists and every deliberate break turned the right check red. **Gate Stage 2 (CI) is done (8 Dec 2026):** the gate runs on every pull request; Samy merged the gate into `main` (`816ecc6`) and protected `main` with a ruleset; a bad pull request was shown blocked and a good one green. **From now on every task gets its own branch and pull request, and Samy merges** (module 13). **Block 2 task 2 (the ETA rule) went through the gate green on its first run and is on `main`** (PR #6, merged as `fe961c8`, 15 Dec 2026). Merged task branches now delete themselves. **Next: Block 2 task 3, Bus E's second path**, with the arrival time following each bus's own stop list.
+- **Build:** Block 0 is on `main` (`8b005cc`). **The build resumed on 13 Nov 2026.** Coddy synced `docs_modules/` and reworked the Stop Agent to the new design: Task 1 kept; Tasks 2R, 3R and 9 built and confirmed (`81b6e75` on `claude/funny-knuth-w6dibj`); Tasks 4 to 8 built — the waiting count from app taps, the signal types with the lost-track rule, what happens to the count when a bus leaves, the strange-count flag, and one person at one stop at a time (`176983d` confirmed; `d3ae24d` reported, pushed; 198 tests). **All 8 Block 1 tasks are confirmed, and the first Testing Session has run** (cosmic-ray; first mutation baseline recorded; 22 gaps found and closed; 213 tests). **Block 1 is closed and merged to `main` (`3a59c73`, 3 Dec 2026).** Block 2 task 1 is done: the route map now lives in `backend/route_map/`. Block 2 is paused for the quality gate (`15_GATE_MASTER_PROMPT.md`, adopted 3 Dec 2026). **Gate Stage 0 (measure) is done and confirmed on origin; Samy chose the pass marks the same evening** (Set B, with two changes — `15` Section 0A). **Gate Stage 1 (build) is done and confirmed (7 Dec 2026):** `gate/run fast|full` exists and every deliberate break turned the right check red. **Gate Stage 2 (CI) is done (8 Dec 2026):** the gate runs on every pull request; Samy merged the gate into `main` (`816ecc6`) and protected `main` with a ruleset; a bad pull request was shown blocked and a good one green. **From now on every task gets its own branch and pull request, and Samy merges** (module 13). **Block 2 task 2 (the ETA rule) went through the gate green on its first run and is on `main`** (PR #6, merged as `fe961c8`, 15 Dec 2026). Merged task branches now delete themselves. **Block 2 task 3 (Bus E's second path) also went through the gate green on its first run** (PR #7, open; Chatty fetched it, ran the tests and the fast gate on a fresh checkout, 15 Dec 2026). The arrival time now follows each bus's own stop list. It is done when Samy merges PR #7. **Next: Block 2 task 4, Bus E's return leg.**
 - **Design:** locked 11 Nov 2026. Modules updated 13 Nov 2026.
 - **13 Nov 2026, confirmed by Samy:** the small rules filled in while writing the modules (tracker 3.15), and the student adoption plan (below; tracker 3.14). New Project instructions are pasted in.
 - **13 Nov 2026 (afternoon), refined with Samy after Coddy's sync report:** three ways to know people were left behind (the driver is asked, not expected to remember); a late "still waiting" tap always counts; holding needs real GPS (tracker 3.16–3.17).
@@ -29,6 +29,10 @@
 - Delivery: complete replacement files, not diffs.
 - Chatty (this Project) holds the design context; Coddy (Claude Code) builds in the repo. They share no memory. Samy relays between them. See `13_GIT_PERSISTENCE_PROTOCOL.md` for what "done" means.
 - Since 8 Dec 2026 Samy is the only one who merges into `main`: each task arrives as a pull request with the gate's `fast` check, and he clicks merge when it's green.
+- **Fresh-chat rule — hard, Samy's order (15 Dec 2026).** Both sides refuse to work in a stale session; Samy asked for this to be enforced, not suggested.
+  - **Chatty:** a review of a Coddy report happens only in a chat that has **never been summarised** (no "continued from a previous conversation" note at the top). If this chat has been summarised, Chatty does **not** review: it replies only "**New Chatty chat needed**", with the opening message for Samy to paste into a new chat in this Project. Small questions that aren't a review can still be answered.
+  - **Coddy:** **one task per session** (`15` Section 0, "Sessions"). Every reply file Chatty writes starts with a line `Session: NEW` or `Session: SAME`, and every Chatty reply that hands over a new task tells Samy in plain words: "**Start a new Coddy session for this.**"
+  - Never in the middle of a task: a new chat or session starts only after a report.
 
 ---
 
@@ -158,7 +162,7 @@ No outside consultation is planned. These are stated assumptions in the design. 
 **Built by ORBIT:** agents, backend, student app, driver mode, dashboard, reports, simulator.
 **Assumed, not built:** door counters, driver device hardware, GPS hardware where PAJ doesn't cover, the spare pool itself.
 
-**Data still missing (Samy can supply when convenient):** the other Bus D sheets (D1 shows CP → N24 → FKT(N29) → P19 → CP, which doesn't match the older KDOJ–KLG–KDSE–PKU–CP route); the Bus E2 weekend sheet; Bus E's return path from the Cluster.
+**Data still missing (Samy can supply when convenient):** the other Bus D sheets (D1 shows CP → N24 → FKT(N29) → P19 → CP, which doesn't match the older KDOJ–KLG–KDSE–PKU–CP route); the Bus E2 weekend sheet; Bus E's return path from the Cluster (until then task 4 builds the assumption in `02`); whether E5 and E6, the KDOJ-only buses, drive past KLG and KDSE without stopping (`02` "Stops per route").
 
 ---
 
@@ -217,13 +221,13 @@ The PSM1 use case map (UC1–UC12) was accepted by the panel and is part of the 
 | Driver mode | Screen inside the PWA | React | Not built |
 | Backend | Agents | Python 3.11+ (suite has passed on 3.11.18 and 3.12.10; no repo pin) | Stop Agent complete: all 8 Block 1 tasks built and through the Testing Session |
 | Backend | Messaging | Eclipse Mosquitto (MQTT), paho-mqtt 2.1.0 | Dependency only |
-| Backend | Route map | NetworkX 3.6.1 (DiGraph, Dijkstra), in `backend/route_map/` | Bus E, one path built |
+| Backend | Route map | NetworkX 3.6.1 (DiGraph), in `backend/route_map/`; the stop list of each path is data in `backend/config/routes.json` | Bus E outbound, both paths (task 3, PR #7); the ETA follows the bus's own path |
 | Backend | Strange-count check | scikit-learn Isolation Forest | Not built |
 | Backend | API | FastAPI + WebSockets | Skeleton |
 | Dashboard | Frontend | React 18 + Vite | Static-replay prototype (old flow) |
 | Bus position | Sources | PAJ GPS → driver device → timetable estimate | Simulated |
 | Database | Persistence | SQLite | Not built |
-| Tests | Tooling | pytest, Hypothesis 6.170.15, pytest-randomly, coverage, cosmic-ray 8.9.0 (MutPy does not run on Python 3.11), ruff 0.17.6; all pinned in `requirements-dev.txt`. Quality gate in `backend/gate/` (`python gate/run fast` / `full`); lint rules pinned in `backend/ruff.toml` | 217 passing. Gate baseline (7 Dec 2026): 0 flaky; 100% lines (247/247) and branches (72/72); mutation 464 / 645 killed (71.9% raw, 96.7% without type-hint mutants, 100% without Samy's approved exclusions); 0 lint warnings. Pass marks: `15` Section 0A |
+| Tests | Tooling | pytest, Hypothesis 6.170.15, pytest-randomly, coverage, cosmic-ray 8.9.0 (MutPy does not run on Python 3.11), ruff 0.17.6; all pinned in `requirements-dev.txt`. Quality gate in `backend/gate/` (`python gate/run fast` / `full`); lint rules pinned in `backend/ruff.toml` | 229 passing (PR #7). Gate baseline (7 Dec 2026): 0 flaky; 100% lines (247/247) and branches (72/72); mutation 464 / 645 killed (71.9% raw, 96.7% without type-hint mutants, 100% without Samy's approved exclusions); 0 lint warnings. Pass marks: `15` Section 0A |
 
 ---
 
@@ -243,6 +247,7 @@ Simulation scope: Bus B, E and F. Bus E is built first.
 - **Planning analyst** — the core (ready-made statistical reports) is agreed in principle; which statistics and formats is open. A fuller "AI analyst" is a draft idea only, outside the control loop, left out of the PSM2 report.
 - **Interface details** — hold notice, extra-bus notice, driver screen layout, approval notification, reports, the destination-picking redesign. Later stage.
 - **Simulation scenario library** — see `02`.
+- **Workflow (not decided, Samy's call):** move day-to-day building to a Claude Code Project, keeping this Project for block-end reviews and big decisions. Proposal and trade-off: `claude/WORKFLOW_PROPOSAL_CODE_PROJECT.md` (in this Project only, not in the repo until Samy decides).
 
 ---
 
