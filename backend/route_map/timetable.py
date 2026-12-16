@@ -167,11 +167,13 @@ def _cycle_clashes(departures: list[Departure]) -> list[str]:
     """A bus can't leave before any earlier departure of its that day is back (not only the
     one just before: a short trip between two long ones must not hide a clash). One line
     per clashing pair, naming the days it falls on."""
+    by_bus: dict[str, list[Departure]] = {}
+    for d in departures:
+        by_bus.setdefault(d.bus_id, []).append(d)
     clashes: dict[tuple[str, int, int, int], list[str]] = {}
-    for bus_id in dict.fromkeys(d.bus_id for d in departures):
+    for bus_id, mine in by_bus.items():
         for day in WEEK:
-            runs = sorted((d for d in departures if d.bus_id == bus_id and day in d.days),
-                          key=lambda d: d.at)
+            runs = sorted((d for d in mine if day in d.days), key=lambda d: d.at)
             for k, after in enumerate(runs):
                 for before in runs[:k]:
                     if after.at < before.back_at:

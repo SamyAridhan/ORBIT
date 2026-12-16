@@ -168,10 +168,10 @@ def test_r15_an_unknown_path_variant_is_refused(tmp_path):
 
 
 # R15: a start must be a real position on the path with road ahead: 0 to 13 on a 15-stop
-# cycle; -1 and 14 (the cycle's last stop, nothing left to drive) are refused.
+# cycle; -1, 14 (the cycle's last stop, nothing left to drive) and past the end are refused.
 @pytest.mark.parametrize(("start", "stop", "ok"), [
     (-1, "kdoj", False), (0, "kdoj", True), (8, "cluster_t02", True),
-    (13, "klg", True), (14, "kdoj", False),
+    (13, "klg", True), (14, "kdoj", False), (15, "kdoj", False), (99, "kdoj", False),
 ])
 def test_r15_a_start_must_be_a_position_with_road_ahead(tmp_path, start, stop, ok):
     path = _write(tmp_path, [_run(["07:00"], start=start, stop=stop)])
@@ -182,10 +182,32 @@ def test_r15_a_start_must_be_a_position_with_road_ahead(tmp_path, start, stop, o
             f"E1 via_n24 from {start}: no road ahead of position {start} on a path of 15 stops"]
 
 
-# R15: start_stop must name the stop at that position (11 is CP, not KDOJ).
-def test_r15_start_stop_must_match_the_position(tmp_path):
-    assert _problems(_write(tmp_path, [_run(["07:00"], start=11)])) == [
-        "E1 via_n24 from 11: position 11 is cp, not kdoj"]
+# R15: start_stop must name the stop at that position (11 is CP, not KDOJ; 0 is KDOJ, not CP).
+@pytest.mark.parametrize(("start", "stop", "there"), [(11, "kdoj", "cp"), (0, "cp", "kdoj")])
+def test_r15_start_stop_must_match_the_position(tmp_path, start, stop, there):
+    assert _problems(_write(tmp_path, [_run(["07:00"], start=start, stop=stop)])) == [
+        f"E1 via_n24 from {start}: position {start} is {there}, not {stop}"]
+
+
+# R15: the checks hold on any routes file, an even-length path included: on a 4-stop path
+# a start may be 0 to 2, and a departure from 0 drives all three hops.
+@pytest.mark.parametrize(("start", "stop", "ok"), [(2, "c", True), (3, "d", False), (4, "d", False)])
+def test_r15_start_and_cycle_on_a_four_stop_path(tmp_path, start, stop, ok):
+    routes = tmp_path / "routes.json"
+    hops = [("a", "b", 1), ("b", "c", 2), ("c", "d", 4)]
+    routes.write_text(json.dumps({"E": {
+        "edges": [{"from": u, "to": v, "minutes": m} for u, v, m in hops],
+        "paths": {"p": ["a", "b", "c", "d"]}}}))
+    path = _write(tmp_path, [_run(["07:00"], variant="p", stop="a"),
+                             _run(["08:00"], variant="p", start=start, stop=stop)])
+    if ok:
+        t = load_timetable(path, routes)
+        assert [(d.start, d.back_at - d.at) for d in t.departures] == [(0, 7), (2, 4)]
+    else:
+        with pytest.raises(TimetableError) as caught:
+            load_timetable(path, routes)
+        assert str(caught.value) == (
+            f"E1 p from {start}: no road ahead of position {start} on a path of 4 stops")
 
 
 # S2: a bus can't start where it doesn't stop: an E5 (KDOJ-only) from KLG is refused.
