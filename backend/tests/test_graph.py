@@ -2,7 +2,8 @@
 Task 2 (the ETA rule: plain travel times, never shortened by a queue; R13, TC136) and
 Block 2 Task 3 (Bus E's second path; the ETA follows the bus's own stop list; TC137) and
 Block 2 Task 4 (the return leg: each path is one full cycle; travel times in
-config/routes.json, R15).
+config/routes.json, R15) and
+Block 2 Task 5 (E5 / E6 call at fewer stops than they drive past; E1's weekend path; S2).
 
 Unified suite: the trunk's structural/ETA tests plus the parallel rebuild's extra
 coverage (absent-node ETA, direct T02->T08 edge).
@@ -19,9 +20,12 @@ from hypothesis import strategies as st
 
 from route_map.campus_graph import (
     build_corridor_e_graph,
+    build_graph,
     get_eta,
+    load_calls_at,
     load_edges,
     load_paths,
+    minutes_along,
 )
 
 EXPECTED_EDGES = {
@@ -44,6 +48,9 @@ EXPECTED_EDGES = {
     ("cp", "kdse"): 6,
     ("kdse", "klg"): 3,
     ("klg", "kdoj"): 3,
+    # Block 2 task 5: E1's weekend path to K9/10 (KTC <-> K9/10 a placeholder Samy sets)
+    ("ktc", "kolej_9_10"): 4,
+    ("kolej_9_10", "ktc"): 4,
 }
 
 # The two Bus E paths, written out here independently of config/routes.json. Each is one
@@ -57,11 +64,24 @@ RETURN = {
     "via_n24": ("cluster_t02", "ktc", "n24", "cp", "kdse", "klg", "kdoj"),
     "via_jalan_amal": ("cluster_t02", "ktc", "jalan_amal", "cp", "kdse", "klg", "kdoj"),
 }
-EXPECTED_PATHS = {v: OUTBOUND[v] + RETURN[v] for v in OUTBOUND}
+# Block 2 task 5: E5 / E6 drive the same road as E1 / E2 (Samy, 16 Dec 2026: past KLG and
+# KDSE without stopping), so their variants are the same cycles with fewer calls.
+CLUSTER_PATHS = {v: OUTBOUND[v] + RETURN[v] for v in OUTBOUND}
+CLUSTER_PATHS |= {f"{v}_kdoj_only": CLUSTER_PATHS[v] for v in OUTBOUND}
+# E1's weekend path to K9/10 (07), back by the same stops (Samy's way-back assumption).
+WEEKEND = ("kdoj", "klg", "kdse", "cp", "n24", "ktc", "kolej_9_10",
+           "ktc", "n24", "cp", "kdse", "klg", "kdoj")
+EXPECTED_PATHS = CLUSTER_PATHS | {"weekend_k9_10_via_n24": WEEKEND}
+KDOJ_ONLY_CALLS = {
+    "via_n24_kdoj_only": {"kdoj", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"},
+    "via_jalan_amal_kdoj_only": {"kdoj", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08"},
+}
 ROUTES_FILE_TEXT = (Path(__file__).resolve().parent.parent / "config" / "routes.json").read_text()
 VIA_N24 = EXPECTED_PATHS["via_n24"]
 VIA_JALAN_AMAL = EXPECTED_PATHS["via_jalan_amal"]
-CYCLE_MINUTES = {"via_n24": 52, "via_jalan_amal": 54}   # with these placeholders
+CYCLE_MINUTES = {"via_n24": 52, "via_jalan_amal": 54,   # with these placeholders
+                 "via_n24_kdoj_only": 52, "via_jalan_amal_kdoj_only": 54,
+                 "weekend_k9_10_via_n24": 46}
 RETURN_T02 = len(OUTBOUND["via_n24"])   # index of the second T02 visit: the return leaves here
 
 
@@ -71,15 +91,15 @@ def test_graph_is_directed():
 
 def test_edge_and_node_counts():
     G = build_corridor_e_graph()
-    assert G.number_of_edges() == 18  # 9 outbound, the loop's closing T08 -> T02, 8 return
-    assert G.number_of_nodes() == 9   # both Bus E paths: 8 stops each, 7 shared
+    assert G.number_of_edges() == 20  # 9 outbound, T08 -> T02, 8 return, KTC <-> K9/10
+    assert G.number_of_nodes() == 10  # both Bus E cycles' 9 stops, and K9/10 (weekend)
 
 
 def test_exact_nodes():
     G = build_corridor_e_graph()
     expected_nodes = {
         "kdoj", "klg", "kdse", "cp",
-        "n24", "jalan_amal", "ktc", "cluster_t02", "cluster_t08",
+        "n24", "jalan_amal", "ktc", "cluster_t02", "cluster_t08", "kolej_9_10",
     }
     assert set(G.nodes()) == expected_nodes
 
@@ -105,7 +125,7 @@ def test_edges_carry_only_their_base_time():
 # R15: the segments come from config/routes.json, one record each, no duplicates.
 def test_r15_edge_list_is_read_from_the_routes_file():
     edges = load_edges("E")
-    assert len(edges) == 18
+    assert len(edges) == 20
     assert {(u, v): t for u, v, t in edges} == EXPECTED_EDGES
 
 
@@ -180,17 +200,18 @@ def test_tc136_a_growing_queue_never_shortens_the_arrival_time():
 
 
 # R13, TC136 (property): the ETA to a stop never depends on that stop's queue — or any
-# stop's queue. On either path, for every pair of stops in travel order and any queues,
+# stop's queue. On any path, for every pair of stops in travel order and any queues,
 # it equals the plain sum of base times.
 @given(
     variant=st.sampled_from(sorted(EXPECTED_PATHS)),
-    pair=st.tuples(st.integers(0, 14), st.integers(0, 14)).filter(lambda p: p[0] <= p[1]),
+    data=st.data(),
     queues=st.dictionaries(st.sampled_from(sorted({n for e in EXPECTED_EDGES for n in e})),
                            st.integers(0, 500)),
 )
-def test_r13_eta_never_depends_on_any_queue(variant, pair, queues):
+def test_r13_eta_never_depends_on_any_queue(variant, data, queues):
     path = EXPECTED_PATHS[variant]
-    i, j = pair
+    i = data.draw(st.integers(0, len(path) - 1), label="at")
+    j = data.draw(st.integers(i, len(path) - 1), label="target index")
     G = build_corridor_e_graph()
     _put_queues_on(G, queues)
     assert get_eta(G, path, i, path[j]) == _plain_travel_time(path, i, _next_visit(path, i, j))
@@ -198,8 +219,9 @@ def test_r13_eta_never_depends_on_any_queue(variant, pair, queues):
 
 # --- Block 2 Task 3: Bus E's second path; the ETA follows the bus's own stop list (TC137) ---
 
-# TC137: the paths are data (config/routes.json), exactly the two Bus E cycles, and
-# every hop on them is a segment of the route map.
+# TC137: the paths are data (config/routes.json), exactly the Bus E cycles (the two roads,
+# the two KDOJ-only variants on them, the weekend K9/10 cycle from task 5), and every hop
+# on them is a segment of the route map.
 def test_tc137_the_two_bus_e_paths_are_data():
     paths = load_paths("E")
     assert paths == EXPECTED_PATHS
@@ -288,7 +310,7 @@ def test_tc137_a_stop_visited_twice_is_timed_to_the_visit_ahead():
 # --- Block 2 Task 4: the return leg; each path is one full cycle ---
 
 # TC137 (R13): a bus at KDOJ at the start of its cycle is timed to KDOJ at the end of it —
-# the return visit, never 0. 52 min via N24, 54 via Jalan Amal (with these placeholders).
+# the return visit, never 0. 52 min via N24, 54 via Jalan Amal, 46 to K9/10 (placeholders).
 @pytest.mark.parametrize("variant", sorted(EXPECTED_PATHS))
 def test_tc137_kdoj_again_is_the_end_of_the_cycle(variant):
     path = EXPECTED_PATHS[variant]
@@ -301,10 +323,10 @@ def test_tc137_kdoj_again_is_the_end_of_the_cycle(variant):
 
 
 # TC137 (R13): T02 is visited twice. From the return's T02 it is 0; from outbound KTC it is
-# the first visit (4 min), not the second (4 + 3 + 3 = 10).
-@pytest.mark.parametrize("variant", sorted(EXPECTED_PATHS))
+# the first visit (4 min), not the second (4 + 3 + 3 = 10). Every path to the Cluster.
+@pytest.mark.parametrize("variant", sorted(CLUSTER_PATHS))
 def test_tc137_t02_is_timed_to_the_visit_ahead(variant):
-    path = EXPECTED_PATHS[variant]
+    path = CLUSTER_PATHS[variant]
     G = build_corridor_e_graph()
     assert path[RETURN_T02] == "cluster_t02" and path[RETURN_T02 - 1] == "cluster_t08"
     assert get_eta(G, path, RETURN_T02, "cluster_t02") == 0
@@ -348,3 +370,100 @@ def test_tc137_every_hop_is_a_segment_and_every_segment_is_driven():
     hops = {hop for path in load_paths("E").values() for hop in pairwise(path)}
     assert hops == set(G.edges())
     assert all(p[0] == p[-1] == "kdoj" for p in load_paths("E").values())
+
+
+# --- Block 2 Task 5: E5 / E6 drive past KLG and KDSE; E1's weekend path to K9/10 ---
+
+# S2, R15: the stops each variant calls at are data. E5 / E6 (KDOJ-only, Samy 16 Dec 2026)
+# call at everything on their road except KLG and KDSE; every other variant calls at all.
+def test_s2_calls_at_is_data_and_kdoj_only_buses_skip_klg_and_kdse():
+    calls = load_calls_at("E")
+    assert set(calls) == set(EXPECTED_PATHS)
+    for variant, path in EXPECTED_PATHS.items():
+        expected = KDOJ_ONLY_CALLS.get(variant, set(path))
+        assert calls[variant] == frozenset(expected)
+    assert {"klg", "kdse"}.isdisjoint(calls["via_n24_kdoj_only"])
+    assert load_paths("E")["via_n24_kdoj_only"] == load_paths("E")["via_n24"]   # same road
+
+
+# S2: an E5 is never offered to someone waiting at KLG or KDSE, going either way: no
+# arrival time there, from any position on its cycle. Every other stop it reaches has one.
+@pytest.mark.parametrize("variant", sorted(KDOJ_ONLY_CALLS))
+def test_s2_a_kdoj_only_bus_has_no_eta_at_klg_or_kdse(variant):
+    path = EXPECTED_PATHS[variant]
+    calls = load_calls_at("E")[variant]
+    G = build_corridor_e_graph()
+    for at in range(len(path)):
+        assert get_eta(G, path, at, "klg", calls) is None
+        assert get_eta(G, path, at, "kdse", calls) is None
+    assert get_eta(G, path, 0, "cp", calls) == 12          # 3 + 3 + 6: the road past KLG, KDSE
+    assert get_eta(G, path, path.index("cp"), "kdoj", calls) == CYCLE_MINUTES[variant] - 12
+    assert get_eta(G, path, 0, "klg") == 3                 # the road is there; no call
+
+
+# R13, S2 (property): for a stop a bus calls at, calls_at never changes the time — it is the
+# plain sum along the road, past any stop it doesn't call at; for any other stop it is None.
+@given(variant=st.sampled_from(sorted(EXPECTED_PATHS)), data=st.data())
+def test_r13_calls_at_only_hides_stops_never_changes_a_time(variant, data):
+    path = EXPECTED_PATHS[variant]
+    i = data.draw(st.integers(0, len(path) - 1), label="at")
+    j = data.draw(st.integers(i, len(path) - 1), label="target index")
+    calls = load_calls_at("E")[variant]
+    G = build_corridor_e_graph()
+    expected = _plain_travel_time(path, i, _next_visit(path, i, j)) if path[j] in calls else None
+    assert get_eta(G, path, i, path[j], calls) == expected
+
+
+# S2: calls_at is read from whichever file is given; without a calls_at entry, a path calls
+# at every stop on it.
+def test_s2_load_calls_at_reads_the_given_file(tmp_path):
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps({"E": {"paths": {"x": ["a", "b", "c"], "y": ["a", "c"]},
+                                        "calls_at": {"x": ["a", "c"]}}}))
+    assert load_calls_at("E", routes) == {"x": frozenset({"a", "c"}), "y": frozenset({"a", "c"})}
+    routes.write_text(json.dumps({"E": {"paths": {"x": ["a", "b"]}}}))
+    assert load_calls_at("E", routes) == {"x": frozenset({"a", "b"})}
+
+
+# R15: a calls_at entry for a variant that is not a path, or naming a stop off its road, is
+# refused — a bus can't stop where it doesn't drive.
+@pytest.mark.parametrize(("calls_at", "message"), [
+    ({"z": ["a"]}, "calls_at names z, which is not a path"),
+    ({"x": ["a", "q"]}, r"x calls at \['q'\], which are not on its path"),
+])
+def test_r15_calls_at_must_match_a_path(tmp_path, calls_at, message):
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps({"E": {"paths": {"x": ["a", "b"]}, "calls_at": calls_at}}))
+    with pytest.raises(ValueError, match=message):
+        load_calls_at("E", routes)
+
+
+# R15: E1's weekend path is KDOJ / KLG / KDSE -> K9/10 via CP - N24 - KTC (07) and back by
+# the same stops; K9/10 is 23 min from KDOJ with the KTC <-> K9/10 placeholder (4 min).
+def test_r15_the_weekend_path_runs_to_k9_10_and_back():
+    path = load_paths("E")["weekend_k9_10_via_n24"]
+    assert path == WEEKEND and path.count("kolej_9_10") == 1
+    G = build_corridor_e_graph()
+    assert get_eta(G, path, 0, "kolej_9_10") == 23
+    assert get_eta(G, path, path.index("kolej_9_10"), "kdoj") == 23
+    assert get_eta(G, path, 0, "cluster_t02") is None
+
+
+# R15: minutes_along sums the base times between two positions on a path (the timetable
+# uses it for how long a departure's cycle takes), and refuses a hop the map doesn't have.
+def test_r15_minutes_along_sums_between_two_positions():
+    G = build_corridor_e_graph()
+    assert minutes_along(G, VIA_N24, 0, len(VIA_N24) - 1) == 52
+    assert minutes_along(G, VIA_N24, 11, 14) == 12          # return CP -> KDOJ
+    assert minutes_along(G, VIA_N24, 4, 4) == 0
+    with pytest.raises(ValueError, match="klg -> cp"):
+        minutes_along(G, ("klg", "cp"), 0, 1)
+
+
+# R15: build_graph builds any corridor from the routes file; build_corridor_e_graph is "E".
+def test_r15_build_graph_reads_the_named_corridor(tmp_path):
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps({"B": {"edges": [{"from": "kp", "to": "kolej_9_10", "minutes": 5}]}}))
+    G = build_graph("B", routes)
+    assert dict(G.edges) == {("kp", "kolej_9_10"): {"base_time": 5}}
+    assert set(build_graph("E").edges) == set(build_corridor_e_graph().edges)
