@@ -1,0 +1,9 @@
+{
+  "_about": "Route paths as data (Block 2 task 3; docs_modules/02 'Stops per route' and 'Arrival times'). Each path is the ordered stop list a bus drives; the ETA follows it, never a shortest path across the shared graph. Travel times live on the route map's edges (route_map/campus_graph.py). Which bus runs which path (E1/E3/E5 via_n24, E2/E4/E6 via_jalan_amal) is the timetable file's path_variant (task 5). Outbound only until the return leg (task 4).",
+  "E": {
+    "paths": {
+      "via_n24": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"],
+      "via_jalan_amal": ["kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08"]
+    }
+  }
+}
