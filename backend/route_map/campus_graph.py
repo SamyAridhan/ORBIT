@@ -15,8 +15,15 @@ Bus E has two paths (Block 2 Task 3, TC137), which differ only between CP and KT
 ``... cp -> jalan_amal -> ktc ...``. Each path is one full cycle (Block 2 Task 4), KDOJ to
 KDOJ: outbound to the Cluster, the one-way loop ``cluster_t02 -> cluster_t08 ->
 cluster_t02``, then the return leg on the bus's own variant. The return leg's stop order
-is a working assumption until Samy supplies it. The graph holds both paths both ways:
-9 stops, 18 directed segments. Via N24 the cycle is 52 min; via Jalan Amal, 54.
+is an assumption Samy set on 16 Dec 2026 (module 00, "Deployment assumptions"). Via N24 the
+cycle is 52 min; via Jalan Amal, 54.
+
+Block 2 Task 5 (the timetable file) adds three path variants: the KDOJ-only E5 and E6
+(``via_n24_kdoj_only``, ``via_jalan_amal_kdoj_only``) drive the same road as E1 / E2 but
+do not stop at KLG or KDSE (Samy's assumption, 16 Dec 2026), so a path is the road the bus
+drives and :func:`load_calls_at` gives the stops it calls at; and E1's weekend path to
+K9/10 (``weekend_k9_10_via_n24``). The graph holds every path both ways: 10 stops, 20
+directed segments.
 
 The data lives in ``config/routes.json`` (data, not code; R15): the segments and their
 travel times, read by :func:`load_edges`, and the stop lists, read by :func:`load_paths`.
@@ -58,17 +65,22 @@ def load_edges(corridor_id: str, routes_file: Path = ROUTES_FILE) -> list[tuple[
     return [(e["from"], e["to"], e["minutes"]) for e in edges]
 
 
-def build_corridor_e_graph(routes_file: Path = ROUTES_FILE) -> nx.DiGraph:
-    """Build the directed Corridor E graph from the routes file. Implements Block 0 Task 3,
-    Block 2 Task 4; R15.
+def build_graph(corridor_id: str, routes_file: Path = ROUTES_FILE) -> nx.DiGraph:
+    """Build a corridor's directed graph from the routes file. Implements Block 0 Task 3,
+    Block 2 Tasks 4 and 5; R15.
 
     Each edge carries one number, ``base_time``: the segment's plain travel time in
     minutes (Block 2 Task 2, R13). There is no second, queue-adjusted weight.
     """
     g = nx.DiGraph()
-    for source, dest, base_time in load_edges("E", routes_file):
+    for source, dest, base_time in load_edges(corridor_id, routes_file):
         g.add_edge(source, dest, base_time=base_time)
     return g
+
+
+def build_corridor_e_graph(routes_file: Path = ROUTES_FILE) -> nx.DiGraph:
+    """The Corridor E graph (:func:`build_graph` for ``"E"``). Block 0 Task 3."""
+    return build_graph("E", routes_file)
 
 
 def load_paths(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[str, tuple[str, ...]]:
@@ -81,9 +93,54 @@ def load_paths(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[str, t
     return {name: tuple(stops) for name, stops in paths.items()}
 
 
-def get_eta(g: nx.DiGraph, path: tuple[str, ...], at: int, target: str) -> float | None:
+def load_calls_at(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[str, frozenset[str]]:
+    """The stops each path variant calls at. Block 2 Task 5; S2, R15.
+
+    A path is the road the bus drives, and arrival times follow it. A bus may drive past a
+    stop on its road without stopping: E5 and E6 pass KLG and KDSE both ways (Samy's
+    assumption, 16 Dec 2026). The routes file's ``calls_at`` lists the stops of such a
+    variant; a variant it does not name calls at every stop on its path.
+
+    Raises ``ValueError`` when ``calls_at`` names a variant that is not a path, or a stop
+    that is not on that variant's road.
+    """
+    corridor = json.loads(routes_file.read_text())[corridor_id]
+    calls = {name: frozenset(stops) for name, stops in corridor["paths"].items()}
+    for name, stops in corridor.get("calls_at", {}).items():
+        if name not in calls:
+            raise ValueError(f"calls_at names {name}, which is not a path")
+        off_road = set(stops) - calls[name]
+        if off_road:
+            raise ValueError(f"{name} calls at {sorted(off_road)}, which are not on its path")
+        calls[name] = frozenset(stops)
+    return calls
+
+
+def minutes_along(g: nx.DiGraph, path: tuple[str, ...], start: int, end: int) -> int:
+    """Plain travel time from position ``start`` to position ``end`` of ``path``: the sum
+    of ``base_time`` over the hops between them. Block 2 Tasks 3 and 5; R13.
+
+    Raises ``ValueError`` when two consecutive stops of ``path`` are not joined on the
+    route map.
+    """
+    minutes = 0
+    for k in range(start, end):
+        hop = (path[k], path[k + 1])
+        if not g.has_edge(*hop):
+            raise ValueError(f"{hop[0]} -> {hop[1]} is not on the route map")
+        minutes += g.edges[hop]["base_time"]
+    return minutes
+
+
+def get_eta(
+    g: nx.DiGraph,
+    path: tuple[str, ...],
+    at: int,
+    target: str,
+    calls_at: frozenset[str] | None = None,
+) -> float | None:
     """Minutes of plain travel time for a bus to reach ``target`` along its own path.
-    Implements Block 0 Task 4 and Block 2 Tasks 2 and 3; R13, TC136, TC137.
+    Implements Block 0 Task 4 and Block 2 Tasks 2, 3 and 5; R13, TC136, TC137, S2.
 
     ``path`` is the bus's stop list (its ``path_variant``, see :func:`load_paths`) and
     ``at`` is the bus's position on it: the index of the stop it is at. The result is the
@@ -93,19 +150,17 @@ def get_eta(g: nx.DiGraph, path: tuple[str, ...], at: int, target: str) -> float
     the bus is never timed along another path, even a shorter one (module 02). Any hold
     is added by the caller.
 
+    ``calls_at`` (Block 2 Task 5; S2) is the set of stops the bus stops at, from
+    :func:`load_calls_at`; ``None`` means every stop on its path. The time to a stop it
+    calls at still follows the road, past the stops it doesn't.
+
     Returns ``None`` — no ETA — when ``target`` is not on this path, or only behind the
-    bus. Raises ``IndexError`` when ``at`` is not a position on ``path``, and
+    bus, or a stop the bus drives past without calling (an E5 is never offered to someone
+    waiting at KLG). Raises ``IndexError`` when ``at`` is not a position on ``path``, and
     ``ValueError`` when two consecutive stops of ``path`` are not joined on the route map.
     """
     if not 0 <= at < len(path):
         raise IndexError(f"position {at} is not on a path of {len(path)} stops")
-    if target not in path[at:]:
+    if target not in path[at:] or (calls_at is not None and target not in calls_at):
         return None
-    end = path.index(target, at)
-    minutes = 0
-    for k in range(at, end):
-        hop = (path[k], path[k + 1])
-        if not g.has_edge(*hop):
-            raise ValueError(f"{hop[0]} -> {hop[1]} is not on the route map")
-        minutes += g.edges[hop]["base_time"]
-    return minutes
+    return minutes_along(g, path, at, path.index(target, at))
