@@ -12,10 +12,15 @@ September-2026 Corridor E correction applied:
 
 Bus E has two paths (Block 2 Task 3, TC137), which differ only between CP and KTC:
 ``via_n24`` (E1/E3/E5) ``... cp -> n24 -> ktc ...`` and ``via_jalan_amal`` (E2/E4/E6)
-``... cp -> jalan_amal -> ktc ...``. The graph holds both: 9 nodes, 9 directed edges,
-outbound only. The stop lists are data, in ``config/routes.json``; :func:`load_paths`
-reads them. Via N24: ``kdoj -> cluster_t02 = 23`` min, ``-> cluster_t08 = 26``. Via Jalan
-Amal: 24 and 27.
+``... cp -> jalan_amal -> ktc ...``. Each path is one full cycle (Block 2 Task 4), KDOJ to
+KDOJ: outbound to the Cluster, the one-way loop ``cluster_t02 -> cluster_t08 ->
+cluster_t02``, then the return leg on the bus's own variant. The return leg's stop order
+is a working assumption until Samy supplies it. The graph holds both paths both ways:
+9 stops, 18 directed segments. Via N24 the cycle is 52 min; via Jalan Amal, 54.
+
+The data lives in ``config/routes.json`` (data, not code; R15): the segments and their
+travel times, read by :func:`load_edges`, and the stop lists, read by :func:`load_paths`.
+Every number there is a placeholder Samy sets.
 
 Where this lives (Block 2 Task 1): ``route_map/``, not ``simulation/``. The route map
 is real data that the Coordinator and the ETA code need, and agent code must never
@@ -39,36 +44,29 @@ from pathlib import Path
 
 import networkx as nx
 
-#: Where the route paths live (data, not code).
+#: Where the route data lives: segments, travel times and stop lists (data, not code).
 ROUTES_FILE: Path = Path(__file__).resolve().parent.parent / "config" / "routes.json"
 
-#: Corridor E edges as ``(source, destination, base_travel_minutes)``.
-#: Base travel minutes are the estimates from module 02's Corridor E travel-time table,
-#: except ``kdse -> cp`` (see placeholder note below). Directed, outbound only.
-CORRIDOR_E_EDGES: list[tuple[str, str, int]] = [
-    ("kdoj", "klg", 3),           # KDOJ -> KLG
-    ("klg", "kdse", 3),           # KLG -> KDSE
-    # PLACEHOLDER (not derived): single direct edge replacing the retired two-hop
-    # kdse -> pku -> cp (4 + 5). 6 min is a stand-in until the real KDSE->CP segment
-    # time is confirmed with Dr Sim / UTM Fleet. Do not present as a measured value.
-    ("kdse", "cp", 6),            # KDSE -> CP (placeholder)
-    ("cp", "n24", 4),             # CP -> N24 (via N24)
-    ("n24", "ktc", 3),            # N24 -> KTC (via N24)
-    ("cp", "jalan_amal", 4),      # CP -> Jalan Amal (via Jalan Amal; module 02 estimate)
-    ("jalan_amal", "ktc", 4),     # Jalan Amal -> KTC (via Jalan Amal; module 02 estimate)
-    ("ktc", "cluster_t02", 4),    # KTC -> Cluster T02
-    ("cluster_t02", "cluster_t08", 3),  # Cluster T02 -> T08 (one-way loop; T06 absent)
-]
+
+def load_edges(corridor_id: str, routes_file: Path = ROUTES_FILE) -> list[tuple[str, str, int]]:
+    """The segments of a corridor as ``(source, destination, minutes)``. Block 2 Task 4; R15.
+
+    Read from ``config/routes.json`` (data, not code): every travel time is a placeholder
+    that lives in ``config/``, never in this file.
+    """
+    edges = json.loads(routes_file.read_text())[corridor_id]["edges"]
+    return [(e["from"], e["to"], e["minutes"]) for e in edges]
 
 
-def build_corridor_e_graph() -> nx.DiGraph:
-    """Build the directed Corridor E graph. Implements Block 0 Task 3.
+def build_corridor_e_graph(routes_file: Path = ROUTES_FILE) -> nx.DiGraph:
+    """Build the directed Corridor E graph from the routes file. Implements Block 0 Task 3,
+    Block 2 Task 4; R15.
 
-    Each edge carries one number, ``base_time``: the fixed segment estimate in minutes
-    (Block 2 Task 2, R13). There is no second, queue-adjusted weight.
+    Each edge carries one number, ``base_time``: the segment's plain travel time in
+    minutes (Block 2 Task 2, R13). There is no second, queue-adjusted weight.
     """
     g = nx.DiGraph()
-    for source, dest, base_time in CORRIDOR_E_EDGES:
+    for source, dest, base_time in load_edges("E", routes_file):
         g.add_edge(source, dest, base_time=base_time)
     return g
 
@@ -90,7 +88,7 @@ def get_eta(g: nx.DiGraph, path: tuple[str, ...], at: int, target: str) -> float
     ``path`` is the bus's stop list (its ``path_variant``, see :func:`load_paths`) and
     ``at`` is the bus's position on it: the index of the stop it is at. The result is the
     sum of ``base_time`` from there to the next time the path reaches ``target``, so a
-    path that visits a stop twice (the return leg, task 4) is timed to the visit still
+    path that visits a stop twice (a full cycle, task 4) is timed to the visit still
     ahead. Nothing else on the graph is read: no queue can change the result (R13), and
     the bus is never timed along another path, even a shorter one (module 02). Any hold
     is added by the caller.
