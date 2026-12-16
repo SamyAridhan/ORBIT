@@ -51,7 +51,7 @@ G_STOPS = ["ktr", "ktho", "ktdi", "n24", "fkt_n29", "p19", "cp"]
 INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 ```
 
-**Open — E5 and E6 (Samy decides, before Block 2 task 5).** The Oct 2026 sheets show E5 and E6 as KDOJ-only (`07`). If they drive the same road past KLG and KDSE without stopping, a path needs two lists: the road the bus drives (for arrival times) and the stops it calls at (for "which bus can I take" and for setting waiting people against its seats in the whole-route count, Block 4). Until then, `config/routes.json` assumes every Bus E calls at all three colleges.
+**E5 and E6 — assumption set by Samy (16 Dec 2026).** The Oct 2026 sheets show E5 and E6 as KDOJ-only (`07`). Samy's assumption: they drive the same road past KLG and KDSE **without stopping**. So a path needs two lists: the road the bus drives (for arrival times) and the stops it calls at (for "which bus can I take" and for setting waiting people against its seats in the whole-route count, Block 4). Built in Block 2 task 5 (the timetable file); until then `config/routes.json` has only the two paths that call at all three colleges.
 
 **Bus D is not modelled yet.** The older reference had D as KDOJ – KLG – KDSE – PKU – CP – Jln Amal. The Oct 2026 D1 sheet shows CP → N24 → FKT (N29) → P19 → CP. The other D sheets are missing. PKU is not a Bus E stop either way.
 
@@ -76,8 +76,8 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 - Via N24: 3+3+6+4+3+4 = **23 min** to T02, **26 min** to T08. This is what Block 0 built.
 - Via Jalan Amal: 3+3+6+4+4+4 = **24 min** to T02, **27 min** to T08. In the graph since Block 2 task 3 (PR #7): 9 stops, 9 edges, outbound.
 - Timetable check: each Bus E leaves KDOJ and leaves Cluster T02 30 minutes later. 23–26 minutes of driving plus a few minutes' wait fits. The placeholders look right.
-- **Return leg (Cluster → KDOJ) is not in the graph yet** (Block 2 task 4). Each bus runs a 60-minute cycle, so the simulator needs it. Until Samy supplies the stop order, assume the outbound path in reverse with the same times — **except at the Cluster**, where the loop is one-way (T02 → T08): the bus closes the loop T08 → T02 (placeholder, 3 min), leaves T02 for the return, then KTC → its own variant (N24 or Jalan Amal) → CP → KDSE → KLG → KDOJ. T02 is visited twice in one cycle.
-- **Travel times move to `config/routes.json` in task 4**, beside the paths, so every placeholder lives in `config/` (today they are `CORRIDOR_E_EDGES` in code).
+- **Return leg (Cluster → KDOJ) — built in Block 2 task 4 (PR #8):** each path in `config/routes.json` is one full cycle, KDOJ to KDOJ (15 stops; the return leaves from the second T02, index 8); 18 segments. Cycle: 52 min via N24, 54 via Jalan Amal. Each bus runs a 60-minute cycle, so the simulator needs it. **Assumption set by Samy (16 Dec 2026), until the real stop order is known:** the outbound path in reverse with the same times — **except at the Cluster**, where the loop is one-way (T02 → T08): the bus closes the loop T08 → T02 (placeholder, 3 min), leaves T02 for the return, then KTC → its own variant (N24 or Jalan Amal) → CP → KDSE → KLG → KDOJ. T02 is visited twice in one cycle.
+- **Travel times are data** since task 4: `config/routes.json` → `E.edges` (`{"from", "to", "minutes"}`, optional `note`), read by `load_edges("E")`. Every placeholder now lives in `config/`.
 - `cluster_t06` is left out (T02 → T08 direct).
 
 **Bus B:**
@@ -123,6 +123,17 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 - **Open for Block 3:** `at` is a stop. A bus between two stops needs a rule (for example, the next stop ahead plus what's left of the current segment). Settled with the position sources (`12` Block 3).
 
 The earlier sketch here used `inf` and a stop name for the position; Coddy chose `None` (valid JSON) and an index (handles repeat visits). Chatty agreed in the review.
+
+### Direction of travel — open, Samy decides (before Block 3)
+
+On a full cycle a bus passes most stops twice: KLG, KDSE, CP, KTC and N24 / Jalan Amal once going to the Cluster and once going home. Found by Coddy in task 4.
+
+*Example:* Aina is at CP going to the Cluster; Ben is at CP going home to KDOJ. Today both are in the same count (`cp`, Bus E). An E2 going **home** leaves CP full — ORBIT would think Aina was left behind by a bus that wasn't even going her way. The arrival time has the same problem: for an E2 on its way home, "next visit to KLG" is the homebound visit, but a student at KLG going to the Cluster wants the next outbound one.
+
+- **(a) Two stop IDs per place** (`cp_out`, `cp_in`). Simple keys, nothing else changes. But the phone's GPS can't reliably tell which side of the road someone is on (it is often off by 10–20 m), so the stop check can't separate the two; and at CP, shared by seven routes, "out" means something different on each.
+- **(b) One ID per place; direction from the destination** — *Chatty's recommendation.* The student already picks a destination. On the route's stop list it lies ahead in only one direction (CP → KTC is outbound; CP → KDOJ is homebound), so the server works out the direction. The Stop Agent's book key becomes `(stop_id, corridor_id, direction)`; a departure is recorded in the book for the bus's direction; the arrival time looks for the target within the bus's own direction. Where the homebound stop really is a different place (a shelter across a wide road), it can still get its own stop ID — a fact about the map, not a rule.
+
+Changes Block 1's book key, so it is a task of its own (`12` Block 2), after the timetable file and before Block 3.
 
 **Removed:** the old edge-weight formula `base × (1 + 1/(queue + 1))`. It made a busy stop look closer, which is wrong for an arrival time, and its original purpose (choosing where a bus should go) doesn't exist in a no-rerouting system. `update_edge_weights()` was deleted in Block 2 task 2.
 
