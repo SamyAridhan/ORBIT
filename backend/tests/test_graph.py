@@ -1,6 +1,8 @@
 """Unit tests for the Corridor E graph and ETA. Covers Block 0 Task 3 and Task 4, Block 2
 Task 2 (the ETA rule: plain travel times, never shortened by a queue; R13, TC136) and
-Block 2 Task 3 (Bus E's second path; the ETA follows the bus's own stop list; TC137).
+Block 2 Task 3 (Bus E's second path; the ETA follows the bus's own stop list; TC137) and
+Block 2 Task 4 (the return leg: each path is one full cycle; travel times in
+config/routes.json, R15).
 
 Unified suite: the trunk's structural/ETA tests plus the parallel rebuild's extra
 coverage (absent-node ETA, direct T02->T08 edge).
@@ -8,6 +10,7 @@ coverage (absent-node ETA, direct T02->T08 edge).
 
 import json
 from itertools import pairwise
+from pathlib import Path
 
 import networkx as nx
 import pytest
@@ -15,9 +18,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from route_map.campus_graph import (
-    CORRIDOR_E_EDGES,
     build_corridor_e_graph,
     get_eta,
+    load_edges,
     load_paths,
 )
 
@@ -31,16 +34,35 @@ EXPECTED_EDGES = {
     ("jalan_amal", "ktc"): 4,
     ("ktc", "cluster_t02"): 4,
     ("cluster_t02", "cluster_t08"): 3,
+    # Block 2 task 4: the return leg (working assumption, Chatty 15 Dec; placeholders)
+    ("cluster_t08", "cluster_t02"): 3,   # closes the one-way loop
+    ("cluster_t02", "ktc"): 4,
+    ("ktc", "n24"): 3,
+    ("n24", "cp"): 4,
+    ("ktc", "jalan_amal"): 4,
+    ("jalan_amal", "cp"): 4,
+    ("cp", "kdse"): 6,
+    ("kdse", "klg"): 3,
+    ("klg", "kdoj"): 3,
 }
 
-# The two Bus E paths, written out here independently of config/routes.json.
-EXPECTED_PATHS = {
+# The two Bus E paths, written out here independently of config/routes.json. Each is one
+# full cycle (Block 2 task 4): outbound, the one-way Cluster loop, the return leg.
+OUTBOUND = {
     "via_n24": ("kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"),
     "via_jalan_amal": ("kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc", "cluster_t02",
                        "cluster_t08"),
 }
+RETURN = {
+    "via_n24": ("cluster_t02", "ktc", "n24", "cp", "kdse", "klg", "kdoj"),
+    "via_jalan_amal": ("cluster_t02", "ktc", "jalan_amal", "cp", "kdse", "klg", "kdoj"),
+}
+EXPECTED_PATHS = {v: OUTBOUND[v] + RETURN[v] for v in OUTBOUND}
+ROUTES_FILE_TEXT = (Path(__file__).resolve().parent.parent / "config" / "routes.json").read_text()
 VIA_N24 = EXPECTED_PATHS["via_n24"]
 VIA_JALAN_AMAL = EXPECTED_PATHS["via_jalan_amal"]
+CYCLE_MINUTES = {"via_n24": 52, "via_jalan_amal": 54}   # with these placeholders
+RETURN_T02 = len(OUTBOUND["via_n24"])   # index of the second T02 visit: the return leaves here
 
 
 def test_graph_is_directed():
@@ -49,8 +71,8 @@ def test_graph_is_directed():
 
 def test_edge_and_node_counts():
     G = build_corridor_e_graph()
-    assert G.number_of_edges() == 9
-    assert G.number_of_nodes() == 9  # both Bus E paths: 8 stops each, 7 shared
+    assert G.number_of_edges() == 18  # 9 outbound, the loop's closing T08 -> T02, 8 return
+    assert G.number_of_nodes() == 9   # both Bus E paths: 8 stops each, 7 shared
 
 
 def test_exact_nodes():
@@ -80,9 +102,11 @@ def test_edges_carry_only_their_base_time():
         assert G.get_edge_data(u, v) == {"base_time": base_time}
 
 
-def test_edge_list_matches_module_source():
-    # guard against drift between the module constant and the built graph
-    assert len(CORRIDOR_E_EDGES) == 9
+# R15: the segments come from config/routes.json, one record each, no duplicates.
+def test_r15_edge_list_is_read_from_the_routes_file():
+    edges = load_edges("E")
+    assert len(edges) == 18
+    assert {(u, v): t for u, v, t in edges} == EXPECTED_EDGES
 
 
 def test_get_eta_full_corridor():
@@ -97,11 +121,12 @@ def test_get_eta_partial_corridor():
     assert get_eta(G, VIA_N24, 0, "cluster_t02") == 23
 
 
-# R13, TC137: a stop behind the bus on this leg has no ETA (None, so an API can send null).
+# R13, TC137: a stop only behind the bus on this cycle has no ETA (None, so an API can
+# send null): T08 once the bus has left the loop, anything but KDOJ at the cycle's end.
 def test_get_eta_behind_the_bus_is_none():
     G = build_corridor_e_graph()
-    assert get_eta(G, VIA_N24, VIA_N24.index("cluster_t08"), "kdoj") is None
-    assert get_eta(G, VIA_N24, VIA_N24.index("cp"), "klg") is None
+    assert get_eta(G, VIA_N24, RETURN_T02, "cluster_t08") is None
+    assert get_eta(G, VIA_N24, len(VIA_N24) - 1, "klg") is None
 
 
 # --- Additional coverage carried over from the parallel rebuild ---
@@ -121,6 +146,12 @@ def test_get_eta_stop_off_the_path_is_none():
 
 
 # --- Block 2 Task 2: the ETA rule (R13, TC136) ---
+
+def _next_visit(path: tuple[str, ...], i: int, j: int) -> int:
+    """From position i, the index of the next visit of the stop at j (a full cycle visits
+    most stops twice, so that may be before j)."""
+    return next(k for k in range(i, j + 1) if path[k] == path[j])
+
 
 def _plain_travel_time(path: tuple[str, ...], i: int, j: int) -> int:
     """Sum of the base times from stop i to stop j of ``path``, worked out from
@@ -153,20 +184,21 @@ def test_tc136_a_growing_queue_never_shortens_the_arrival_time():
 # it equals the plain sum of base times.
 @given(
     variant=st.sampled_from(sorted(EXPECTED_PATHS)),
-    pair=st.tuples(st.integers(0, 7), st.integers(0, 7)).filter(lambda p: p[0] <= p[1]),
+    pair=st.tuples(st.integers(0, 14), st.integers(0, 14)).filter(lambda p: p[0] <= p[1]),
     queues=st.dictionaries(st.sampled_from(sorted({n for e in EXPECTED_EDGES for n in e})),
                            st.integers(0, 500)),
 )
 def test_r13_eta_never_depends_on_any_queue(variant, pair, queues):
     path = EXPECTED_PATHS[variant]
+    i, j = pair
     G = build_corridor_e_graph()
     _put_queues_on(G, queues)
-    assert get_eta(G, path, pair[0], path[pair[1]]) == _plain_travel_time(path, *pair)
+    assert get_eta(G, path, i, path[j]) == _plain_travel_time(path, i, _next_visit(path, i, j))
 
 
 # --- Block 2 Task 3: Bus E's second path; the ETA follows the bus's own stop list (TC137) ---
 
-# TC137: the paths are data (config/routes.json), exactly the two Bus E stop lists, and
+# TC137: the paths are data (config/routes.json), exactly the two Bus E cycles, and
 # every hop on them is a segment of the route map.
 def test_tc137_the_two_bus_e_paths_are_data():
     paths = load_paths("E")
@@ -217,7 +249,7 @@ def test_tc137_eta_is_the_sum_along_the_bus_path(variant, data):
     i = data.draw(st.integers(0, len(path) - 1), label="at")
     j = data.draw(st.integers(i, len(path) - 1), label="target index")
     G = build_corridor_e_graph()
-    assert get_eta(G, path, i, path[j]) == _plain_travel_time(path, i, j)
+    assert get_eta(G, path, i, path[j]) == _plain_travel_time(path, i, _next_visit(path, i, j))
 
 
 # TC137: the stop the bus is at is 0 minutes away.
@@ -227,7 +259,7 @@ def test_tc137_eta_to_the_stop_the_bus_is_at_is_zero():
 
 
 # TC137: a position that is not on the path is a caller's mistake, not "no ETA".
-@pytest.mark.parametrize("at", [-1, 8, 9])
+@pytest.mark.parametrize("at", [-1, 15, 16])
 def test_tc137_position_must_be_on_the_path(at):
     with pytest.raises(IndexError):
         get_eta(build_corridor_e_graph(), VIA_N24, at, "cp")
@@ -239,7 +271,7 @@ def test_tc137_a_hop_off_the_route_map_raises():
         get_eta(build_corridor_e_graph(), ("kdoj", "cp", "n24"), 0, "n24")
 
 
-# TC137, ready for the return leg (task 4): a path can visit a stop twice; the ETA is to
+# TC137, ready for the return leg (task 4; full-cycle tests below): a path can visit a stop twice; the ETA is to
 # the visit still ahead of the bus, never the one behind it.
 def test_tc137_a_stop_visited_twice_is_timed_to_the_visit_ahead():
     G = nx.DiGraph()
@@ -251,3 +283,68 @@ def test_tc137_a_stop_visited_twice_is_timed_to_the_visit_ahead():
     assert get_eta(G, round_trip, 2, "b") == 2      # from the second a, the second b
     assert get_eta(G, round_trip, 1, "b") == 0      # at b
     assert get_eta(G, round_trip, 3, "a") is None   # a only behind the bus now
+
+
+# --- Block 2 Task 4: the return leg; each path is one full cycle ---
+
+# TC137 (R13): a bus at KDOJ at the start of its cycle is timed to KDOJ at the end of it —
+# the return visit, never 0. 52 min via N24, 54 via Jalan Amal (with these placeholders).
+@pytest.mark.parametrize("variant", sorted(EXPECTED_PATHS))
+def test_tc137_kdoj_again_is_the_end_of_the_cycle(variant):
+    path = EXPECTED_PATHS[variant]
+    G = build_corridor_e_graph()
+    assert path[0] == path[-1] == "kdoj"
+    assert get_eta(G, path, 0, "kdoj") == 0                       # at it now
+    assert get_eta(G, path, 1, "kdoj") == CYCLE_MINUTES[variant] - 3
+    assert get_eta(G, path, 0, "klg") == 3                         # outbound KLG, not return
+    assert _plain_travel_time(path, 0, len(path) - 1) == CYCLE_MINUTES[variant]
+
+
+# TC137 (R13): T02 is visited twice. From the return's T02 it is 0; from outbound KTC it is
+# the first visit (4 min), not the second (4 + 3 + 3 = 10).
+@pytest.mark.parametrize("variant", sorted(EXPECTED_PATHS))
+def test_tc137_t02_is_timed_to_the_visit_ahead(variant):
+    path = EXPECTED_PATHS[variant]
+    G = build_corridor_e_graph()
+    assert path[RETURN_T02] == "cluster_t02" and path[RETURN_T02 - 1] == "cluster_t08"
+    assert get_eta(G, path, RETURN_T02, "cluster_t02") == 0
+    assert get_eta(G, path, path.index("ktc"), "cluster_t02") == 4
+    assert get_eta(G, path, path.index("cluster_t08"), "cluster_t02") == 3   # loop closes
+    assert get_eta(G, path, RETURN_T02, "ktc") == 4                           # return KTC
+
+
+# TC137: an E2 bus (via Jalan Amal) calls at Jalan Amal, not N24, both ways; on the return
+# T02 -> KTC -> Jalan Amal -> CP is 4 + 4 + 4 = 12, not the 11 of the N24 return.
+def test_tc137_an_e2_bus_returns_via_jalan_amal():
+    e2_path = load_paths("E")["via_jalan_amal"]
+    assert "n24" not in e2_path
+    assert [k for k, stop in enumerate(e2_path) if stop == "jalan_amal"] == [4, 10]
+    G = build_corridor_e_graph()
+    assert get_eta(G, e2_path, RETURN_T02, "jalan_amal") == 8
+    assert get_eta(G, e2_path, RETURN_T02, "cp") == 12
+    assert get_eta(G, VIA_N24, RETURN_T02, "cp") == 11
+    assert get_eta(G, e2_path, RETURN_T02, "n24") is None
+
+
+# R15, TC137: the travel times come from the routes file — swap the file and the graph and
+# every arrival time follow it, with no code change.
+def test_r15_travel_times_follow_the_routes_file(tmp_path):
+    data = json.loads(ROUTES_FILE_TEXT)
+    for edge in data["E"]["edges"]:
+        edge["minutes"] *= 10
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps(data))
+    G = build_corridor_e_graph(routes)
+    assert G.edges["kdse", "cp"]["base_time"] == 60
+    path = load_paths("E", routes)["via_n24"]
+    assert get_eta(G, path, 0, "cluster_t08") == 260
+    assert get_eta(G, path, 1, "kdoj") == 490
+
+
+# TC137: every hop on every path in the shipped file is a segment of the route map, every
+# segment is used by some path, and every cycle starts and ends at KDOJ.
+def test_tc137_every_hop_is_a_segment_and_every_segment_is_driven():
+    G = build_corridor_e_graph()
+    hops = {hop for path in load_paths("E").values() for hop in pairwise(path)}
+    assert hops == set(G.edges())
+    assert all(p[0] == p[-1] == "kdoj" for p in load_paths("E").values())

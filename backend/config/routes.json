@@ -1,9 +1,31 @@
 {
-  "_about": "Route paths as data (Block 2 task 3; docs_modules/02 'Stops per route' and 'Arrival times'). Each path is the ordered stop list a bus drives; the ETA follows it, never a shortest path across the shared graph. Travel times live on the route map's edges (route_map/campus_graph.py). Which bus runs which path (E1/E3/E5 via_n24, E2/E4/E6 via_jalan_amal) is the timetable file's path_variant (task 5). Outbound only until the return leg (task 4).",
+  "_about": "Route data (Block 2 tasks 3 and 4; docs_modules/02 'Stops per route' and 'Arrival times'). Every number here is a PLACEHOLDER Samy sets (00 'How to work with Samy'), never a measured value. 'edges' are the route map's segments, each with its plain travel time in minutes (base_time); route_map/campus_graph.py builds the graph from them. 'paths' are the stop lists a bus drives, one full cycle each, KDOJ to KDOJ: outbound to the Cluster, round the one-way loop T02 -> T08 -> T02, then the return leg back. The ETA follows the bus's own list, never a shortest path across the shared graph. Which bus runs which path (E1/E3/E5 via_n24, E2/E4/E6 via_jalan_amal) is the timetable file's path_variant (task 5). The return leg's stop order is a working assumption (Chatty, 15 Dec 2026) until Samy supplies it: the outbound path in reverse with the same times, except that the loop is closed T08 -> T02 and the bus leaves T02 again for the return. Every Bus E is assumed to call at all three colleges (E5/E6 open, before task 5).",
   "E": {
+    "edges": [
+      {"from": "kdoj", "to": "klg", "minutes": 3},
+      {"from": "klg", "to": "kdse", "minutes": 3},
+      {"from": "kdse", "to": "cp", "minutes": 6, "note": "placeholder Samy sets: one direct segment in place of the retired kdse -> pku -> cp (PKU is a Bus D stop)"},
+      {"from": "cp", "to": "n24", "minutes": 4},
+      {"from": "n24", "to": "ktc", "minutes": 3},
+      {"from": "cp", "to": "jalan_amal", "minutes": 4},
+      {"from": "jalan_amal", "to": "ktc", "minutes": 4},
+      {"from": "ktc", "to": "cluster_t02", "minutes": 4},
+      {"from": "cluster_t02", "to": "cluster_t08", "minutes": 3, "note": "one-way loop; cluster_t06 is modelled absent"},
+      {"from": "cluster_t08", "to": "cluster_t02", "minutes": 3, "note": "placeholder: closes the one-way loop before the return leg"},
+      {"from": "cluster_t02", "to": "ktc", "minutes": 4},
+      {"from": "ktc", "to": "n24", "minutes": 3},
+      {"from": "n24", "to": "cp", "minutes": 4},
+      {"from": "ktc", "to": "jalan_amal", "minutes": 4},
+      {"from": "jalan_amal", "to": "cp", "minutes": 4},
+      {"from": "cp", "to": "kdse", "minutes": 6, "note": "placeholder Samy sets, as kdse -> cp"},
+      {"from": "kdse", "to": "klg", "minutes": 3},
+      {"from": "klg", "to": "kdoj", "minutes": 3}
+    ],
     "paths": {
-      "via_n24": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"],
-      "via_jalan_amal": ["kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08"]
+      "via_n24": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08",
+                  "cluster_t02", "ktc", "n24", "cp", "kdse", "klg", "kdoj"],
+      "via_jalan_amal": ["kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08",
+                         "cluster_t02", "ktc", "jalan_amal", "cp", "kdse", "klg", "kdoj"]
     }
   }
 }
