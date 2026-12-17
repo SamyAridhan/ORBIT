@@ -22,7 +22,11 @@ the full gate runs them all:
                  the pass mark or the baseline
   6 mutation     cosmic-ray on the changed gated files — and on every gated file when a test
                  file changed (a test-only change can weaken the tests) — scored after the
-                 approved exclusions; an unmutated control runs first in every copy
+                 approved exclusions; an unmutated control runs first in every copy. Each
+                 mutant runs the mutated file's own test files first (the ones that import it,
+                 directly or through another gated module), then every other test file: the
+                 same tests, so the same verdicts, only sooner. Incompetent mutants (could not
+                 run at all) are reported apart and left out of the totals
   7 requirement  every new test names a TC or requirement ID, or says `no requirement: why`
 
 "Changed" means: differs between the merge base of --base and the working tree (committed,
@@ -39,6 +43,7 @@ import os
 import pathlib
 import random
 import re
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -331,11 +336,105 @@ def _copy_tree(dest: pathlib.Path):
             shutil.copy2(item, dest / item.name)
 
 
-def _cr_config(module: str, cfg, path: pathlib.Path):
+def _imports(path: pathlib.Path) -> set[str] | None:
+    """Dotted module names a file imports, or None when they cannot be worked out
+    (unparsable file, relative import, __import__ / importlib.import_module)."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return None
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or not node.module:
+                return None
+            names.add(node.module)
+            names |= {f"{node.module}.{a.name}" for a in node.names}
+        elif isinstance(node, ast.Call) and (getattr(node.func, "id", None) == "__import__"
+                                             or getattr(node.func, "attr", None) == "import_module"):
+            return None
+    return names
+
+
+def _gated_imported(names: set[str] | None, gated: list[str]) -> set[str]:
+    """The gated files a set of imported names reaches directly. Unknown imports reach all of them
+    (the safe side). Importing a package reaches every gated file under it."""
+    if names is None:
+        return set(gated)
+    mods = {g: g.removesuffix(".py").replace("/", ".") for g in gated}
+    return {g for g, m in mods.items() if any(m == n or m.startswith(n + ".") for n in names)}
+
+
+def _collected_files(cfg) -> list[str]:
+    """Every test file the plain run collects, in its order (pytest's own answer, so the
+    ordered command can list them all without guessing pytest's naming rules)."""
+    r = sh([PY, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", "no:randomly",
+            cfg["paths"]["tests"]])
+    files = []
+    for line in r.stdout.splitlines():
+        if "::" in line:
+            f = line.split("::", 1)[0]
+            if f not in files:
+                files.append(f)
+    return files
+
+
+def own_tests_first(cfg, gated: list[str]) -> dict[str, dict[str, list[str]]]:
+    """Per gated file: its own test files first, then every other test file (Samy, 17 Dec 2026).
+
+    Own = the test files that import it directly, then those that reach it through another gated
+    module, then any test file whose imports cannot be worked out (the safe side); alphabetical
+    inside each group. The rest keep the plain run's order. Same tests, same verdicts — a mutant
+    that a test kills is only killed sooner, because -x stops at the first failure."""
+    files = _collected_files(cfg)
+    direct_of = {g: _gated_imported(_imports(BACKEND / g), gated) - {g} for g in gated}
+    reach_of = {}
+    for g in gated:
+        seen, todo = set(), [g]
+        while todo:
+            for h in direct_of[todo.pop()]:
+                if h not in seen:
+                    seen.add(h)
+                    todo.append(h)
+        reach_of[g] = seen
+    tests = {}
+    for t in files:
+        names = _imports(BACKEND / t)
+        direct = _gated_imported(names, gated)
+        tests[t] = (names is None, direct, direct.union(*(reach_of[d] for d in direct)))
+    order = {}
+    for g in gated:
+        unknown = sorted(t for t, (u, _, _) in tests.items() if u)
+        direct = sorted(t for t, (u, d, _) in tests.items() if not u and g in d)
+        through = sorted(t for t, (u, d, r) in tests.items() if not u and g in r and g not in d)
+        own = direct + through + unknown
+        order[g] = {"own": own, "all": own + [t for t in files if t not in own]}
+    return order
+
+
+def _test_command(cfg, files: list[str]) -> str:
+    """gate.toml's test command with this interpreter and the ordered files filled in. cosmic-ray
+    splits it with shlex (POSIX rules), so the interpreter path goes in with forward slashes."""
+    return cfg["mutation"]["test_command"].format(
+        python=shlex.quote(pathlib.Path(PY).as_posix()), tests=" ".join(shlex.quote(f) for f in files))
+
+
+def _collected_ids(cmd: str) -> list[str]:
+    argv = shlex.split(cmd)
+    i = argv.index("pytest")
+    rest = [a for a in argv[i + 1:] if a not in ("-q", "--quiet")]  # -qq would hide the test ids
+    r = sh([*argv[:i + 1], "--collect-only", "-q", *rest])
+    return sorted(line for line in r.stdout.splitlines() if "::" in line)
+
+
+def _cr_config(module: str, cfg, path: pathlib.Path, command: str):
     m = cfg["mutation"]
     path.write_text(
-        f'[cosmic-ray]\nmodule-path = "{module}"\ntimeout = {float(m["timeout_s"])}\nexcluded-modules = []\n'
-        f'test-command = "{m["test_command"]}"\n\n[cosmic-ray.distributor]\nname = "local"\n')
+        f'[cosmic-ray]\nmodule-path = {json.dumps(module)}\ntimeout = {float(m["timeout_s"])}\n'
+        f'excluded-modules = []\ntest-command = {json.dumps(command)}\n\n'
+        f'[cosmic-ray.distributor]\nname = "local"\n')
 
 
 def _pending(db: pathlib.Path) -> int:
@@ -361,6 +460,14 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
     if not targets:
         return {"name": "mutation", "result": "pass", "files": [], "why": "no gated file or test file changed",
                 "killed": 0, "survived": 0, "timeout": 0, "score_pct": None}
+    order = own_tests_first(cfg, gated)
+    plain = _collected_ids(_test_command(cfg, [cfg["paths"]["tests"]]))
+    commands = {}
+    for module in targets:
+        commands[module] = _test_command(cfg, order[module]["all"])
+        if not plain or _collected_ids(commands[module]) != plain:
+            return {"name": "mutation", "result": "error", "detail": f"{module}: the ordered test command does "
+                    "not collect exactly the tests the plain run collects", "command": commands[module]}
     work = OUT / "mutation"
     if work.exists():
         shutil.rmtree(work)
@@ -371,7 +478,7 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         name = module.replace("/", "_").removesuffix(".py")
         base = work / f"{name}-base"
         _copy_tree(base)
-        _cr_config(module, cfg, base / "cr.toml")
+        _cr_config(module, cfg, base / "cr.toml", commands[module])
         db = base / "session.sqlite"
         r = sh([str(VENV_BIN / "cosmic-ray"), "init", "cr.toml", str(db)], cwd=base)
         if r.returncode != 0:
@@ -409,7 +516,8 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         return {"name": "mutation", "result": "error", "detail": harness}
 
     per_file, totals = {}, {"generated": 0, "killed": 0, "timed_out": 0, "survived": 0, "type_hint": 0,
-                            "excluded": 0, "to_review": 0}
+                            "excluded": 0, "to_review": 0, "incompetent": 0}
+    incompetent = []
     for module in targets:
         name = module.replace("/", "_").removesuffix(".py")
         base = work / f"{name}-base"
@@ -423,9 +531,15 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         sh([PY, "-I", str(BACKEND / "tools" / "cr_triage.py"), str(db), str(base),
             "--exclusions", str(GATE / "exclusions.md"), "--json", str(js)])
         d = json.loads(js.read_text())
+        if not d["adds_up"]:
+            return {"name": "mutation", "result": "error", "detail": f"{module}: killed + timed out + survived + "
+                    f"type-hint + incompetent != generated ({d['killed']} + {d['timed_out']} + "
+                    f"{d['survived_not_hint']} + {d['type_hint']} + {d['incompetent']} != {d['generated']})"}
         per_file[module] = {k: d[k] for k in ("generated", "killed", "timed_out", "survived", "type_hint",
-                                              "excluded", "to_review", "score_raw_pct", "score_no_hints_pct",
-                                              "score_no_excluded_pct")}
+                                              "excluded", "to_review", "incompetent", "score_raw_pct",
+                                              "score_no_hints_pct", "score_no_excluded_pct")}
+        per_file[module]["own_tests"] = order[module]["own"]
+        incompetent += d["incompetent_mutants"]
         for k in totals:
             totals[k] += d[k]
         for s in d["survivors_to_review"]:
@@ -436,7 +550,12 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
                            "next": "add a test that fails on this change, or propose an exclusion row to Samy"})
     hit = totals["killed"] + totals["timed_out"]
     pct = lambda a, b: round(100.0 * a / b, 1) if b else None
-    score = pct(hit, totals["generated"] - totals["type_hint"] - totals["excluded"])
+    # Incompetent mutants (could not run at all) are reported apart and left out of every total.
+    ran = totals["generated"] - totals["incompetent"]
+    if totals["incompetent"] and hit + totals["survived"] == 0:
+        return {"name": "mutation", "result": "error", "incompetent": incompetent,
+                "detail": f"no mutant could run: all {totals['incompetent']} non-type-hint mutants are incompetent"}
+    score = pct(hit, ran - totals["type_hint"] - totals["excluded"])
     base_files = baseline.get("mutation", {}).get("per_file", {})
     below_base = [m for m, f in per_file.items()
                   if m in base_files and (f["score_no_excluded_pct"] or 0) < base_files[m]["score_no_excluded_pct"]]
@@ -445,9 +564,14 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
     return {"name": "mutation", "result": "pass" if ok else "fail", "files": targets, "why": why,
             "killed": totals["killed"], "survived": totals["to_review"], "timeout": totals["timed_out"],
             "approved_survivors": totals["excluded"], "type_hint_skipped": totals["type_hint"],
+            "incompetent": totals["incompetent"], "incompetent_mutants": incompetent,
             "generated": totals["generated"], "score_pct": score,
-            "score_raw_pct": pct(hit, totals["generated"]),
-            "score_no_hints_pct": pct(hit, totals["generated"] - totals["type_hint"]),
+            "formula": (f"killed {totals['killed']} + timed out {totals['timed_out']} + survived "
+                        f"{totals['excluded'] + totals['to_review']} (approved {totals['excluded']}, new "
+                        f"{totals['to_review']}) + type-hint {totals['type_hint']} + incompetent "
+                        f"{totals['incompetent']} = generated {totals['generated']}"),
+            "score_raw_pct": pct(hit, ran),
+            "score_no_hints_pct": pct(hit, ran - totals["type_hint"]),
             "pass_mark_pct": cfg["pass_marks"]["mutation_min"], "below_baseline": below_base, "per_file": per_file}
 
 
@@ -578,8 +702,10 @@ def main() -> int:
             if not c.get("files"):
                 return c.get("why", "")
             return (f"{len(c['files'])} file(s): {c.get('score_pct')}% after exclusions "
-                    f"({c.get('killed')} killed, {c.get('survived')} new survivors, {c.get('timeout')} timed out); "
-                    f"raw {c.get('score_raw_pct')}%, no hints {c.get('score_no_hints_pct')}%")
+                    f"({c.get('killed')} killed, {c.get('survived')} new survivors, {c.get('timeout')} timed out"
+                    + (f", {c['incompetent']} incompetent, left out" if c.get("incompetent") else "")
+                    + f"); raw {c.get('score_raw_pct')}%, no hints {c.get('score_no_hints_pct')}%"
+                    + (f"\n{'':<32}{c['formula']}" if c.get("formula") else ""))
         if n == "requirement":
             return (f"{c.get('new_tests')} new tests, {len(c.get('new_without_id', []))} without an ID; "
                     f"{c.get('with_id')}/{c.get('test_units')} name an ID; {len(c.get('no_requirement', []))} say 'no requirement'")

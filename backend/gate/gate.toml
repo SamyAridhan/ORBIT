@@ -45,4 +45,8 @@ workers = 4                    # batches run side by side, each in its own copy 
 timeout_s = 120                # per mutant
 # The mutation run pins the Hypothesis seed so a mutant's verdict is reproducible. The normal
 # test run and the flaky check never pin it (15 Section 0A, flaky row).
-test_command = "python -m pytest -x -q -p no:cacheprovider -p no:randomly --hypothesis-seed=0 tests/"
+# gate/run fills in {python}, the interpreter running the gate (never a bare `python`: on Windows
+# that found the system Python), and {tests}, every test file the plain run collects with the
+# mutated file's own tests first — the files that import it, directly or through another gated
+# module (Samy, 17 Dec 2026). Same tests, same verdicts; -x stops at the first failure, sooner.
+test_command = "{python} -m pytest -x -q -p no:cacheprovider -p no:randomly --hypothesis-seed=0 {tests}"
