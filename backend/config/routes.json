@@ -1,0 +1,43 @@
+{
+  "_about": "Route data (Block 2 tasks 3, 4 and 5; docs_modules/02 'Stops per route' and 'Arrival times'). Every number here is a PLACEHOLDER Samy sets (00 'How to work with Samy'), never a measured value. 'edges' are the route map's segments, each with its plain travel time in minutes (base_time); route_map/campus_graph.py builds the graph from them. 'paths' are the roads a bus drives, one full cycle each, starting and ending at KDOJ. The ETA follows the bus's own list, never a shortest path across the shared graph. 'calls_at' lists the stops a path variant stops at, where that is not every stop on its road; a variant it does not name calls at every stop on its path. Which bus runs which path is the timetable file's path_variant (config/timetable.json, task 5): E1/E3/E5 via N24, E2/E4/E6 via Jalan Amal, E1 at weekends to K9/10. ASSUMPTIONS SAMY SET ON 16 DEC 2026 (docs_modules/00 'Deployment assumptions'), until the real facts are known: (1) Bus E's way back: after T08 the bus goes round the one-way Cluster loop to T02 (T08 -> T02), leaves from there, then retraces its own outbound stops in reverse with the same times; (2) E5 and E6 are KDOJ-only buses that drive the same road past KLG and KDSE without stopping, both ways (their *_kdoj_only variants: the same road, fewer calls). The weekend K9/10 path (task 5, from 07) applies assumption (1) to its way back; KTC <-> K9/10 is a placeholder Samy sets (07 gives no time).",
+  "E": {
+    "edges": [
+      {"from": "kdoj", "to": "klg", "minutes": 3},
+      {"from": "klg", "to": "kdse", "minutes": 3},
+      {"from": "kdse", "to": "cp", "minutes": 6, "note": "placeholder Samy sets: one direct segment in place of the retired kdse -> pku -> cp (PKU is a Bus D stop)"},
+      {"from": "cp", "to": "n24", "minutes": 4},
+      {"from": "n24", "to": "ktc", "minutes": 3},
+      {"from": "cp", "to": "jalan_amal", "minutes": 4},
+      {"from": "jalan_amal", "to": "ktc", "minutes": 4},
+      {"from": "ktc", "to": "cluster_t02", "minutes": 4},
+      {"from": "cluster_t02", "to": "cluster_t08", "minutes": 3, "note": "one-way loop; cluster_t06 is modelled absent"},
+      {"from": "cluster_t08", "to": "cluster_t02", "minutes": 3, "note": "placeholder: closes the one-way loop before the return leg"},
+      {"from": "cluster_t02", "to": "ktc", "minutes": 4},
+      {"from": "ktc", "to": "n24", "minutes": 3},
+      {"from": "n24", "to": "cp", "minutes": 4},
+      {"from": "ktc", "to": "jalan_amal", "minutes": 4},
+      {"from": "jalan_amal", "to": "cp", "minutes": 4},
+      {"from": "cp", "to": "kdse", "minutes": 6, "note": "placeholder Samy sets, as kdse -> cp"},
+      {"from": "kdse", "to": "klg", "minutes": 3},
+      {"from": "klg", "to": "kdoj", "minutes": 3},
+      {"from": "ktc", "to": "kolej_9_10", "minutes": 4, "note": "PLACEHOLDER SAMY SETS: the KTC -> K9/10 time is not known (07 gives none); 4 min is a stand-in copied from KTC -> Cluster T02 (weekend E1, task 5)"},
+      {"from": "kolej_9_10", "to": "ktc", "minutes": 4, "note": "PLACEHOLDER SAMY SETS, as ktc -> kolej_9_10"}
+    ],
+    "paths": {
+      "via_n24": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08",
+                  "cluster_t02", "ktc", "n24", "cp", "kdse", "klg", "kdoj"],
+      "via_jalan_amal": ["kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08",
+                         "cluster_t02", "ktc", "jalan_amal", "cp", "kdse", "klg", "kdoj"],
+      "via_n24_kdoj_only": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08",
+                            "cluster_t02", "ktc", "n24", "cp", "kdse", "klg", "kdoj"],
+      "via_jalan_amal_kdoj_only": ["kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08",
+                                   "cluster_t02", "ktc", "jalan_amal", "cp", "kdse", "klg", "kdoj"],
+      "weekend_k9_10_via_n24": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "kolej_9_10",
+                                "ktc", "n24", "cp", "kdse", "klg", "kdoj"]
+    },
+    "calls_at": {
+      "via_n24_kdoj_only": ["kdoj", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"],
+      "via_jalan_amal_kdoj_only": ["kdoj", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08"]
+    }
+  }
+}
