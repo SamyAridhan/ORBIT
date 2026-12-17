@@ -10,6 +10,8 @@
   },
   "mutation": {
     "scope": ["agents", "contracts", "route_map"],
+    "incompetent": 0,
+    "_incompetent": "Mutants that could not run at all (Samy, 17 Dec 2026). On CI (GITHUB_ACTIONS=true) more than this turns mutation red; a local run only shows them.",
     "per_file": {
       "agents/stop_agent.py":      {"generated": 554, "type_hint": 165, "killed": 373, "excluded": 16, "to_review": 0,
                                     "score_raw_pct": 67.3, "score_no_hints_pct": 95.9, "score_no_excluded_pct": 100.0},
