@@ -1,0 +1,34 @@
+{
+  "_about": "The fleet: every bus, and the spare pool (Block 2 task 6; docs_modules/02 'Data files'; R15, TC141). Read and checked by route_map/fleet.py, against config/routes.json and config/timetable.json. Adding a bus is adding a record here; no code changes. Shape: 'seats_default' is the seats on a bus that gives no 'seats' of its own. Each entry in 'buses' has 'bus_id', 'role' ('scheduled' or 'spare') and 'has_door_counter'; a scheduled bus has the 'corridor_id' it runs (the timetable says when), a spare has the routes it 'serves' and its 'waiting_spots' (one stop per peak period, by the period's name). 'peak_periods' are named windows on named days ('to' is the first minute after the peak). 'control_points' are the stops per route where a bus may hold for spacing (R9, Block 10); they are also the Block 3 timing points. 'drive_minutes' is the drive time from a waiting spot to a stop where a route's legs start ('start_stop' in the timetable), as {spot: {start: minutes}}. The loader refuses a file with a real mistake in it (an unknown stop, route, period or field, a duplicate bus_id, a timetable bus missing from the fleet or on the wrong route, a spare with timetable legs, seats below 1, a negative time) and warns where data is only missing or a guess (a scheduled bus with no legs; a spare with no drive time to a route start it could serve). 'note' fields and 'notes' are for people; the code never reads them.",
+  "seats_default": 28,
+  "buses": [
+    {"bus_id": "E1", "role": "scheduled", "corridor_id": "E", "has_door_counter": false},
+    {"bus_id": "E2", "role": "scheduled", "corridor_id": "E", "has_door_counter": false},
+    {"bus_id": "E3", "role": "scheduled", "corridor_id": "E", "has_door_counter": false},
+    {"bus_id": "E4", "role": "scheduled", "corridor_id": "E", "has_door_counter": false},
+    {"bus_id": "E5", "role": "scheduled", "corridor_id": "E", "has_door_counter": false},
+    {"bus_id": "S1", "role": "spare", "has_door_counter": false, "serves": ["E"],
+     "waiting_spots": [{"period": "morning_peak", "stop": "kdoj"},
+                       {"period": "evening_peak", "stop": "cluster_t02"}],
+     "note": "PLACEHOLDER: the one spare, and where it waits (Samy sets both)."}
+  ],
+  "peak_periods": {
+    "morning_peak": {"days": ["mon", "tue", "wed", "thu", "fri"], "from": "07:00", "to": "09:30"},
+    "evening_peak": {"days": ["mon", "tue", "wed", "thu", "fri"], "from": "16:30", "to": "18:15"}
+  },
+  "control_points": {"E": ["kdoj", "cluster_t02"]},
+  "drive_minutes": {
+    "kdoj": {"kdoj": 0, "cluster_t02": 23, "kolej_9_10": 23},
+    "cluster_t02": {"kdoj": 23, "cluster_t02": 0, "kolej_9_10": 8}
+  },
+  "notes": [
+    "Default set by Samy, 17 Dec 2026: the Bus E buses are scheduled, exactly as the timetable runs them, E1-E5 (E6 does not run this semester), plus one separate spare, S1. Turning E5 into a spare (what 07 calls making the fixed extras smart) is a simulator scenario for Block 7, not this file.",
+    "PLACEHOLDER SAMY SETS: seats, 28 on every bus (seats_default). A bus with a different number gets its own 'seats'.",
+    "PLACEHOLDER SAMY SETS: the spare pool, one spare (S1). Pool size is not known.",
+    "PLACEHOLDER SAMY SETS: the spare's waiting spots, KDOJ in the morning peak and Cluster T02 in the evening peak (02's sketch; 01 'At peak it waits where trouble is most likely'). Where it waits off peak is not set.",
+    "PLACEHOLDER SAMY SETS: the drive times. Each is copied from config/routes.json's placeholder travel times along Bus E's road (KDOJ <-> T02 23 min via N24; KDOJ -> K9/10 23 min; T02 -> KTC -> K9/10 4 + 4 min). An empty spare may take another road; the real numbers come from UTM Fleet.",
+    "PLACEHOLDER SAMY SETS: has_door_counter is false on every bus. As far as we know UTM has none today; the simulator's scenarios switch it on.",
+    "PLACEHOLDER SAMY SETS: the peak periods (02's sketch: 07:00-09:30 and 16:30-18:15, Monday to Friday) and the control points (02's sketch: KDOJ and Cluster T02 for Bus E). They serve holding (Block 10) and the Block 3 timing points.",
+    "Not here yet: drivers and their breaks (Blocks 3 and 9); Buses B and F (no routes for them in config/routes.json yet); direction of travel (next task)."
+  ]
+}
