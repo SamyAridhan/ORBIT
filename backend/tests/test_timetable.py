@@ -2,7 +2,7 @@
 
 The shipped file, config/timetable.json, holds the Oct 2026 driver sheets as module 07
 gives them. The expected values here are written out from 07, independently of the file.
-The loader's checks are exercised on small files written to a temporary folder.
+The loader's checks are exercised on small files written to a temporary folder (gate timing check: docstring only, not to be merged).
 """
 
 import json
