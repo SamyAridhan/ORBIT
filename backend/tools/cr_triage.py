@@ -156,7 +156,7 @@ to_review = [j for j in surv_other if j not in excluded]
 
 hit = len(killed) + len(timeouts)
 den_raw = total - len(incompetent)
-den_hint = total - hints_total
+den_hint = den_raw - hints_total
 den_excl = den_hint - len(excluded)
 pct = lambda a, b: round(100 * a / b, 1) if b else None
 
