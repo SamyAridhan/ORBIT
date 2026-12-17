@@ -21,17 +21,24 @@ Shape (the file's own ``_about`` says the same):
   ``direction`` and their ``start`` and ``end`` positions on that path; ``start_stop`` and
   ``end_stop`` name the stops there, so a reader sees ``8`` is T02 and a typo is caught.
 
-The loader refuses a file that breaks a rule, listing every problem it finds:
+The loader refuses a file with a real mistake in it, listing every problem it finds:
 
 - every ``path_variant`` is a path of the bus's corridor in the routes file, ``start`` and
   ``end`` are real positions on it with ``start`` before ``end``, the stop names match the
   positions, the bus calls at both (an E5 can't start at KLG), and ``direction`` is
   ``outbound`` or ``return``;
-- each run's times are in time order, and a leg never starts before the bus's previous
-  leg that day has ended **plus** the drive from where that leg ended to where this one
-  starts, along the path round the cycle (T08 -> T02 is the 3-minute loop; KDOJ -> T02 is
-  an empty run, the outbound driving time; the first leg of a day has no earlier leg);
+- each run's times are in time order, and a bus never has two legs starting at once (the
+  same bus, the same day, the same minute: a typo, not a travel-time question);
+- a bus can get, along its path, from where one leg ends to where its next leg starts;
 - no leg starts inside a no-service window on a day it runs.
+
+**The timetable wins over guessed travel times** (Samy, 17 Dec 2026). A leg that starts
+before the bus's previous leg that day has ended **plus** the drive from where that leg
+ended to where this one starts (T08 -> T02 is the 3-minute loop; KDOJ -> T02 is an empty
+run, the outbound driving time; the first leg of a day has no earlier leg) is UTM's
+official time against ORBIT's placeholder travel times. The file still loads, and
+``Timetable.warnings`` says so: the bus, both legs, how many minutes short, and every
+travel-time segment the drive used, so Samy can see which guess doesn't fit.
 
 Nothing here imports from ``simulation/``: the Bus Agent and the simulator both read it.
 """
@@ -41,7 +48,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
 from typing import NamedTuple
 
@@ -102,11 +109,14 @@ class NoService:
 
 @dataclass(frozen=True)
 class Timetable:
-    """A loaded, checked timetable. Legs are sorted by start time, then bus."""
+    """A loaded, checked timetable. Legs are sorted by start time, then bus. ``warnings``
+    are the legs ORBIT's travel times say a bus can't make in time, one line each (the
+    timetable wins; see the module docstring); empty when every leg fits."""
 
     effective_from: str
     departures: tuple[Departure, ...]
     no_service: tuple[NoService, ...]
+    warnings: tuple[str, ...]
 
     def on(self, day: str) -> list[Departure]:
         """The legs that run on ``day`` (``"mon"`` … ``"sun"``), in time order."""
@@ -138,10 +148,22 @@ def empty_run(g: nx.DiGraph, path: tuple[str, ...], end: int, stop: str) -> int 
     along the path and, on a cycle (first stop = last), round it. ``None`` when the path
     never gets there. 0 when the bus is already there. Block 2 Task 5b; R13 (plain travel
     time, ``base_time``)."""
-    road = path + path[1:] if path[0] == path[-1] else path
+    road = _cycle(path)
+    j = _next_visit(road, end, stop)
+    return None if j is None else minutes_along(g, road, end, j)
+
+
+def _cycle(path: tuple[str, ...]) -> tuple[str, ...]:
+    """The path, and on a cycle (first stop = last) the path again after it, so a drive
+    can go round."""
+    return path + path[1:] if path[0] == path[-1] else path
+
+
+def _next_visit(road: tuple[str, ...], end: int, stop: str) -> int | None:
+    """The first position at or after ``end`` where ``road`` is at ``stop``, if any."""
     for j in range(end, len(road)):
         if road[j] == stop:
-            return minutes_along(g, road, end, j)
+            return j
     return None
 
 
@@ -208,37 +230,52 @@ def _bus_legs(bus_id: str, bus: dict, road: _Corridor,
     return legs
 
 
-def _overlap(before: Departure, after: Departure, road: _Corridor) -> str | None:
-    """Why ``after`` can't follow ``before`` (the same bus's previous leg that day), or
-    ``None`` if it can: it must start no sooner than ``before`` ends plus the drive from
-    ``before``'s end to ``after``'s start."""
-    drive = empty_run(road.graph, road.paths[before.path_variant], before.end, after.start_stop)
+def _follow(before: Departure, after: Departure, road: _Corridor) -> tuple[str, str] | None:
+    """Whether ``after`` can follow ``before`` (the same bus's previous leg that day):
+    ``None`` if it can; ``("problem", why)`` when the path never gets from ``before``'s end
+    to ``after``'s start; ``("warning", why)`` when it starts before ``before`` ends plus
+    the drive between them, naming the shortfall and every travel-time segment used."""
+    cycle = _cycle(road.paths[before.path_variant])
+    j = _next_visit(cycle, before.end, after.start_stop)
     leaves = f"{after.bus_id} leaves {after.start_stop} at {format_time(after.at)}"
     ended = (f"its {format_time(before.at)} leg from {before.start_stop} reaches "
              f"{before.end_stop} at {format_time(before.arrives_at)}")
-    if drive is None:
-        return f"{leaves}, but {ended} and {before.path_variant} never gets to {after.start_stop} from there"
-    if after.at < before.arrives_at + drive:
-        return (f"{leaves}, but {ended}, then {drive} min to {after.start_stop} "
-                f"({format_time(before.arrives_at + drive)})")
-    return None
+    if j is None:
+        return "problem", (f"{leaves}, but {ended} and {before.path_variant} never gets to "
+                           f"{after.start_stop} from there")
+    drive = minutes_along(road.graph, cycle, before.end, j)
+    ready = before.arrives_at + drive
+    if after.at >= ready:
+        return None
+    used = ", ".join(f"{cycle[k]}->{cycle[k + 1]} {road.graph.edges[cycle[k], cycle[k + 1]]['base_time']}"
+                     for k in range(before.start, j))
+    return "warning", (f"{leaves}, {ready - after.at} min short: {ended}, then {drive} min to "
+                       f"{after.start_stop} ({format_time(ready)}); travel times used: {used}")
 
 
-def _overlaps(legs: list[Departure], roads: dict[str, _Corridor]) -> list[str]:
-    """A leg can't start before the bus's previous leg that day has ended plus the drive
-    between them. One line per clashing pair, naming the days it falls on."""
+def _bus_days(legs: list[Departure], roads: dict[str, _Corridor]) -> tuple[list[str], list[str]]:
+    """Each bus, each day: two legs starting at once is a problem; each leg is checked
+    against the leg before it (:func:`_follow`). Returns (problems, warnings), one line per
+    pair, naming the days it falls on."""
     by_bus: dict[str, list[Departure]] = {}
     for leg in legs:
         by_bus.setdefault(leg.bus_id, []).append(leg)
-    clashes: dict[str, list[str]] = {}
+    found: dict[str, dict[str, list[str]]] = {"problem": {}, "warning": {}}
     for mine in by_bus.values():
         for day in WEEK:
-            today = sorted((leg for leg in mine if day in leg.days), key=lambda leg: leg.at)
-            for before, after in pairwise(today):
-                clash = _overlap(before, after, roads[after.corridor_id])
-                if clash:
-                    clashes.setdefault(clash, []).append(day)
-    return [f"{clash} ({', '.join(days)})" for clash, days in clashes.items()]
+            today = [leg for leg in mine if day in leg.days]
+            for a, b in combinations(today, 2):
+                if a.at == b.at:
+                    why = (f"{a.bus_id} has two legs starting at {format_time(a.at)}: "
+                           f"from {a.start_stop} and from {b.start_stop}")
+                    found["problem"].setdefault(why, []).append(day)
+            for before, after in pairwise(sorted(today, key=lambda leg: leg.at)):
+                result = _follow(before, after, roads[after.corridor_id])
+                if result:
+                    found[result[0]].setdefault(result[1], []).append(day)
+    problems, warnings = ([f"{why} ({', '.join(days)})" for why, days in found[kind].items()]
+                          for kind in ("problem", "warning"))
+    return problems, warnings
 
 
 def _in_no_service(legs: list[Departure], windows: tuple[NoService, ...]) -> list[str]:
@@ -257,8 +294,10 @@ def load_timetable(timetable_file: Path = TIMETABLE_FILE,
                    routes_file: Path = ROUTES_FILE) -> Timetable:
     """Read and check a timetable file against the routes file. Block 2 Tasks 5 and 5b; R15.
 
-    Raises :class:`TimetableError` listing every problem when the file breaks a rule (see
-    the module docstring); nothing is half-loaded.
+    Raises :class:`TimetableError` listing every problem when the file has a real mistake
+    (see the module docstring); nothing is half-loaded. A leg ORBIT's travel times say the
+    bus can't make in time is not a mistake: the file loads, and the returned
+    ``Timetable.warnings`` lists it.
     """
     data = json.loads(timetable_file.read_text())
     problems: list[str] = []
@@ -269,8 +308,9 @@ def load_timetable(timetable_file: Path = TIMETABLE_FILE,
              for bus in data["buses"].values()}
     legs = [leg for bus_id, bus in data["buses"].items()
             for leg in _bus_legs(bus_id, bus, roads[bus["corridor_id"]], service_days, problems)]
-    problems += _overlaps(legs, roads) + _in_no_service(legs, windows)
+    clashes, warnings = _bus_days(legs, roads)
+    problems += clashes + _in_no_service(legs, windows)
     if problems:
         raise TimetableError("\n".join(problems))
     return Timetable(data["effective_from"],
-                     tuple(sorted(legs, key=lambda d: (d.at, d.bus_id))), windows)
+                     tuple(sorted(legs, key=lambda d: (d.at, d.bus_id))), windows, tuple(warnings))

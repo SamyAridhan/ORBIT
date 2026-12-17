@@ -7,11 +7,12 @@ are exercised on small files written to a temporary folder.
 """
 
 import json
+import re
 from dataclasses import FrozenInstanceError
 
 import pytest
 
-from route_map.campus_graph import build_graph, load_paths
+from route_map.campus_graph import ROUTES_FILE, build_graph, load_paths
 from route_map.timetable import (
     DIRECTIONS,
     TIMETABLE_FILE,
@@ -53,6 +54,9 @@ WEEKEND_07 = {
 LEG = {"via_n24": (26, 23), "via_n24_kdoj_only": (26, 23), "via_jalan_amal": (27, 24),
        "weekend_k9_10_via_n24": (23, 23)}
 FRIDAY_GAP = ("12:40", "14:00")
+# The travel times a via_n24 outbound leg and the loop after it use (placeholders).
+N24_OUT_AND_LOOP = ("kdoj->klg 3, klg->kdse 3, kdse->cp 6, cp->n24 4, n24->ktc 3, "
+                    "ktc->cluster_t02 4, cluster_t02->cluster_t08 3, cluster_t08->cluster_t02 3")
 
 
 def _sheet(row, friday=False):
@@ -107,6 +111,7 @@ def test_r15_the_shipped_timetable_loads():
     assert t.effective_from == "2026-10-12"
     assert len(t.departures) == 114
     assert [len(t.on(day)) for day in WEEK] == [90, 90, 90, 90, 80, 24, 24]
+    assert t.warnings == ()
 
 
 # R15: Monday to Thursday, every leg is 07's sheet, both columns, nothing more.
@@ -351,44 +356,91 @@ def test_r15_times_must_be_in_time_order(tmp_path, times):
         _write(tmp_path, [_run(times)]))
 
 
-# R15: a leg can't start before the previous leg has ended plus the 3-min T08 -> T02 loop:
-# out at 07:00, at T08 07:26, so T02 at 07:29 is fine and 07:28 fails by one minute.
+# R15: a leg should not start before the previous leg has ended plus the 3-min T08 -> T02
+# loop: out at 07:00, at T08 07:26, so T02 at 07:29 fits and 07:28 is one minute short. The
+# timetable wins (Samy, 17 Dec 2026): the file loads, with a warning naming the bus, both
+# legs, the shortfall and every travel time the drive used.
 def test_r15_an_overlap_that_fails_by_one_minute(tmp_path):
-    assert len(load_timetable(_write(tmp_path, [_run(["07:00"]), _run(["07:29"], BACK)])).departures) == 2
-    assert _problems(_write(tmp_path, [_run(["07:00"]), _run(["07:28"], BACK)])) == [
-        "E1 leaves cluster_t02 at 07:28, but its 07:00 leg from kdoj reaches cluster_t08 at 07:26, "
-        "then 3 min to cluster_t02 (07:29) (mon, tue, wed, thu, fri)"]
+    assert load_timetable(_write(tmp_path, [_run(["07:00"]), _run(["07:29"], BACK)])).warnings == ()
+    t = load_timetable(_write(tmp_path, [_run(["07:00"]), _run(["07:28"], BACK)]))
+    assert _hhmm(t.departures) == ["07:00", "07:28"]
+    assert t.warnings == (
+        "E1 leaves cluster_t02 at 07:28, 1 min short: its 07:00 leg from kdoj reaches cluster_t08 "
+        f"at 07:26, then 3 min to cluster_t02 (07:29); travel times used: {N24_OUT_AND_LOOP} "
+        "(mon, tue, wed, thu, fri)",)
 
 
 # R15: an evening that starts at T02 after a leg home: the empty run KDOJ -> T02 is the
-# outbound time to the first T02 (23 min), not round the loop: home 15:23, T02 15:46.
+# outbound time to the first T02 (23 min), not round the loop: home 15:23, T02 15:46. The
+# warning lists the leg home and the empty run, segment by segment.
 @pytest.mark.parametrize(("at", "ok"), [("15:46", True), ("15:45", False)])
 def test_r15_the_empty_run_to_the_cluster_must_fit(tmp_path, at, ok):
-    path = _write(tmp_path, [_run(["15:00"], BACK), _run([at], BACK)])
+    t = load_timetable(_write(tmp_path, [_run(["15:00"], BACK), _run([at], BACK)]))
+    assert _hhmm(t.departures) == ["15:00", at]
     if ok:
-        assert _hhmm(load_timetable(path).departures) == ["15:00", at]
+        assert t.warnings == ()
     else:
-        assert _problems(path) == [
-            "E1 leaves cluster_t02 at 15:45, but its 15:00 leg from cluster_t02 reaches kdoj at 15:23, "
-            "then 23 min to cluster_t02 (15:46) (mon, tue, wed, thu, fri)"]
+        assert t.warnings == (
+            "E1 leaves cluster_t02 at 15:45, 1 min short: its 15:00 leg from cluster_t02 reaches "
+            "kdoj at 15:23, then 23 min to cluster_t02 (15:46); travel times used: "
+            "cluster_t02->ktc 4, ktc->n24 3, n24->cp 4, cp->kdse 6, kdse->klg 3, klg->kdoj 3, "
+            "kdoj->klg 3, klg->kdse 3, kdse->cp 6, cp->n24 4, n24->ktc 3, ktc->cluster_t02 4 "
+            "(mon, tue, wed, thu, fri)",)
 
 
 # R15: two outbound legs in a row: the bus must get home first (T08 -> T02 -> KDOJ, 26 min):
-# at T08 07:26, so KDOJ 07:52 is fine and 07:51 is refused.
+# at T08 07:26, so KDOJ 07:52 fits and 07:51 is one minute short.
 def test_r15_two_outbound_legs_need_the_drive_home_between(tmp_path):
-    assert len(load_timetable(_write(tmp_path, [_run(["07:00", "07:52"])])).departures) == 2
-    assert _problems(_write(tmp_path, [_run(["07:00", "07:51"])]))[0].startswith(
-        "E1 leaves kdoj at 07:51, but its 07:00 leg from kdoj reaches cluster_t08 at 07:26, "
-        "then 26 min to kdoj (07:52)")
+    assert load_timetable(_write(tmp_path, [_run(["07:00", "07:52"])])).warnings == ()
+    (warning,) = load_timetable(_write(tmp_path, [_run(["07:00", "07:51"])])).warnings
+    assert warning.startswith(
+        "E1 leaves kdoj at 07:51, 1 min short: its 07:00 leg from kdoj reaches cluster_t08 at "
+        f"07:26, then 26 min to kdoj (07:52); travel times used: {N24_OUT_AND_LOOP}, cluster_t02->ktc 4,")
 
 
-# R15: the clash is found across runs, on the days both run, against the leg just before it
-# that day (Friday has no 07:30 leg, so its 07:31 follows the 07:00 and is fine).
+# R15: the shortfall is found across runs, on the days both run, against the leg just
+# before it that day (Friday has no 07:30 leg, so its 07:31 follows the 07:00 and fits).
 def test_r15_overlaps_are_found_across_runs_on_the_days_both_run(tmp_path):
     runs = [_run(["07:00"]), _run(["07:30"], BACK, days="weekday_not_friday"), _run(["07:31"], BACK)]
+    (warning,) = load_timetable(_write(tmp_path, runs)).warnings
+    assert warning.startswith(
+        "E1 leaves cluster_t02 at 07:31, 45 min short: its 07:30 leg from cluster_t02 reaches kdoj "
+        "at 07:53, then 23 min to cluster_t02 (08:16); travel times used: cluster_t02->ktc 4,")
+    assert warning.endswith("ktc->cluster_t02 4 (mon, tue, wed, thu)")
+
+
+# R15: the timetable wins over guessed travel times (Samy, 17 Dec 2026): one more minute on
+# a Jalan Amal segment (CP -> Jalan Amal 4 -> 5, a test copy of routes.json) puts every E2 and
+# E4 "leaves KDOJ" -> "leaves Cluster T02" pair one minute short. UTM's file still loads, with
+# one warning per pair naming the segment, and nothing else is flagged.
+def test_r15_a_longer_travel_time_warns_and_the_official_timetable_still_loads(tmp_path):
+    routes = json.loads(ROUTES_FILE.read_text())
+    (edge,) = [e for e in routes["E"]["edges"] if (e["from"], e["to"]) == ("cp", "jalan_amal")]
+    edge["minutes"] += 1
+    longer = tmp_path / "routes.json"
+    longer.write_text(json.dumps(routes))
+    t = load_timetable(TIMETABLE_FILE, longer)
+    assert len(t.departures) == 114
+    pairs = [re.match(r"(E\d) leaves cluster_t02 at (\S+), 1 min short: its (\S+) leg from kdoj ", w)
+             for w in t.warnings]
+    assert all(pairs)
+    assert sorted((m[1], m[3]) for m in pairs) == sorted(
+        (bus, out) for bus in ("E2", "E4") for out in _sheet(SHEET_07[bus][0]))
+    assert all(parse_time(m[2]) - parse_time(m[3]) == 30 for m in pairs)
+    assert all("cp->jalan_amal 5," in w for w in t.warnings)
+    assert (
+        "E2 leaves cluster_t02 at 18:15, 1 min short: its 17:45 leg from kdoj reaches cluster_t08 at "
+        "18:13, then 3 min to cluster_t02 (18:16); travel times used: kdoj->klg 3, klg->kdse 3, "
+        "kdse->cp 6, cp->jalan_amal 5, jalan_amal->ktc 4, ktc->cluster_t02 4, "
+        "cluster_t02->cluster_t08 3, cluster_t08->cluster_t02 3 (mon, tue, wed, thu, fri)") in t.warnings
+
+
+# R15: two legs of one bus starting at once is a mistake in the file, not a travel-time
+# question: refused, on the days both run (still refused however generous the travel times).
+def test_r15_a_leg_starting_with_the_previous_leg_is_refused(tmp_path):
+    runs = [_run(["07:00"]), _run(["07:00"], BACK, days="weekday_not_friday")]
     assert _problems(_write(tmp_path, runs)) == [
-        "E1 leaves cluster_t02 at 07:31, but its 07:30 leg from cluster_t02 reaches kdoj at 07:53, "
-        "then 23 min to cluster_t02 (08:16) (mon, tue, wed, thu)"]
+        "E1 has two legs starting at 07:00: from kdoj and from cluster_t02 (mon, tue, wed, thu)"]
 
 
 # R15: a leg whose path never reaches the next leg's start is refused (an open path, no way
@@ -455,7 +507,7 @@ def test_r15_every_problem_is_listed(tmp_path):
     runs = [_run(["07:00"], days="holidays"), _run(["07:00"], variant="via_moon"),
             _run(["07:00"], end=15), _run(["07:00"], BACK, start_stop="cp"),
             _run(["07:00"], dict(OUT, start=1, start_stop="klg"), variant="via_n24_kdoj_only"),
-            _run(["07:00"], direction="up"), _run(["08:00", "07:10"])]
+            _run(["07:00"], direction="up"), _run(["08:00", "07:10"]), _run(["07:10"], BACK)]
     assert _problems(_write(tmp_path, runs)) == [
         "E1 via_n24 0->7: days 'holidays' is not in service_days",
         "E1 via_moon 0->7: via_moon is not a Bus E path in the routes file",
@@ -464,8 +516,7 @@ def test_r15_every_problem_is_listed(tmp_path):
         "E1 via_n24_kdoj_only 1->7: the bus does not call at klg",
         "E1 via_n24 0->7: direction 'up' is not one of outbound, return",
         "E1 via_n24 0->7: times are not in time order: ['08:00', '07:10']",
-        "E1 leaves kdoj at 08:00, but its 07:10 leg from kdoj reaches cluster_t08 at 07:36, "
-        "then 26 min to kdoj (08:02) (mon, tue, wed, thu, fri)",
+        "E1 has two legs starting at 07:10: from kdoj and from cluster_t02 (mon, tue, wed, thu, fri)",
     ]
 
 
