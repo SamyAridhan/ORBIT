@@ -1,5 +1,5 @@
 {
-  "_about": "Bus timetable, one file per semester (Block 2 task 5; docs_modules/02 'Data files'; R15). Read and checked by route_map/timetable.py. Source: the UTM Fleet driver sheets effective 12/10/2026, photographed by Samy on 17 Oct 2026, as docs_modules/07 gives them. Nothing here is invented: where 07 says 'about', '...' or gives no time, the row is left out or loaded as stated, and 'notes' lists every gap and guess for Samy. Shape: 'service_days' names sets of days; 'no_service' windows stop every route ('to' is the first minute service runs again); each bus has 'runs', each a list of departure times ('at') sharing their 'days', their 'path_variant' (a path in config/routes.json) and their start on that path ('start' = index, KDOJ = 0, the Cluster return = 8; 'start_stop' names the stop there). A departure drives from its start to the end of its path, back at KDOJ. 'note' fields are for people; the code never reads them.",
+  "_about": "Bus timetable, one file per semester (Block 2 tasks 5 and 5b; docs_modules/02 'Data files'; R15). Read and checked by route_map/timetable.py. Source: UTM Fleet's official post of 5 Oct 2026 (effective 12/10/2026), every Bus E sheet, both columns, as docs_modules/07 (v22, 17 Dec 2026) gives them. Nothing here is invented; 'notes' lists every reading and placeholder for Samy. Shape: 'service_days' names sets of days; 'no_service' windows stop every route ('to' is the first minute service runs again); each bus has 'runs'. A run is a list of LEG start times ('at') sharing their 'days', their 'path_variant' (a path in config/routes.json), their 'direction' ('outbound' to the Cluster or K9/10, 'return' to KDOJ) and their 'start' and 'end' positions on that path; 'start_stop' and 'end_stop' name the stops there. Each column on a sheet is one leg: 'leaves KDOJ' is outbound 0 (KDOJ) -> 7 (Cluster T08); 'leaves Cluster T02' is return 8 (T02) -> 14 (KDOJ); at weekends 'leaves KDOJ' is 0 -> 6 (K9/10) and 'leaves K9/10' is 6 -> 12 (KDOJ). A leg's start is a timing point: the bus is scheduled to leave start_stop at that time. 'note' fields are for people; the code never reads them.",
   "effective_from": "2026-10-12",
   "service_days": {
     "weekday": ["mon", "tue", "wed", "thu", "fri"],
@@ -11,52 +11,90 @@
   ],
   "buses": {
     "E1": {"corridor_id": "E", "runs": [
-      {"days": "weekday", "path_variant": "via_n24", "start": 0, "start_stop": "kdoj",
-       "at": ["07:00", "08:00", "09:00", "11:00", "12:00", "14:00"]},
-      {"days": "weekday_not_friday", "path_variant": "via_n24", "start": 0, "start_stop": "kdoj",
-       "at": ["13:00"], "note": "inside Friday's no-service window"},
-      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "start": 0, "start_stop": "kdoj",
-       "at": ["07:30", "09:00", "11:00", "13:00", "15:00", "17:00"], "note": "07 weekend: KDOJ / KLG / KDSE -> K9/10 via CP - N24 - KTC; leaves K9/10 30 min later"}
+      {"days": "weekday", "path_variant": "via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:00", "08:00", "09:00", "11:00", "12:00", "14:00", "16:30", "17:30"]},
+      {"days": "weekday_not_friday", "path_variant": "via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["13:00"], "note": "07: '*', no service on Friday"},
+      {"days": "weekday", "path_variant": "via_n24", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["07:30", "08:30", "09:30", "11:30", "12:30", "14:30", "16:00", "17:00", "18:00"]},
+      {"days": "weekday_not_friday", "path_variant": "via_n24", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["13:30"], "note": "07: '*', no service on Friday"},
+      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 6, "end_stop": "kolej_9_10",
+       "at": ["07:30", "09:00", "11:00", "13:00", "15:00", "17:00"]},
+      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "direction": "return",
+       "start": 6, "start_stop": "kolej_9_10", "end": 12, "end_stop": "kdoj",
+       "at": ["08:00", "09:30", "11:30", "13:30", "15:30", "17:30"]}
     ]},
     "E2": {"corridor_id": "E", "runs": [
-      {"days": "weekday", "path_variant": "via_jalan_amal", "start": 0, "start_stop": "kdoj",
-       "at": ["07:10", "08:10", "09:10", "11:15", "12:15", "14:15"]},
-      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "start": 0, "start_stop": "kdoj",
-       "at": ["13:15"], "note": "inside Friday's no-service window"}
+      {"days": "weekday", "path_variant": "via_jalan_amal", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:10", "08:10", "09:10", "11:15", "12:15", "14:15", "16:45", "17:45"]},
+      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["13:15"], "note": "07: '*', no service on Friday"},
+      {"days": "weekday", "path_variant": "via_jalan_amal", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["07:40", "08:40", "09:40", "11:45", "14:45", "16:15", "17:15", "18:15"]},
+      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["12:45", "13:45"], "note": "07: '*', no service on Friday (the 12:15 from KDOJ still runs)"},
+      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 6, "end_stop": "kolej_9_10",
+       "at": ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00"]},
+      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "direction": "return",
+       "start": 6, "start_stop": "kolej_9_10", "end": 12, "end_stop": "kdoj",
+       "at": ["08:30", "10:30", "12:30", "14:30", "16:30", "18:30"]}
     ]},
     "E3": {"corridor_id": "E", "runs": [
-      {"days": "weekday", "path_variant": "via_n24", "start": 0, "start_stop": "kdoj",
-       "at": ["07:20", "08:20", "09:20", "11:30", "12:30", "14:30"]},
-      {"days": "weekday_not_friday", "path_variant": "via_n24", "start": 0, "start_stop": "kdoj",
-       "at": ["13:30"], "note": "inside Friday's no-service window"}
+      {"days": "weekday", "path_variant": "via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:20", "08:20", "09:20", "11:30", "12:30", "14:30", "17:00", "18:00"]},
+      {"days": "weekday_not_friday", "path_variant": "via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["13:30"], "note": "07: '*', no service on Friday"},
+      {"days": "weekday", "path_variant": "via_n24", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["07:50", "08:50", "09:50", "12:00", "14:00", "15:00", "16:30", "17:30", "18:30"]},
+      {"days": "weekday_not_friday", "path_variant": "via_n24", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["13:00"], "note": "07: '*', no service on Friday"}
     ]},
     "E4": {"corridor_id": "E", "runs": [
-      {"days": "weekday", "path_variant": "via_jalan_amal", "start": 0, "start_stop": "kdoj",
-       "at": ["07:30", "08:30", "09:30", "11:45", "14:45"]},
-      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "start": 0, "start_stop": "kdoj",
-       "at": ["12:45", "13:45"], "note": "inside Friday's no-service window"}
+      {"days": "weekday", "path_variant": "via_jalan_amal", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:30", "08:30", "09:30", "11:45", "14:45", "17:15", "18:15"]},
+      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["12:45", "13:45"], "note": "07: '*', no service on Friday"},
+      {"days": "weekday", "path_variant": "via_jalan_amal", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["08:00", "09:00", "10:00", "12:15", "14:15", "15:15", "16:45", "17:45", "18:45"]},
+      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["13:15"], "note": "07: '*', no service on Friday"}
     ]},
     "E5": {"corridor_id": "E", "runs": [
-      {"days": "weekday", "path_variant": "via_n24_kdoj_only", "start": 0, "start_stop": "kdoj",
-       "at": ["07:40", "08:40", "10:00", "11:00", "15:15"]}
-    ]},
-    "E6": {"corridor_id": "E", "runs": [
-      {"days": "weekday", "path_variant": "via_jalan_amal_kdoj_only", "start": 0, "start_stop": "kdoj",
-       "at": ["07:50", "08:50", "10:30", "15:00", "19:45"]},
-      {"days": "weekday", "path_variant": "via_jalan_amal_kdoj_only", "start": 11, "start_stop": "cp",
-       "at": ["22:00", "23:00"], "note": "07 night: 'from CP (FABU)'. Index 11 is CP on the way home; which CP visit is a guess (see notes)"}
+      {"days": "weekday", "path_variant": "via_n24_kdoj_only", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:40", "08:40", "10:00", "11:00", "15:15", "16:15", "17:30"]},
+      {"days": "weekday", "path_variant": "via_n24_kdoj_only", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["08:10", "09:10", "10:30", "11:30", "15:45", "17:00", "18:00"]}
     ]}
   },
   "notes": [
-    "Which path: E1/E3/E5 via N24, E2/E4/E6 via Jalan Amal (07). E5 and E6 use the *_kdoj_only variants: the same road, no stop at KLG or KDSE (Samy, 16 Dec 2026).",
-    "Morning peak (07): a bus every 10 min from KDOJ, 7:00-9:30, each repeating hourly. Read as 7:00 to 9:30 inclusive, so E4's 9:30 is loaded and E1-E3 stop at 9:00/9:10/9:20. E5 and E6 drop out after 8:40 / 8:50.",
-    "GAP: 07 gives no E1-E4 departures between the end of the morning peak (9:30) and the midday pattern (11:00). None loaded.",
-    "Midday (07): 'about every 15 minutes: E1 11:00, E2 11:15, E3 11:30, E4 11:45, hourly to about 14:45'. Loaded as stated, hourly, last E4 14:45. 'about' is 07's word: the real times may differ by a few minutes.",
-    "GAP: evening (07): 'about every 15 minutes: from 15:00 (E6), 15:15 (E5) ..., last about 18:15'. Only E6 15:00 and E5 15:15 are stated; the rest of the evening ('...') is not, so nothing else is loaded. Which buses run 15:30-18:15, and whether E1-E4 run between 14:45 and 15:30, is for Samy.",
-    "CLASH, NOT LOADED: E6 night (07): 'from KDOJ 19:45, 20:15; from CP (FABU) 20:00, 22:00, 23:00'. A departure drives the full cycle (54 min via Jalan Amal), so KDOJ 20:15 would leave before the 19:45 is back (20:39), and CP 20:00 is about when the 19:45 reaches CP (19:57). The 19:45 -> CP 20:00 -> KDOJ 20:15 rhythm looks like a short KDOJ <-> CP shuttle, which the file can't express. Loaded: KDOJ 19:45 (as a full cycle), CP 22:00 and 23:00. Left out: CP 20:00 and KDOJ 20:15. Samy decides.",
-    "GUESS: E6's CP departures (22:00, 23:00) start at index 11, CP on the way home to KDOJ, because the night rhythm above runs CP -> KDOJ. 07 doesn't say which way they go; index 3 (CP towards the Cluster) is the other reading. Linked to the direction-of-travel question (02).",
-    "Friday: no service 12:40-14:00 on all routes (07). Read as 12:40 inclusive to 14:00 exclusive, so the 14:00-14:45 departures run on Friday. Departures inside the window are in 'weekday_not_friday' runs. A bus that leaves before 12:40 (E1 12:00, E2 12:15, E3 12:30) is still on its cycle after 12:40; whether it must be back by then is for Samy.",
-    "Weekend (07): E1 only, KDOJ 7:30, 9:00, 11:00, 13:00, 15:00, 17:00, to K9/10 via CP - N24 - KTC, back via the same stops (Samy's 16 Dec way-back assumption applied to this path). PLACEHOLDER SAMY SETS: KTC <-> K9/10 travel time (4 min each way in config/routes.json); the cycle is then 46 min. No E2 weekend rows: the E2 weekend sheet is missing. Public holidays (no service) are not modelled.",
-    "Not loaded: 07's 'leaves Cluster T02 30 minutes later' (weekday) and 'leaves K9/10 30 minutes later' (weekend) are timing points inside one departure's cycle, not new departures; the file has no field for them yet. The cycle check uses driving time only (52 / 54 / 46 min)."
+    "Source (07, v22): UTM Fleet's post of 5 Oct 2026, effective 12/10/2026. E1-E5 weekday sheets, both columns; E1 and E2 weekend sheets. E6 is not in the post and does not run this semester (Samy, 17 Dec 2026), so it has no rows. The night times the old 07 gave E6 (KDOJ 19:45, 20:15; CP 20:00, 22:00, 23:00) are the F2 sheet's, and are not Bus E's.",
+    "Which path (07): E1, E3, E5 via N24; E2, E4 via Jalan Amal. E5 ('KDOJ to Cluster') uses via_n24_kdoj_only: the same road, no stop at KLG or KDSE (Samy, 16 Dec 2026). Weekend E1 and E2: KDOJ / KLG / KDSE -> K9/10 via CP - N24 - KTC, the same path.",
+    "Legs: 'leaves KDOJ' is outbound KDOJ (0) -> Cluster T08 (7); 'leaves Cluster T02' is return T02 (8) -> KDOJ (14). The 3-minute T08 -> T02 loop between them is not part of either leg; the loader counts it when it checks that the next leg can start.",
+    "Friday (07): no service 12:40-14:00 on all routes, read as 12:40 inclusive to 14:00 exclusive. Every '*' on the E sheets is in a 'weekday_not_friday' run, and every '*' starts inside that window; no unstarred Bus E leg starts inside it. Legs that start before 12:40 and are still driving after it run on Friday as the sheets show (E2 12:15 from KDOJ, E3 12:30, E1 12:30 and E4 12:15 from the Cluster). The window is about when legs start.",
+    "Evening (07): E1-E4 start at the Cluster (16:00, 16:15, 16:30, 16:45) with no service from KDOJ before that; the bus runs empty from KDOJ to the Cluster first. The loader checks that empty run fits.",
+    "PLACEHOLDER SAMY SETS: every travel time (config/routes.json). With today's numbers every E2 and E4 'leaves KDOJ' -> 'leaves Cluster T02' pair is exactly legal (27 min to T08 + 3 min loop = 30), and every N24 pair has 1 minute to spare (26 + 3). One more minute anywhere on the Jalan Amal outbound makes the loader refuse every E2 and E4 pair.",
+    "PLACEHOLDER SAMY SETS: KTC <-> K9/10 travel time (4 min each way). Weekend legs are 23 min each way with it.",
+    "Public holidays (no service) are not modelled."
   ]
 }
