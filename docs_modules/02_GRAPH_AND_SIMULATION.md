@@ -179,6 +179,8 @@ Adding a bus is adding a record. Changing the timetable for a new semester is sw
 ```
 Every number in these examples is a placeholder. The real timetable pattern is in `07_UTM_BUS_ROUTES_REFERENCE.md`.
 
+**The default fleet (Samy, 17 Dec 2026):** E1–E6 are **scheduled**, as today's timetable runs them, plus **one separate spare** (S1). Pool size, waiting spots and drive times are placeholders. Re-designating E5/E6 as spares is a simulator scenario (compare the same demand with E5/E6 on fixed trips and as spares), not the default.
+
 **Built (Block 2 task 5, PR #9):** `backend/config/timetable.json` and `backend/route_map/timetable.py`. A departure is a time plus a start position on the bus's cycle (KDOJ = index 0, the Cluster return = 8, CP going home = 11), and drives from there to the end of the cycle. The loader refuses the whole file, listing every problem, if a variant is unknown, a start isn't a stop the bus calls at, times are out of order, **a bus would leave before its own earlier trip that day is back**, or a departure falls in a no-service window. Gaps in the Oct 2026 sheets are left as gaps and listed in the file's `notes` (`12` Block 2, task 5). Not yet modelled: timing points — when a bus is scheduled to *leave* KDOJ and Cluster T02 (`12` Block 3).
 
 **Operating limits are data too:** number of buses, driver hours, the Friday prayer gap, route paths.
