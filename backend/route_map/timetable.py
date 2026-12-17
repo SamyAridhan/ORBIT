@@ -1,31 +1,44 @@
-"""The bus timetable, loaded from a data file. Implements Block 2 Task 5; R15.
+"""The bus timetable, loaded from a data file. Implements Block 2 Tasks 5 and 5b; R15.
 
 The timetable is data, not code (module 02, "Data files"): one file per semester,
 ``config/timetable.json``. Changing the timetable is swapping the file. Today's file holds
-the October 2026 driver sheets as module 07 gives them; every gap and guess is listed in
-its ``notes``.
+UTM Fleet's sheets of 5 Oct 2026 (effective 12/10/2026) as module 07 gives them, both
+columns of every Bus E sheet; its ``notes`` list every reading and placeholder.
+
+**A departure is one leg.** Each column on a sheet is one leg, not a full cycle: "leaves
+KDOJ" drives KDOJ -> Cluster T08 (positions 0 -> 7 on a weekday path), "leaves Cluster T02"
+drives T02 -> KDOJ (8 -> 14). A leg has a start and an end on its bus's path and says which
+way it runs (``outbound`` to the Cluster or K9/10, ``return`` to KDOJ). Its start is a
+timing point: the bus is scheduled to leave ``start_stop`` at ``at``.
 
 Shape (the file's own ``_about`` says the same):
 
 - ``service_days``: named sets of days (``weekday``, ``weekday_not_friday``, ``weekend``).
 - ``no_service``: windows with no service on any route (Friday 12:40-14:00). ``to`` is the
   first minute service runs again.
-- ``buses``: per bus, its corridor and its ``runs``. A run is a list of departure times
-  that share their days, their ``path_variant`` (a path in ``config/routes.json``) and
-  where on that path they start: ``start`` is an index on the path (KDOJ = 0; the
-  Cluster return = 8, the second T02) and ``start_stop`` names the stop there, so a
-  reader sees ``11`` is CP and a typo is caught. A departure drives from ``start`` to the
-  end of its path (the cycle ends back at KDOJ).
+- ``buses``: per bus, its corridor and its ``runs``. A run is a list of leg start times
+  that share their days, their ``path_variant`` (a path in ``config/routes.json``), their
+  ``direction`` and their ``start`` and ``end`` positions on that path; ``start_stop`` and
+  ``end_stop`` name the stops there, so a reader sees ``8`` is T02 and a typo is caught.
 
-The loader refuses a file that breaks a rule, listing every problem it finds:
+The loader refuses a file with a real mistake in it, listing every problem it finds:
 
-- every ``path_variant`` is a path of the bus's corridor in the routes file, every
-  ``start`` is a real position on it with road still ahead, ``start_stop`` is the stop
-  there, and the bus calls at it (an E5 can't start at KLG);
-- each run's times are in time order, and a bus never leaves before its previous
-  departure on the same day is back at the end of its path (the cycle times come from
-  the routes file: 52 / 54 min with today's placeholders);
-- no departure falls inside a no-service window on a day it runs.
+- every ``path_variant`` is a path of the bus's corridor in the routes file, ``start`` and
+  ``end`` are real positions on it with ``start`` before ``end``, the stop names match the
+  positions, the bus calls at both (an E5 can't start at KLG), and ``direction`` is
+  ``outbound`` or ``return``;
+- each run's times are in time order, and a bus never has two legs starting at once (the
+  same bus, the same day, the same minute: a typo, not a travel-time question);
+- a bus can get, along its path, from where one leg ends to where its next leg starts;
+- no leg starts inside a no-service window on a day it runs.
+
+**The timetable wins over guessed travel times** (Samy, 17 Dec 2026). A leg that starts
+before the bus's previous leg that day has ended **plus** the drive from where that leg
+ended to where this one starts (T08 -> T02 is the 3-minute loop; KDOJ -> T02 is an empty
+run, the outbound driving time; the first leg of a day has no earlier leg) is UTM's
+official time against ORBIT's placeholder travel times. The file still loads, and
+``Timetable.warnings`` says so: the bus, both legs, how many minutes short, and every
+travel-time segment the drive used, so Samy can see which guess doesn't fit.
 
 Nothing here imports from ``simulation/``: the Bus Agent and the simulator both read it.
 """
@@ -35,8 +48,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
+from typing import NamedTuple
+
+import networkx as nx
 
 from route_map.campus_graph import (
     ROUTES_FILE,
@@ -52,6 +68,9 @@ TIMETABLE_FILE: Path = Path(__file__).resolve().parent.parent / "config" / "time
 #: The days a service-day set or a no-service window may name.
 WEEK: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
+#: The ways a leg can run: towards the Cluster (or K9/10 at weekends), or home to KDOJ.
+DIRECTIONS: tuple[str, ...] = ("outbound", "return")
+
 _TIME = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 
 
@@ -61,16 +80,20 @@ class TimetableError(ValueError):
 
 @dataclass(frozen=True)
 class Departure:
-    """One scheduled departure: a bus leaves ``start`` on ``path_variant`` at ``at``
-    (minutes after midnight) on each of ``days``, and is back at the end of its path at
-    ``back_at``."""
+    """One scheduled leg: on each of ``days``, the bus is scheduled to leave ``start_stop``
+    (position ``start`` on ``path_variant``) at ``at`` (minutes after midnight), runs
+    ``direction``, and reaches ``end_stop`` (position ``end``) at ``arrives_at``."""
 
     bus_id: str
     corridor_id: str
     path_variant: str
+    direction: str
     start: int
+    start_stop: str
+    end: int
+    end_stop: str
     at: int
-    back_at: int
+    arrives_at: int
     days: frozenset[str]
 
 
@@ -86,15 +109,26 @@ class NoService:
 
 @dataclass(frozen=True)
 class Timetable:
-    """A loaded, checked timetable. Departures are sorted by time, then bus."""
+    """A loaded, checked timetable. Legs are sorted by start time, then bus. ``warnings``
+    are the legs ORBIT's travel times say a bus can't make in time, one line each (the
+    timetable wins; see the module docstring); empty when every leg fits."""
 
     effective_from: str
     departures: tuple[Departure, ...]
     no_service: tuple[NoService, ...]
+    warnings: tuple[str, ...]
 
     def on(self, day: str) -> list[Departure]:
-        """The departures that run on ``day`` (``"mon"`` … ``"sun"``), in time order."""
+        """The legs that run on ``day`` (``"mon"`` … ``"sun"``), in time order."""
         return [d for d in self.departures if day in d.days]
+
+
+class _Corridor(NamedTuple):
+    """One corridor's road, read from the routes file once per load."""
+
+    graph: nx.DiGraph
+    paths: dict[str, tuple[str, ...]]
+    calls: dict[str, frozenset[str]]
 
 
 def parse_time(text: str) -> int:
@@ -107,6 +141,30 @@ def parse_time(text: str) -> int:
 def format_time(minutes: int) -> str:
     """Minutes after midnight as ``"HH:MM"``."""
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def empty_run(g: nx.DiGraph, path: tuple[str, ...], end: int, stop: str) -> int | None:
+    """Minutes a bus drives from position ``end`` of ``path`` to its next visit to ``stop``,
+    along the path and, on a cycle (first stop = last), round it. ``None`` when the path
+    never gets there. 0 when the bus is already there. Block 2 Task 5b; R13 (plain travel
+    time, ``base_time``)."""
+    road = _cycle(path)
+    j = _next_visit(road, end, stop)
+    return None if j is None else minutes_along(g, road, end, j)
+
+
+def _cycle(path: tuple[str, ...]) -> tuple[str, ...]:
+    """The path, and on a cycle (first stop = last) the path again after it, so a drive
+    can go round."""
+    return path + path[1:] if path[0] == path[-1] else path
+
+
+def _next_visit(road: tuple[str, ...], end: int, stop: str) -> int | None:
+    """The first position at or after ``end`` where ``road`` is at ``stop``, if any."""
+    for j in range(end, len(road)):
+        if road[j] == stop:
+            return j
+    return None
 
 
 def _day_set(days: list[str], where: str, problems: list[str]) -> frozenset[str]:
@@ -128,85 +186,131 @@ def _no_service(data: dict, problems: list[str]) -> tuple[NoService, ...]:
     return tuple(windows)
 
 
-def _bus_departures(bus_id: str, bus: dict, service_days: dict[str, frozenset[str]],
-                    routes_file: Path, problems: list[str]) -> list[Departure]:
+def _run_problem(run: dict, corridor_id: str, road: _Corridor,
+                 service_days: dict[str, frozenset[str]]) -> str | None:
+    """What is wrong with a run's days, path, positions, stops or direction; ``None`` if
+    nothing is."""
+    variant, start, end = run["path_variant"], run["start"], run["end"]
+    if run["days"] not in service_days:
+        return f"days {run['days']!r} is not in service_days"
+    if variant not in road.paths:
+        return f"{variant} is not a Bus {corridor_id} path in the routes file"
+    path = road.paths[variant]
+    if not 0 <= start < end < len(path):
+        return f"positions {start} -> {end} are not a stretch of road on a path of {len(path)} stops"
+    for where, stop in ((start, run["start_stop"]), (end, run["end_stop"])):
+        if path[where] != stop:
+            return f"position {where} is {path[where]}, not {stop}"
+        if stop not in road.calls[variant]:
+            return f"the bus does not call at {stop}"
+    if run["direction"] not in DIRECTIONS:
+        return f"direction {run['direction']!r} is not one of {', '.join(DIRECTIONS)}"
+    return None
+
+
+def _bus_legs(bus_id: str, bus: dict, road: _Corridor,
+              service_days: dict[str, frozenset[str]], problems: list[str]) -> list[Departure]:
     corridor = bus["corridor_id"]
-    paths = load_paths(corridor, routes_file)
-    calls = load_calls_at(corridor, routes_file)
-    g = build_graph(corridor, routes_file)
-    departures = []
+    legs = []
     for run in bus["runs"]:
-        variant, start = run["path_variant"], run["start"]
-        where = f"{bus_id} {variant} from {start}"
-        if run["days"] not in service_days:
-            problems.append(f"{where}: days {run['days']!r} is not in service_days")
-            continue
-        if variant not in paths:
-            problems.append(f"{where}: {variant} is not a Bus {corridor} path in the routes file")
-            continue
-        path = paths[variant]
-        if not 0 <= start < len(path) - 1:
-            problems.append(f"{where}: no road ahead of position {start} on a path of {len(path)} stops")
-            continue
-        if path[start] != run["start_stop"]:
-            problems.append(f"{where}: position {start} is {path[start]}, not {run['start_stop']}")
-            continue
-        if path[start] not in calls[variant]:
-            problems.append(f"{where}: the bus does not call at {path[start]}")
+        variant, start, end = run["path_variant"], run["start"], run["end"]
+        where = f"{bus_id} {variant} {start}->{end}"
+        problem = _run_problem(run, corridor, road, service_days)
+        if problem:
+            problems.append(f"{where}: {problem}")
             continue
         times = [parse_time(t) for t in run["at"]]
         if any(a >= b for a, b in pairwise(times)):
             problems.append(f"{where}: times are not in time order: {run['at']}")
-        drive = minutes_along(g, path, start, len(path) - 1)
-        departures += [Departure(bus_id, corridor, variant, start, t, t + drive,
-                                 service_days[run["days"]]) for t in times]
-    return departures
+        path = road.paths[variant]
+        drive = minutes_along(road.graph, path, start, end)
+        legs += [Departure(bus_id, corridor, variant, run["direction"], start, path[start],
+                           end, path[end], t, t + drive, service_days[run["days"]])
+                 for t in times]
+    return legs
 
 
-def _cycle_clashes(departures: list[Departure]) -> list[str]:
-    """A bus can't leave before any earlier departure of its that day is back (not only the
-    one just before: a short trip between two long ones must not hide a clash). One line
-    per clashing pair, naming the days it falls on."""
+def _follow(before: Departure, after: Departure, road: _Corridor) -> tuple[str, str] | None:
+    """Whether ``after`` can follow ``before`` (the same bus's previous leg that day):
+    ``None`` if it can; ``("problem", why)`` when the path never gets from ``before``'s end
+    to ``after``'s start; ``("warning", why)`` when it starts before ``before`` ends plus
+    the drive between them, naming the shortfall and every travel-time segment used."""
+    cycle = _cycle(road.paths[before.path_variant])
+    j = _next_visit(cycle, before.end, after.start_stop)
+    leaves = f"{after.bus_id} leaves {after.start_stop} at {format_time(after.at)}"
+    ended = (f"its {format_time(before.at)} leg from {before.start_stop} reaches "
+             f"{before.end_stop} at {format_time(before.arrives_at)}")
+    if j is None:
+        return "problem", (f"{leaves}, but {ended} and {before.path_variant} never gets to "
+                           f"{after.start_stop} from there")
+    drive = minutes_along(road.graph, cycle, before.end, j)
+    ready = before.arrives_at + drive
+    if after.at >= ready:
+        return None
+    used = ", ".join(f"{cycle[k]}->{cycle[k + 1]} {road.graph.edges[cycle[k], cycle[k + 1]]['base_time']}"
+                     for k in range(before.start, j))
+    return "warning", (f"{leaves}, {ready - after.at} min short: {ended}, then {drive} min to "
+                       f"{after.start_stop} ({format_time(ready)}); travel times used: {used}")
+
+
+def _bus_days(legs: list[Departure], roads: dict[str, _Corridor]) -> tuple[list[str], list[str]]:
+    """Each bus, each day: two legs starting at once is a problem; each leg is checked
+    against the leg before it (:func:`_follow`). Returns (problems, warnings), one line per
+    pair, naming the days it falls on."""
     by_bus: dict[str, list[Departure]] = {}
-    for d in departures:
-        by_bus.setdefault(d.bus_id, []).append(d)
-    clashes: dict[tuple[str, int, int, int], list[str]] = {}
-    for bus_id, mine in by_bus.items():
+    for leg in legs:
+        by_bus.setdefault(leg.bus_id, []).append(leg)
+    found: dict[str, dict[str, list[str]]] = {"problem": {}, "warning": {}}
+    for mine in by_bus.values():
         for day in WEEK:
-            runs = sorted((d for d in mine if day in d.days), key=lambda d: d.at)
-            for k, after in enumerate(runs):
-                for before in runs[:k]:
-                    if after.at < before.back_at:
-                        key = (bus_id, before.at, before.back_at, after.at)
-                        clashes.setdefault(key, []).append(day)
-    return [f"{bus} leaves at {format_time(after)} ({', '.join(days)}) before its "
-            f"{format_time(before)} departure is back at {format_time(back)}"
-            for (bus, before, back, after), days in clashes.items()]
+            today = [leg for leg in mine if day in leg.days]
+            for a, b in combinations(today, 2):
+                if a.at == b.at:
+                    why = (f"{a.bus_id} has two legs starting at {format_time(a.at)}: "
+                           f"from {a.start_stop} and from {b.start_stop}")
+                    found["problem"].setdefault(why, []).append(day)
+            for before, after in pairwise(sorted(today, key=lambda leg: leg.at)):
+                result = _follow(before, after, roads[after.corridor_id])
+                if result:
+                    found[result[0]].setdefault(result[1], []).append(day)
+    problems, warnings = ([f"{why} ({', '.join(days)})" for why, days in found[kind].items()]
+                          for kind in ("problem", "warning"))
+    return problems, warnings
 
 
-def _in_no_service(departures: list[Departure], windows: tuple[NoService, ...]) -> list[str]:
-    return [f"{d.bus_id} leaves at {format_time(d.at)} on {sorted(d.days & w.days)}, inside the "
-            f"no-service window {format_time(w.start)}-{format_time(w.end)}"
-            for w in windows for d in departures
+def _in_no_service(legs: list[Departure], windows: tuple[NoService, ...]) -> list[str]:
+    return [f"{d.bus_id} leaves {d.start_stop} at {format_time(d.at)} on {sorted(d.days & w.days)}, "
+            f"inside the no-service window {format_time(w.start)}-{format_time(w.end)}"
+            for w in windows for d in legs
             if d.days & w.days and w.start <= d.at < w.end]
+
+
+def _corridor(corridor_id: str, routes_file: Path) -> _Corridor:
+    return _Corridor(build_graph(corridor_id, routes_file), load_paths(corridor_id, routes_file),
+                     load_calls_at(corridor_id, routes_file))
 
 
 def load_timetable(timetable_file: Path = TIMETABLE_FILE,
                    routes_file: Path = ROUTES_FILE) -> Timetable:
-    """Read and check a timetable file against the routes file. Block 2 Task 5; R15.
+    """Read and check a timetable file against the routes file. Block 2 Tasks 5 and 5b; R15.
 
-    Raises :class:`TimetableError` listing every problem when the file breaks a rule (see
-    the module docstring); nothing is half-loaded.
+    Raises :class:`TimetableError` listing every problem when the file has a real mistake
+    (see the module docstring); nothing is half-loaded. A leg ORBIT's travel times say the
+    bus can't make in time is not a mistake: the file loads, and the returned
+    ``Timetable.warnings`` lists it.
     """
     data = json.loads(timetable_file.read_text())
     problems: list[str] = []
     service_days = {name: _day_set(days, f"service_days {name}", problems)
                     for name, days in data["service_days"].items()}
     windows = _no_service(data, problems)
-    departures = [d for bus_id, bus in data["buses"].items()
-                  for d in _bus_departures(bus_id, bus, service_days, routes_file, problems)]
-    problems += _cycle_clashes(departures) + _in_no_service(departures, windows)
+    roads = {bus["corridor_id"]: _corridor(bus["corridor_id"], routes_file)
+             for bus in data["buses"].values()}
+    legs = [leg for bus_id, bus in data["buses"].items()
+            for leg in _bus_legs(bus_id, bus, roads[bus["corridor_id"]], service_days, problems)]
+    clashes, warnings = _bus_days(legs, roads)
+    problems += clashes + _in_no_service(legs, windows)
     if problems:
         raise TimetableError("\n".join(problems))
     return Timetable(data["effective_from"],
-                     tuple(sorted(departures, key=lambda d: (d.at, d.bus_id))), windows)
+                     tuple(sorted(legs, key=lambda d: (d.at, d.bus_id))), windows, tuple(warnings))

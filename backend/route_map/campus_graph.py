@@ -11,16 +11,15 @@ September-2026 Corridor E correction applied:
   ``cluster_t02 -> cluster_t08`` directly.
 
 Bus E has two paths (Block 2 Task 3, TC137), which differ only between CP and KTC:
-``via_n24`` (E1/E3/E5) ``... cp -> n24 -> ktc ...`` and ``via_jalan_amal`` (E2/E4/E6)
+``via_n24`` (E1/E3/E5) ``... cp -> n24 -> ktc ...`` and ``via_jalan_amal`` (E2/E4)
 ``... cp -> jalan_amal -> ktc ...``. Each path is one full cycle (Block 2 Task 4), KDOJ to
 KDOJ: outbound to the Cluster, the one-way loop ``cluster_t02 -> cluster_t08 ->
 cluster_t02``, then the return leg on the bus's own variant. The return leg's stop order
 is an assumption Samy set on 16 Dec 2026 (module 00, "Deployment assumptions"). Via N24 the
 cycle is 52 min; via Jalan Amal, 54.
 
-Block 2 Task 5 (the timetable file) adds three path variants: the KDOJ-only E5 and E6
-(``via_n24_kdoj_only``, ``via_jalan_amal_kdoj_only``) drive the same road as E1 / E2 but
-do not stop at KLG or KDSE (Samy's assumption, 16 Dec 2026), so a path is the road the bus
+Block 2 Task 5 (the timetable file) adds two path variants: the KDOJ-only E5
+(``via_n24_kdoj_only``) drives the same road as E1 but does not stop at KLG or KDSE (Samy's assumption, 16 Dec 2026), so a path is the road the bus
 drives and :func:`load_calls_at` gives the stops it calls at; and E1's weekend path to
 K9/10 (``weekend_k9_10_via_n24``). The graph holds every path both ways: 10 stops, 20
 directed segments.
@@ -97,7 +96,7 @@ def load_calls_at(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[str
     """The stops each path variant calls at. Block 2 Task 5; S2, R15.
 
     A path is the road the bus drives, and arrival times follow it. A bus may drive past a
-    stop on its road without stopping: E5 and E6 pass KLG and KDSE both ways (Samy's
+    stop on its road without stopping: E5 passes KLG and KDSE both ways (Samy's
     assumption, 16 Dec 2026). The routes file's ``calls_at`` lists the stops of such a
     variant; a variant it does not name calls at every stop on its path.
 

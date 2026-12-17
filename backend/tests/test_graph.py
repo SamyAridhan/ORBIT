@@ -3,7 +3,7 @@ Task 2 (the ETA rule: plain travel times, never shortened by a queue; R13, TC136
 Block 2 Task 3 (Bus E's second path; the ETA follows the bus's own stop list; TC137) and
 Block 2 Task 4 (the return leg: each path is one full cycle; travel times in
 config/routes.json, R15) and
-Block 2 Task 5 (E5 / E6 call at fewer stops than they drive past; E1's weekend path; S2).
+Block 2 Task 5 (E5 calls at fewer stops than they drive past; E1's weekend path; S2).
 
 Unified suite: the trunk's structural/ETA tests plus the parallel rebuild's extra
 coverage (absent-node ETA, direct T02->T08 edge).
@@ -64,23 +64,23 @@ RETURN = {
     "via_n24": ("cluster_t02", "ktc", "n24", "cp", "kdse", "klg", "kdoj"),
     "via_jalan_amal": ("cluster_t02", "ktc", "jalan_amal", "cp", "kdse", "klg", "kdoj"),
 }
-# Block 2 task 5: E5 / E6 drive the same road as E1 / E2 (Samy, 16 Dec 2026: past KLG and
-# KDSE without stopping), so their variants are the same cycles with fewer calls.
+# Block 2 task 5: E5 drives the same road as E1 (Samy, 16 Dec 2026: past KLG and KDSE
+# without stopping), so its variant is the same cycle with fewer calls. E6's Jalan Amal
+# variant is gone (E6 doesn't run this semester; Samy, 17 Dec 2026).
 CLUSTER_PATHS = {v: OUTBOUND[v] + RETURN[v] for v in OUTBOUND}
-CLUSTER_PATHS |= {f"{v}_kdoj_only": CLUSTER_PATHS[v] for v in OUTBOUND}
+CLUSTER_PATHS |= {"via_n24_kdoj_only": CLUSTER_PATHS["via_n24"]}
 # E1's weekend path to K9/10 (07), back by the same stops (Samy's way-back assumption).
 WEEKEND = ("kdoj", "klg", "kdse", "cp", "n24", "ktc", "kolej_9_10",
            "ktc", "n24", "cp", "kdse", "klg", "kdoj")
 EXPECTED_PATHS = CLUSTER_PATHS | {"weekend_k9_10_via_n24": WEEKEND}
 KDOJ_ONLY_CALLS = {
     "via_n24_kdoj_only": {"kdoj", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"},
-    "via_jalan_amal_kdoj_only": {"kdoj", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08"},
 }
 ROUTES_FILE_TEXT = (Path(__file__).resolve().parent.parent / "config" / "routes.json").read_text()
 VIA_N24 = EXPECTED_PATHS["via_n24"]
 VIA_JALAN_AMAL = EXPECTED_PATHS["via_jalan_amal"]
 CYCLE_MINUTES = {"via_n24": 52, "via_jalan_amal": 54,   # with these placeholders
-                 "via_n24_kdoj_only": 52, "via_jalan_amal_kdoj_only": 54,
+                 "via_n24_kdoj_only": 52,
                  "weekend_k9_10_via_n24": 46}
 RETURN_T02 = len(OUTBOUND["via_n24"])   # index of the second T02 visit: the return leaves here
 
@@ -372,10 +372,10 @@ def test_tc137_every_hop_is_a_segment_and_every_segment_is_driven():
     assert all(p[0] == p[-1] == "kdoj" for p in load_paths("E").values())
 
 
-# --- Block 2 Task 5: E5 / E6 drive past KLG and KDSE; E1's weekend path to K9/10 ---
+# --- Block 2 Task 5: E5 drives past KLG and KDSE; E1's weekend path to K9/10 ---
 
-# S2, R15: the stops each variant calls at are data. E5 / E6 (KDOJ-only, Samy 16 Dec 2026)
-# call at everything on their road except KLG and KDSE; every other variant calls at all.
+# S2, R15: the stops each variant calls at are data. E5 (KDOJ-only, Samy 16 Dec 2026)
+# calls at everything on its road except KLG and KDSE; every other variant calls at all.
 def test_s2_calls_at_is_data_and_kdoj_only_buses_skip_klg_and_kdse():
     calls = load_calls_at("E")
     assert set(calls) == set(EXPECTED_PATHS)
