@@ -5,7 +5,7 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 ## Now
 - **Stage:** 3, every task through the gate (from 8 Dec 2026). Stage 2 finished 8 Dec 2026 (its report and this file's Stage 2 update are on PR #5).
 - **Task:** the gate speed fix and the three Windows fixes, approved by Samy on 17 Dec 2026 (`docs_modules/15`, "Stage 3 timing"; `12`, Quality gate). Branch `claude/upbeat-hypatia-y6r2a7` from `main` at `9a53e68`.
-- **Exact next action:** none. The PR is red on integrity by design (gate files changed); **Samy reviews and merges with his bypass**. Then Block 2 task 6 (the fleet file), in a new session.
+- **Exact next action:** none. PR #10 (with the incompetent ratchet Samy asked for) is red on integrity by design; **Samy merges with his bypass**. Then Block 2 task 6 (the fleet file), in a new session, which also resolves PR #5's conflict in this file.
 
 ## Gate speed fix checklist (17 Dec 2026)
 - [x] Cause checked on this machine (4 cores, Python 3.11.18), not taken on trust: on its own, `test_stop_agent.py` takes ~7.0 s and `test_timetable.py` ~0.6 s; in alphabetical order with `-x`, every `timetable.py` mutant ran `test_departure_contract`, `test_graph`, `test_layout` and `test_stop_agent` (~9.4 s) before its own tests
@@ -19,6 +19,8 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 - [x] Sabotage: Stage 1's remove-an-assertion (`test_stop_agent.py:1428`) still turns mutation red, same survivor (`stop_agent.py:424`); local scratch branch, never pushed
 - [x] Windows (b) and (c) simulated on Linux from a real `stop_agent.py` session (no Windows machine here): 16 of 16 approved rows match with `\` either side (old: 0); two incompetent mutants counted and left out, formula adds up. It found one bug in this change (denominators), fixed in `578ced4`. A control run on Samy's Windows machine is still open
 - [x] GATE-LOG rows; report. Stopped.
+- [x] Chatty reviewed PR #10 (reproduced the per-file counts on 2 cores). One change asked before the merge (Samy, 17 Dec 2026): **incompetent ratchet**. On CI (`GITHUB_ACTIONS=true`) more incompetent mutants than `gate/baseline.json` `mutation.incompetent` (0) turns mutation red; a local run shows them and does not fail; `to_fix` names each one (file, line, operator, why). Simulated end to end through `gate/run` with one real mutant made incompetent: red with `GITHUB_ACTIONS=true`, shown and passing without it
+- [ ] Samy merges PR #10 with his bypass. No more pushes to this branch after that; task 6 in a new session
 
 ## Stage 2 checklist
 - [x] Docs v12 synced in its own commit (`a9cceb2`)

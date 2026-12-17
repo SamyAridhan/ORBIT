@@ -26,7 +26,9 @@ the full gate runs them all:
                  mutant runs the mutated file's own test files first (the ones that import it,
                  directly or through another gated module), then every other test file: the
                  same tests, so the same verdicts, only sooner. Incompetent mutants (could not
-                 run at all) are reported apart and left out of the totals
+                 run at all) are reported apart and left out of the totals; on CI
+                 (GITHUB_ACTIONS=true) more of them than the baseline turns mutation red, on a
+                 local run they are shown and do not fail
   7 requirement  every new test names a TC or requirement ID, or says `no requirement: why`
 
 "Changed" means: differs between the merge base of --base and the working tree (committed,
@@ -559,12 +561,26 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
     base_files = baseline.get("mutation", {}).get("per_file", {})
     below_base = [m for m, f in per_file.items()
                   if m in base_files and (f["score_no_excluded_pct"] or 0) < base_files[m]["score_no_excluded_pct"]]
-    ok = (score is None or score >= cfg["pass_marks"]["mutation_min"]) and not below_base
+    # Incompetent ratchet (Samy, 17 Dec 2026): on CI, more incompetent mutants than the baseline turns
+    # mutation red; on a local run the count is shown and does not fail (see gate.toml [mutation]).
+    on_ci = os.environ.get("GITHUB_ACTIONS") == "true"
+    inc_base = baseline.get("mutation", {}).get("incompetent", 0)
+    inc_over = totals["incompetent"] > inc_base
+    for m in incompetent:
+        why_not = " / ".join(m["why"]) or "no reason recorded"
+        to_fix.append({"check": "mutation", "file": m["file"], "line": m["line"],
+                       "what": f"{m['operator']}: incompetent mutant, could not run ({why_not})"
+                               + (f" — {totals['incompetent']} incompetent, baseline {inc_base}"
+                                  + (": red on CI" if on_ci else ": shown, not failed (local run)") if inc_over else ""),
+                       "next": "find why the mutant could not run (environment, interpreter, test command); "
+                               "raising the baseline needs Samy"})
+    ok = (score is None or score >= cfg["pass_marks"]["mutation_min"]) and not below_base and not (on_ci and inc_over)
     shutil.rmtree(work, ignore_errors=True) if ok else None
     return {"name": "mutation", "result": "pass" if ok else "fail", "files": targets, "why": why,
             "killed": totals["killed"], "survived": totals["to_review"], "timeout": totals["timed_out"],
             "approved_survivors": totals["excluded"], "type_hint_skipped": totals["type_hint"],
             "incompetent": totals["incompetent"], "incompetent_mutants": incompetent,
+            "incompetent_baseline": inc_base, "incompetent_over_baseline": inc_over, "on_ci": on_ci,
             "generated": totals["generated"], "score_pct": score,
             "formula": (f"killed {totals['killed']} + timed out {totals['timed_out']} + survived "
                         f"{totals['excluded'] + totals['to_review']} (approved {totals['excluded']}, new "
@@ -704,6 +720,9 @@ def main() -> int:
             return (f"{len(c['files'])} file(s): {c.get('score_pct')}% after exclusions "
                     f"({c.get('killed')} killed, {c.get('survived')} new survivors, {c.get('timeout')} timed out"
                     + (f", {c['incompetent']} incompetent, left out" if c.get("incompetent") else "")
+                    + ((f" — above the baseline of {c['incompetent_baseline']}: "
+                        + ("red on CI" if c.get("on_ci") else "shown, not failed (local run)"))
+                       if c.get("incompetent_over_baseline") else "")
                     + f"); raw {c.get('score_raw_pct')}%, no hints {c.get('score_no_hints_pct')}%"
                     + (f"\n{'':<32}{c['formula']}" if c.get("formula") else ""))
         if n == "requirement":

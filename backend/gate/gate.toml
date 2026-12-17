@@ -49,4 +49,8 @@ timeout_s = 120                # per mutant
 # that found the system Python), and {tests}, every test file the plain run collects with the
 # mutated file's own tests first — the files that import it, directly or through another gated
 # module (Samy, 17 Dec 2026). Same tests, same verdicts; -x stops at the first failure, sooner.
+# Incompetent mutants (could not run at all) are left out of every total. Ratchet (Samy, 17 Dec
+# 2026): on CI, more of them than gate/baseline.json's mutation.incompetent (0) turns the mutation
+# check red. gate/run tells CI from a local run by the environment variable GITHUB_ACTIONS=true,
+# which GitHub Actions sets on every job; a local run shows the count and does not fail on it.
 test_command = "{python} -m pytest -x -q -p no:cacheprovider -p no:randomly --hypothesis-seed=0 {tests}"
