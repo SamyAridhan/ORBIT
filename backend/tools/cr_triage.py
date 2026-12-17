@@ -20,9 +20,16 @@ Counting. Every number is computed here from the raw results, never taken from
 "survived" as killed, so a SKIPPED mutant would count as killed in its percentage.
   killed   = test outcome KILLED (a timeout is reported separately and counted with it,
              as the gate prompt's Section 5 formula says)
-  raw          = killed / every mutant generated
-  no hints     = killed / (every mutant - type-hint mutants)
-  no excluded  = killed / (every mutant - type-hint mutants - approved survivors)
+  incompetent = a mutant that could not run at all (cosmic-ray could not apply it or could
+             not start the test command). Reported on its own and left out of every
+             total (Samy, 17 Dec 2026), so that
+               killed + timed out + survived + type-hint + incompetent = generated
+  raw          = killed / (every mutant - incompetent)
+  no hints     = killed / (every mutant - incompetent - type-hint mutants)
+  no excluded  = killed / (every mutant - incompetent - type-hint mutants - approved survivors)
+
+Paths. cosmic-ray writes module paths with the platform's separator (a backslash on Windows);
+exclusion rows may use either. Both are compared and reported with `/`.
 """
 import argparse
 import ast
@@ -44,8 +51,12 @@ args = ap.parse_args()
 root = pathlib.Path(args.src_root)
 
 
+def norm(path):
+    return (path or "").replace("\\", "/")
+
+
 def annotation_spans(module_path):
-    src = (root / module_path).read_text()
+    src = (root / norm(module_path)).read_text()
     tree = ast.parse(src)
     future = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
                  and any(a.name == "annotations" for a in n.names) for n in tree.body)
@@ -117,7 +128,7 @@ def matching_row(job):
     original = info[mod][2][row - 1].strip()
     mutated = mutated_line(results[job][4])
     for r in rows:
-        if r["file"] == mod and r["operator"] == op and r["original"] == original and r["mutated"] == mutated:
+        if norm(r["file"]) == norm(mod) and r["operator"] == op and r["original"] == original and r["mutated"] == mutated:
             return r["id"]
     return None
 
@@ -130,10 +141,12 @@ total = len(specs)
 pending = [j for j in spec_by_job if j not in results]
 outcome = Counter((up(results[j][1]), up(results[j][2])) for j in results)
 skipped = [j for j in results if up(results[j][1]) == "SKIPPED"]
-timeouts = [j for j in results if "TIMEOUT" in up(results[j][3]) or up(results[j][1]) == "ABNORMAL"]
-killed = [j for j in results if up(results[j][2]) == "KILLED" and j not in timeouts]
-incompetent = [j for j in results if up(results[j][2]) == "INCOMPETENT"]
-survived = [j for j in results if up(results[j][2]) == "SURVIVED"]
+incompetent = [j for j in results if j not in skipped and (
+    up(results[j][2]) == "INCOMPETENT" or up(results[j][1]) in ("EXCEPTION", "NO_TEST"))]
+timeouts = [j for j in results if j not in skipped and j not in incompetent
+            and ("TIMEOUT" in up(results[j][3]) or up(results[j][1]) == "ABNORMAL")]
+killed = [j for j in results if up(results[j][2]) == "KILLED" and j not in timeouts and j not in incompetent]
+survived = [j for j in results if up(results[j][2]) == "SURVIVED" and j not in incompetent]
 hints_total = len(hint_jobs)
 surv_hint = [j for j in survived if j in hint_jobs]
 surv_other = [j for j in survived if j not in hint_jobs]
@@ -142,8 +155,8 @@ excluded = {j: rid for j, rid in excluded.items() if rid}
 to_review = [j for j in surv_other if j not in excluded]
 
 hit = len(killed) + len(timeouts)
-den_raw = total
-den_hint = total - hints_total
+den_raw = total - len(incompetent)
+den_hint = den_raw - hints_total
 den_excl = den_hint - len(excluded)
 pct = lambda a, b: round(100 * a / b, 1) if b else None
 
@@ -155,6 +168,11 @@ print(f"type-hint mutants: {hints_total} (skipped up front {len([j for j in skip
       f"ran and survived {len(surv_hint)})")
 print(f"approved exclusions matched: {len(excluded)} {dict(Counter(excluded.values()))}")
 print(f"survivors still to review: {len(to_review)}")
+adds_up = len(killed) + len(timeouts) + len(surv_other) + hints_total + len(incompetent) == total
+print(f"killed {len(killed)} + timed out {len(timeouts)} + survived {len(surv_other)} "
+      f"(approved {len(excluded)}, to review {len(to_review)}) + type-hint {hints_total} "
+      f"+ incompetent {len(incompetent)} {'=' if adds_up else '!='} generated {total}"
+      + ("" if adds_up else "   <- DOES NOT ADD UP: pending, unclassified or type-hint mutants that ran"))
 print(f"score raw:          {hit}/{den_raw} = {pct(hit, den_raw)}%")
 print(f"score no hints:     {hit}/{den_hint} = {pct(hit, den_hint)}%")
 print(f"score no excluded:  {hit}/{den_excl} = {pct(hit, den_excl)}%")
@@ -167,18 +185,19 @@ for j, s in spec_by_job.items():
     f["generated"] += 1
     if j in hint_jobs: f["hints"] += 1
     if j in killed or j in timeouts: f["killed"] += 1
+    if j in incompetent: f["incompetent"] += 1
     if j in excluded: f["excluded"] += 1
     if j in to_review: f["review"] += 1
 print("\nper file:")
 for mod, f in sorted(by_file.items()):
-    d = f["generated"] - f["hints"] - f["excluded"]
-    print(f"  {mod:<28} generated {f['generated']:>4}  hints {f['hints']:>4}  killed {f['killed']:>4}  "
-          f"excluded {f['excluded']:>3}  to review {f['review']:>3}  score no excluded {pct(f['killed'], d)}%")
+    d = f["generated"] - f["hints"] - f["excluded"] - f["incompetent"]
+    print(f"  {norm(mod):<28} generated {f['generated']:>4}  hints {f['hints']:>4}  killed {f['killed']:>4}  "
+          f"excluded {f['excluded']:>3}  incompetent {f['incompetent']:>3}  to review {f['review']:>3}  score no excluded {pct(f['killed'], d)}%")
 
 print("\n=== survivors still to review ===")
 for j in sorted(to_review, key=lambda j: (spec_by_job[j][1], spec_by_job[j][3], spec_by_job[j][4], spec_by_job[j][2])):
     _, mod, op, row, col, name = spec_by_job[j]
-    print(f"{mod} L{row}:{col} {op} [{name or ''}] job={j[:8]}")
+    print(f"{norm(mod)} L{row}:{col} {op} [{name or ''}] job={j[:8]}")
     if args.diffs:
         print("\n".join("    " + l for l in (results[j][4] or "").splitlines()
                         if l.startswith(("+", "-")) and not l.startswith(("+++", "---"))))
@@ -193,10 +212,14 @@ if args.json:
         "generated": total, "results": len(results), "pending": len(pending),
         "killed": len(killed), "timed_out": len(timeouts), "survived": len(survived),
         "incompetent": len(incompetent), "skipped": len(skipped), "type_hint": hints_total,
+        "survived_not_hint": len(surv_other), "adds_up": adds_up,
         "excluded": len(excluded), "to_review": len(to_review),
         "score_raw_pct": pct(hit, den_raw), "score_no_hints_pct": pct(hit, den_hint),
         "score_no_excluded_pct": pct(hit, den_excl),
-        "per_file": {m: dict(f) for m, f in by_file.items()},
-        "survivors_to_review": [{"file": spec_by_job[j][1], "line": spec_by_job[j][3],
+        "per_file": {norm(m): dict(f) for m, f in by_file.items()},
+        "incompetent_mutants": [{"file": norm(spec_by_job[j][1]), "line": spec_by_job[j][3],
+                                 "operator": spec_by_job[j][2],
+                                 "why": (results[j][3] or "").strip().splitlines()[-1:]} for j in incompetent],
+        "survivors_to_review": [{"file": norm(spec_by_job[j][1]), "line": spec_by_job[j][3],
                                  "operator": spec_by_job[j][2], "diff": results[j][4]} for j in to_review],
     }, indent=2))
