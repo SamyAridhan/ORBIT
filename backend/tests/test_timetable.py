@@ -267,20 +267,22 @@ def test_r13_empty_run_along_the_cycle(variant, end, stop, minutes):
     assert empty_run(build_graph("E"), load_paths("E")[variant], end, stop) == minutes
 
 
-# R13: a path that is not a cycle never gets back to a stop behind the bus.
+# R13: a path that is not a cycle never gets back to a stop behind the bus (whichever way
+# its first and last stop names sort: a ... d and z ... x).
 def test_r13_empty_run_on_an_open_path(tmp_path):
     routes = _four_stop_routes(tmp_path)
-    g, path = build_graph("E", routes), load_paths("E", routes)["p"]
-    assert empty_run(g, path, 1, "c") == 2
-    assert empty_run(g, path, 3, "b") is None
+    g, paths = build_graph("E", routes), load_paths("E", routes)
+    assert empty_run(g, paths["p"], 1, "c") == 2
+    assert empty_run(g, paths["p"], 3, "b") is None
+    assert empty_run(g, paths["q"], 2, "y") is None
 
 
 def _four_stop_routes(tmp_path):
     routes = tmp_path / "routes.json"
-    hops = [("a", "b", 1), ("b", "c", 2), ("c", "d", 4)]
+    hops = [("a", "b", 1), ("b", "c", 2), ("c", "d", 4), ("z", "y", 1), ("y", "x", 1)]
     routes.write_text(json.dumps({"E": {
         "edges": [{"from": u, "to": v, "minutes": m} for u, v, m in hops],
-        "paths": {"p": ["a", "b", "c", "d"]}}}))
+        "paths": {"p": ["a", "b", "c", "d"], "q": ["z", "y", "x"]}}}))
     return routes
 
 
@@ -297,7 +299,7 @@ def test_r15_an_unknown_path_variant_is_refused(tmp_path):
 # it starts or goes backwards is refused.
 @pytest.mark.parametrize(("start", "end", "ok"), [
     (0, 7, True), (8, 14, True), (13, 14, True), (0, 14, True), (-1, 7, False),
-    (8, 15, False), (7, 7, False), (8, 7, False),
+    (8, 15, False), (0, 99, False), (7, 7, False), (8, 7, False),
 ])
 def test_r15_start_and_end_must_be_a_stretch_of_road(tmp_path, start, end, ok):
     path_stops = load_paths("E")["via_n24"]
