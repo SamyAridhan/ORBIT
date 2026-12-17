@@ -388,6 +388,13 @@ def test_r15_the_empty_run_to_the_cluster_must_fit(tmp_path, at, ok):
             "(mon, tue, wed, thu, fri)",)
 
 
+# R15: the shortfall is minutes, whatever the clock says: out at 00:00 (at T08 00:26), then
+# T02 at 00:01 is 28 minutes short (00:29).
+def test_r15_the_shortfall_is_counted_in_minutes(tmp_path):
+    (warning,) = load_timetable(_write(tmp_path, [_run(["00:00"]), _run(["00:01"], BACK)])).warnings
+    assert warning.startswith("E1 leaves cluster_t02 at 00:01, 28 min short: ")
+
+
 # R15: two outbound legs in a row: the bus must get home first (T08 -> T02 -> KDOJ, 26 min):
 # at T08 07:26, so KDOJ 07:52 fits and 07:51 is one minute short.
 def test_r15_two_outbound_legs_need_the_drive_home_between(tmp_path):
