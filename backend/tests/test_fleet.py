@@ -52,10 +52,10 @@ def _problems(tmp_path, data, **files):
     return str(caught.value).splitlines()
 
 
-def _routes_with_b(tmp_path):
-    """The shipped routes file plus a Bus B that is a copy of Bus E's road."""
+def _routes_with_b(tmp_path, name="B"):
+    """The shipped routes file plus a route ``name`` (Bus B) that is a copy of Bus E's road."""
     routes = json.loads(ROUTES_FILE.read_text())
-    routes["B"] = copy.deepcopy(routes["E"])
+    routes[name] = copy.deepcopy(routes["E"])
     return _write(tmp_path, routes, "routes.json")
 
 
@@ -125,14 +125,16 @@ def test_r6_the_spare_can_reach_every_bus_e_start_from_each_spot():
         assert sorted(fleet.drive_minutes[spot.stop]) == list(E_STARTS)
 
 
-# R15: a bus is looked up by its ID; an unknown ID is a KeyError. The loaded records are frozen.
+# R15: a bus is looked up by its ID; an unknown ID is a KeyError. Every loaded record is frozen.
 def test_r15_a_bus_by_id_and_records_are_frozen():
     fleet = load_fleet()
     assert fleet.bus("E3") == Bus("E3", "scheduled", "E", 28, False, frozenset(), ())
     with pytest.raises(KeyError):
         fleet.bus("E6")
-    with pytest.raises(FrozenInstanceError):
-        fleet.bus("E1").seats = 40
+    for record, field in [(fleet.bus("E1"), "seats"), (fleet.bus("S1").waiting_spots[0], "stop"),
+                          (fleet.peak_periods[0], "start"), (fleet, "warnings")]:
+        with pytest.raises(FrozenInstanceError):
+            setattr(record, field, None)
 
 
 # --- TC141: adding a bus is adding a record ---
@@ -194,17 +196,18 @@ def test_r15_a_bus_on_the_wrong_route_is_refused(tmp_path, in_timetable, in_flee
 
 
 # R15: the same bus on the same route in both files loads; a scheduled bus with no legs warns,
-# a spare with no legs is what a spare is.
+# a spare with no legs is what a spare is. The route's name has two letters, so the two files
+# give two equal strings, not one shared object: routes are compared by value.
 def test_r15_matching_files_load_and_a_bus_with_no_legs_warns(tmp_path):
-    routes = _routes_with_b(tmp_path)
-    timetable = _timetable(tmp_path, {"B1": "B"})
+    routes = _routes_with_b(tmp_path, "BB")
+    timetable = _timetable(tmp_path, {"B1": "BB"})
     data = _data()
-    data["buses"] = [{"bus_id": "B1", "role": "scheduled", "corridor_id": "B", "has_door_counter": False},
-                     {"bus_id": "B2", "role": "scheduled", "corridor_id": "B", "has_door_counter": False},
-                     {"bus_id": "S9", "role": "spare", "serves": ["B"], "has_door_counter": False}]
+    data["buses"] = [{"bus_id": "B1", "role": "scheduled", "corridor_id": "BB", "has_door_counter": False},
+                     {"bus_id": "B2", "role": "scheduled", "corridor_id": "BB", "has_door_counter": False},
+                     {"bus_id": "S9", "role": "spare", "serves": ["BB"], "has_door_counter": False}]
     fleet = load_fleet(_write(tmp_path, data), routes, timetable)
     assert [b.bus_id for b in fleet.buses] == ["B1", "B2", "S9"]
-    assert fleet.warnings == ("B2 is scheduled on Bus B but has no legs in the timetable",)
+    assert fleet.warnings == ("B2 is scheduled on Bus BB but has no legs in the timetable",)
 
 
 # R15: a bad timetable is the timetable's own error, raised before the fleet is read.
@@ -411,19 +414,21 @@ def test_r6_a_drive_time_for_an_unknown_stop_is_refused(tmp_path, spot, start, u
 
 # --- Peak periods and control points ---
 
-# R9: a peak period has real days and real times, 'from' before 'to'; a bad one doesn't hide
-# the next.
+# R9: a peak period has real days and real times, 'from' before 'to' (equal or after is
+# refused; one minute is a peak); a bad one doesn't hide the next.
 def test_r9_bad_peak_periods_are_refused(tmp_path):
     data = _data()
     data["peak_periods"] = {
         "early": {"days": ["monday"], "from": "7:00", "to": "08:00"},
         "morning_peak": {"days": ["mon"], "from": "09:00", "to": "09:00"},
         "evening_peak": {"days": ["fri"], "from": "16:30", "to": "16:31"},
+        "late": {"days": ["fri"], "from": "19:00", "to": "18:59"},
     }
     assert _problems(tmp_path, data) == [
         "peak_periods early: ['monday'] are not days (mon, tue, wed, thu, fri, sat, sun)",
         "peak_periods early: '7:00' is not a time (HH:MM, 00:00 to 23:59)",
         "peak_periods morning_peak: 'from' is not before 'to'",
+        "peak_periods late: 'from' is not before 'to'",
     ]
 
 
