@@ -719,6 +719,10 @@ def main() -> int:
         print(f"{i:<2} {c['name']:<12} {c['result'].upper():<8} {t:>6}  {summary(c)}")
         if c["result"] == "error" and c.get("detail"):
             print(f"   {c['detail']}")
+        for module, f in (c.get("per_file") or {}).items():
+            print(f"{'':<32}{module}: killed {f['killed']}, timed out {f['timed_out']}, approved {f['excluded']}, "
+                  f"new survivors {f['to_review']}, type-hint {f['type_hint']}, incompetent {f['incompetent']} "
+                  f"of {f['generated']}; own tests first: {', '.join(t.rsplit('/', 1)[-1] for t in f['own_tests'])}")
     if to_fix:
         print(f"\nto fix ({len(to_fix)}):")
         for f in to_fix[:15]:

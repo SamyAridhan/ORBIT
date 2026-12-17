@@ -51,8 +51,12 @@ args = ap.parse_args()
 root = pathlib.Path(args.src_root)
 
 
+def norm(path):
+    return (path or "").replace("\\", "/")
+
+
 def annotation_spans(module_path):
-    src = (root / module_path).read_text()
+    src = (root / norm(module_path)).read_text()
     tree = ast.parse(src)
     future = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
                  and any(a.name == "annotations" for a in n.names) for n in tree.body)
@@ -112,10 +116,6 @@ if args.exclusions:
 results = {r[0]: r for r in db.execute(
     "select job_id, worker_outcome, test_outcome, output, diff from work_results")}
 spec_by_job = {s[0]: s for s in specs}
-
-
-def norm(path):
-    return (path or "").replace("\\", "/")
 
 
 def mutated_line(diff):
