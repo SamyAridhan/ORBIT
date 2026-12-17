@@ -3,9 +3,22 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 2: Enforce it in CI (7 Dec 2026). Stage 1 finished and was confirmed by Chatty on 7 Dec 2026.
-- **Branch:** `claude/funny-knuth-w6dibj`. PR #1 brings it into `main`.
-- **Exact next action:** waiting on Samy to (1) review and merge PR #1 by hand and (2) turn on the `main` rules from the Stage 2 report. After that come the two demonstration PRs from `main` (one must fail on changed-line coverage, one must pass), then the CI timing runs, the log rows and the Stage 2 report.
+- **Stage:** 3, every task through the gate (from 8 Dec 2026). Stage 2 finished 8 Dec 2026 (its report and this file's Stage 2 update are on PR #5).
+- **Task:** the gate speed fix and the three Windows fixes, approved by Samy on 17 Dec 2026 (`docs_modules/15`, "Stage 3 timing"; `12`, Quality gate). Branch `claude/upbeat-hypatia-y6r2a7` from `main` at `9a53e68`.
+- **Exact next action:** none. The PR is red on integrity by design (gate files changed); **Samy reviews and merges with his bypass**. Then Block 2 task 6 (the fleet file), in a new session.
+
+## Gate speed fix checklist (17 Dec 2026)
+- [x] Cause checked on this machine (4 cores, Python 3.11.18), not taken on trust: on its own, `test_stop_agent.py` takes ~7.0 s and `test_timetable.py` ~0.6 s; in alphabetical order with `-x`, every `timetable.py` mutant ran `test_departure_contract`, `test_graph`, `test_layout` and `test_stop_agent` (~9.4 s) before its own tests
+- [x] Own tests first: per mutated file, the test files that import it directly, then those that reach it through another gated module, then any whose imports can't be worked out; then every other test file in the plain run's order. The file list is pytest's own collection; before any mutant runs, the gate checks the ordered command collects exactly the plain run's test ids (else error). `-x`, `-p no:randomly`, `--hypothesis-seed=0` kept
+- [x] A test-file change still mutates every gated file (unchanged)
+- [x] Windows (a): `{python}` in `gate.toml`'s test command is the interpreter running the gate, written with `/` because cosmic-ray splits the command with POSIX rules
+- [x] Windows (b): exclusion rows match module paths written with `\` or `/` (`tools/cr_triage.py`)
+- [x] Windows (c): incompetent mutants (cosmic-ray could not apply the mutant or start the tests, or had no test to run) reported apart and left out of every total; formula line `killed + timed out + survived + type-hint + incompetent = generated` in the table, and the gate errors if it does not add up
+- [x] Same verdicts: full gate on `main` before and after, per-file killed / survived / approved identical, locally (before and after) and on CI (after; the before run's per-file numbers are in its artifact, which this session's network can't download — its totals match)
+- [x] Time: full gate local 13.25 → 6.25 min, CI 14.68 → 5.37 min (mutation 815.6 → 268.8 s); fast with a docstring-only test change 5.08 min on CI (PR #11, closed unmerged; PR #9's same case 14.44)
+- [x] Sabotage: Stage 1's remove-an-assertion (`test_stop_agent.py:1428`) still turns mutation red, same survivor (`stop_agent.py:424`); local scratch branch, never pushed
+- [x] Windows (b) and (c) simulated on Linux from a real `stop_agent.py` session (no Windows machine here): 16 of 16 approved rows match with `\` either side (old: 0); two incompetent mutants counted and left out, formula adds up. It found one bug in this change (denominators), fixed in `578ced4`. A control run on Samy's Windows machine is still open
+- [x] GATE-LOG rows; report. Stopped.
 
 ## Stage 2 checklist
 - [x] Docs v12 synced in its own commit (`a9cceb2`)
