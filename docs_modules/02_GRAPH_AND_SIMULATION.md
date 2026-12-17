@@ -51,7 +51,9 @@ G_STOPS = ["ktr", "ktho", "ktdi", "n24", "fkt_n29", "p19", "cp"]
 INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 ```
 
-**E5 and E6 — assumption set by Samy (16 Dec 2026).** The Oct 2026 sheets show E5 and E6 as KDOJ-only (`07`). Samy's assumption: they drive the same road past KLG and KDSE **without stopping**. So a path needs two lists: the road the bus drives (for arrival times) and the stops it calls at (for "which bus can I take" and for setting waiting people against its seats in the whole-route count, Block 4). Built in Block 2 task 5 (the timetable file); until then `config/routes.json` has only the two paths that call at all three colleges.
+**E5 and E6 — assumption set by Samy (16 Dec 2026).** The Oct 2026 sheets show E5 and E6 as KDOJ-only (`07`). Samy's assumption: they drive the same road past KLG and KDSE **without stopping**. So a path needs two lists: the road the bus drives (for arrival times) and the stops it calls at (for "which bus can I take" and for setting waiting people against its seats in the whole-route count, Block 4). Built in Block 2 task 5 (PR #9): variants `via_n24_kdoj_only` and `via_jalan_amal_kdoj_only` drive the same 15-stop cycle and carry a `calls_at` set without KLG and KDSE (both ways); `get_eta(..., calls_at)` gives `None` for a stop the bus drives past, and the timetable loader refuses a start at a stop the bus doesn't call at.
+
+**Weekend (task 5):** E1 runs KDOJ / KLG / KDSE → K9/10 via CP – N24 – KTC (`07`), path `weekend_k9_10_via_n24` (13 stops) with the new place `kolej_9_10`. KTC ↔ K9/10 = 4 min each way — a **placeholder Samy sets**. Cycle 46 min.
 
 **Bus D is not modelled yet.** The older reference had D as KDOJ – KLG – KDSE – PKU – CP – Jln Amal. The Oct 2026 D1 sheet shows CP → N24 → FKT (N29) → P19 → CP. The other D sheets are missing. PKU is not a Bus E stop either way.
 
@@ -124,14 +126,16 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 
 The earlier sketch here used `inf` and a stop name for the position; Coddy chose `None` (valid JSON) and an index (handles repeat visits). Chatty agreed in the review.
 
-### Direction of travel — open, Samy decides (before Block 3)
+### Direction of travel — Samy chose (b), 17 Dec 2026
+
+**Decision:** one stop ID per place; the direction comes from the destination the student picked. Built as its own task after Block 2 task 6 (`12`). The background and both options, kept for the record:
 
 On a full cycle a bus passes most stops twice: KLG, KDSE, CP, KTC and N24 / Jalan Amal once going to the Cluster and once going home. Found by Coddy in task 4.
 
 *Example:* Aina is at CP going to the Cluster; Ben is at CP going home to KDOJ. Today both are in the same count (`cp`, Bus E). An E2 going **home** leaves CP full — ORBIT would think Aina was left behind by a bus that wasn't even going her way. The arrival time has the same problem: for an E2 on its way home, "next visit to KLG" is the homebound visit, but a student at KLG going to the Cluster wants the next outbound one.
 
 - **(a) Two stop IDs per place** (`cp_out`, `cp_in`). Simple keys, nothing else changes. But the phone's GPS can't reliably tell which side of the road someone is on (it is often off by 10–20 m), so the stop check can't separate the two; and at CP, shared by seven routes, "out" means something different on each.
-- **(b) One ID per place; direction from the destination** — *Chatty's recommendation.* The student already picks a destination. On the route's stop list it lies ahead in only one direction (CP → KTC is outbound; CP → KDOJ is homebound), so the server works out the direction. The Stop Agent's book key becomes `(stop_id, corridor_id, direction)`; a departure is recorded in the book for the bus's direction; the arrival time looks for the target within the bus's own direction. Where the homebound stop really is a different place (a shelter across a wide road), it can still get its own stop ID — a fact about the map, not a rule.
+- **(b) One ID per place; direction from the destination** — *chosen.* The student already picks a destination. On the route's stop list it lies ahead in only one direction (CP → KTC is outbound; CP → KDOJ is homebound), so the server works out the direction. The Stop Agent's book key becomes `(stop_id, corridor_id, direction)`; a departure is recorded in the book for the bus's direction; the arrival time looks for the target within the bus's own direction. Where the homebound stop really is a different place (a shelter across a wide road), it can still get its own stop ID — a fact about the map, not a rule.
 
 Changes Block 1's book key, so it is a task of its own (`12` Block 2), after the timetable file and before Block 3.
 
@@ -174,6 +178,8 @@ Adding a bus is adding a record. Changing the timetable for a new semester is sw
 }
 ```
 Every number in these examples is a placeholder. The real timetable pattern is in `07_UTM_BUS_ROUTES_REFERENCE.md`.
+
+**Built (Block 2 task 5, PR #9):** `backend/config/timetable.json` and `backend/route_map/timetable.py`. A departure is a time plus a start position on the bus's cycle (KDOJ = index 0, the Cluster return = 8, CP going home = 11), and drives from there to the end of the cycle. The loader refuses the whole file, listing every problem, if a variant is unknown, a start isn't a stop the bus calls at, times are out of order, **a bus would leave before its own earlier trip that day is back**, or a departure falls in a no-service window. Gaps in the Oct 2026 sheets are left as gaps and listed in the file's `notes` (`12` Block 2, task 5). Not yet modelled: timing points — when a bus is scheduled to *leave* KDOJ and Cluster T02 (`12` Block 3).
 
 **Operating limits are data too:** number of buses, driver hours, the Friday prayer gap, route paths.
 
