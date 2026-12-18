@@ -3,9 +3,19 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 3, every task through the gate (from 8 Dec 2026). Stage 2 finished 8 Dec 2026 (its report and this file's Stage 2 update are on PR #5).
-- **Task:** Block 2 task 6, the fleet file. Branch `claude/b2-fleet` from `main` at `1c60ffb` (PR #12 merged), **PR #13**. Round 2 (Chatty's review, 18 Dec 2026): a misspelt section or field is refused, `serves` optional (Samy).
-- **Exact next action:** none. PR #13 is green on CI (fast, 7.86 min); Samy merges. No more pushes to this branch after that. Then UTF-8 mode in the gate (its own PR, Samy bypasses), then direction of travel, each in a new session.
+- **Stage:** 3, every task through the gate (from 8 Dec 2026).
+- **Task:** gate change approved by Samy on 18 Dec 2026: UTF-8 mode, and the narrower mutation rule for a test-file change. Branch `claude/hopeful-shannon-8bs47a` from `main` at `8d0521e` (PR #13 merged, fetch-confirmed), **PR #15**. Integrity red by design (`gate/run`); Samy bypasses.
+- **Exact next action:** none. Samy reviews and merges PR #15. Then direction of travel, in a new session.
+
+## UTF-8 mode and narrower mutation rule checklist (18 Dec 2026)
+- [x] UTF-8 mode: `PYTHONUTF8=1` on every run `gate/run` starts; `-X utf8` on the `-I` tool runs; child output and the gate's own source and report files read as UTF-8
+- [x] Fast gate: changed gated files plus every gated file a changed test file reaches (`ImportMap`, shared with `own_tests_first`; read now and in the base, so a deleted test file counts); every gated file for unknown imports, `conftest.py`, a pytest config file or any non-test file under `tests/`; renames = delete + add. Full gate unchanged. The table says why each file was mutated
+- [x] Proof 1, the same verdicts: PR #13's change, old rule 5 files / 1234 generated / 6.09 min; new rule 3 files / 660 / 3.45 min; per-file counts identical
+- [x] Proof 2, sabotage: remove-an-assertion red on mutation (`stop_agent.py:424`); deleting a covered test file red (coverage; with coverage held, mutation, read from the base); `conftest.py` mutates every gated file
+- [x] Proof 3, CI time with a test change: 7.86 / 8.82 min (PR #13) → 4.97 min (PR #14, the same diff, closed unmerged)
+- [x] Proof 4, full gate on `main`: per-file counts identical before and after, locally and on CI (PR #15)
+- [x] UTF-8 simulated with a Windows-1252 locale on Linux: old gate 17 incompetent in campus_graph.py, new gate 0. A control run on Samy's Windows laptop is still open
+- [x] GATE-LOG rows; report. Stopped.
 
 ## Gate speed fix checklist (17 Dec 2026)
 - [x] Cause checked on this machine (4 cores, Python 3.11.18), not taken on trust: on its own, `test_stop_agent.py` takes ~7.0 s and `test_timetable.py` ~0.6 s; in alphabetical order with `-x`, every `timetable.py` mutant ran `test_departure_contract`, `test_graph`, `test_layout` and `test_stop_agent` (~9.4 s) before its own tests
