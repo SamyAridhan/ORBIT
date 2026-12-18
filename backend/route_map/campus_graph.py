@@ -310,7 +310,7 @@ def get_eta(
     """
     if not 0 <= at < len(path):
         raise IndexError(f"position {at} is not on a path of {len(path)} stops")
-    lo, hi = 0, len(path) - 1
+    lo, hi = at, len(path) - 1
     if direction is not None:
         if stretches is None or direction not in stretches:
             raise ValueError(f"no {direction} stretch given for this path")

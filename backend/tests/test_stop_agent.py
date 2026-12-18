@@ -1827,3 +1827,15 @@ def test_tc157_direction_of_is_keyword_only_and_required():
         apply_signal_anywhere({}, "cp", "E", "a", SignalType.INITIAL, T0)  # type: ignore[call-arg]
     with pytest.raises(TypeError):
         apply_signal_anywhere({}, "cp", "E", "a", SignalType.INITIAL, T0, None, FIND)  # type: ignore[misc]
+
+
+# TC160: the stop's numbers compare stop ids by value (an id parsed from a message is an
+# equal string, not the same object), and their options are keyword-only (gate try 1
+# survivors, stop_agent.py `!=` -> `is not` and `*,` -> `/,`).
+def test_tc160_stop_totals_compares_by_value_and_takes_options_by_keyword():
+    books = _aina_and_ben()
+    stop_id = "".join(["c", "p"])
+    assert stop_id == "cp" and stop_id is not books[CP_OUT].stop_id
+    assert stop_totals(books, stop_id, at(7, 26)) == (2, 0)
+    with pytest.raises(TypeError):
+        stop_totals(books, "cp", at(7, 26), "E")  # type: ignore[misc]

@@ -539,6 +539,14 @@ def test_r15_load_directions_reads_the_given_file(tmp_path):
      "p: stretches {'outbound': [0, 0], 'return': [0, 3]} do not cover positions 0 to 3 in order"),
     ({"p": {"outbound": [0, 3], "return": [3, 3]}},
      "p: stretches {'outbound': [0, 3], 'return': [3, 3]} do not cover positions 0 to 3 in order"),
+    # Gate try 1 survivors (campus_graph.py:179-180): a stretch before the first position, past
+    # the last, and one that runs backwards but otherwise tiles the path.
+    ({"p": {"outbound": [-1, 1], "return": [2, 3]}},
+     "p: stretches {'outbound': [-1, 1], 'return': [2, 3]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, 1], "return": [2, 4]}},
+     "p: stretches {'outbound': [0, 1], 'return': [2, 4]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, -1], "return": [0, 3]}},
+     "p: stretches {'outbound': [0, -1], 'return': [0, 3]} do not cover positions 0 to 3 in order"),
 ])
 def test_r15_wrong_directions_are_refused(tmp_path, directions, problem):
     routes = _routes(tmp_path, {"p": ["a", "b", "c", "d"]}, directions)
@@ -564,6 +572,15 @@ def test_r15_every_direction_problem_is_listed(tmp_path):
 def test_r15_stretches_meet_at_the_turn_or_one_after_it(tmp_path, ret):
     routes = _routes(tmp_path, {"p": ["a", "b", "c", "d"]}, {"p": {"outbound": [0, 1], "return": ret}})
     assert load_directions("E", routes)["p"][RET] == tuple(ret)
+
+
+# R15: a long path's last position is compared by value (gate try 1 survivor,
+# campus_graph.py:179 `!=` -> `is not`: CPython shares small whole numbers, so only a path
+# past 256 stops tells them apart).
+def test_r15_a_long_path_ending_at_its_last_position_loads(tmp_path):
+    stops = [f"s{i}" for i in range(300)]
+    routes = _routes(tmp_path, {"p": stops}, {"p": {"outbound": [0, 150], "return": [151, 299]}})
+    assert load_directions("E", routes)["p"] == {"outbound": (0, 150), "return": (151, 299)}
 
 
 P, S = load_paths("E"), load_directions("E")
