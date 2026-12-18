@@ -1839,3 +1839,13 @@ def test_tc160_stop_totals_compares_by_value_and_takes_options_by_keyword():
     assert stop_totals(books, stop_id, at(7, 26)) == (2, 0)
     with pytest.raises(TypeError):
         stop_totals(books, "cp", at(7, 26), "E")  # type: ignore[misc]
+
+
+# TC105 / R10: a negative waiting_app is refused even when another layer already flagged the
+# count and an estimate is given. Then the rule layer is never asked (`flagged or ...`) and
+# the level comes from the estimate, so the guard in build_stop_state is the only thing that
+# refuses it. Kills approved exclusion E-13 (`waiting_app < 0` -> `< -1`), which was not
+# equivalent: on `main` too, that mutant built a state with waiting_app = -1 here.
+def test_negative_waiting_app_raises_even_when_flagged_and_estimated():
+    with pytest.raises(ValueError, match="waiting_app must be non-negative, got -1"):
+        build_stop_state("kdse", "E", -1, direction=OUT, estimated_total=5, flagged=True)
