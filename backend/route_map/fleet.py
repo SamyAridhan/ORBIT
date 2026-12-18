@@ -231,7 +231,9 @@ def _buses(data: dict, entries: list[dict], routes: dict[str, frozenset[str]],
         problems += [f"bus {entry.get('bus_id')!r}: {why}" for why in found]
         if not found:
             spots = tuple(WaitingSpot(s["period"], s["stop"]) for s in entry.get("waiting_spots", []))
-            serves = frozenset(entry.get("serves", routes)) if entry["role"] == "spare" else frozenset()
+            # A spare with no 'serves' serves every route; a scheduled bus serves none (it
+            # can't have the field: refused above).
+            serves = frozenset(entry.get("serves", {"spare": routes, "scheduled": ()}[entry["role"]]))
             buses.append(Bus(entry["bus_id"], entry["role"], entry.get("corridor_id"), seats,
                              entry["has_door_counter"], serves, spots))
     seen: set[object] = set()

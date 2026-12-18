@@ -427,7 +427,8 @@ def test_r15_a_fleet_file_with_no_buses_is_refused(tmp_path):
 
 
 # R9: a peak period has 'days', 'from' and 'to', and may have a 'note'; anything else, or one
-# of the three missing, is named. (A new peak 'lunch', which no spare waits in.)
+# of the three missing, is named. (A new peak 'lunch', which no spare waits in, put first: the
+# peaks after a bad one are still loaded, so S1's spots still find theirs.)
 @pytest.mark.parametrize(("peak", "expected"), [
     ({"days": ["fri"], "form": "12:00", "to": "13:00"},
      ["'form' is not a field (days, from, to, note)", "no 'from'"]),
@@ -437,11 +438,11 @@ def test_r15_a_fleet_file_with_no_buses_is_refused(tmp_path):
 ])
 def test_r9_a_peak_period_needs_its_fields(tmp_path, peak, expected):
     data = _data()
-    data["peak_periods"]["lunch"] = peak
+    data["peak_periods"] = {"lunch": peak, **data["peak_periods"]}
     if expected:
         assert _problems(tmp_path, data) == [f"peak_periods lunch: {why}" for why in expected]
     else:
-        assert load_fleet(_write(tmp_path, data)).peak_periods[-1] == PeakPeriod(
+        assert load_fleet(_write(tmp_path, data)).peak_periods[0] == PeakPeriod(
             "lunch", frozenset({"fri"}), 720, 780)
 
 
