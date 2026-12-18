@@ -4,8 +4,18 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 
 ## Now
 - **Stage:** 3, every task through the gate (from 8 Dec 2026).
-- **Task:** gate change approved by Samy on 18 Dec 2026: UTF-8 mode, and the narrower mutation rule for a test-file change. Branch `claude/hopeful-shannon-8bs47a` from `main` at `8d0521e` (PR #13 merged, fetch-confirmed), **PR #15**. Integrity red by design (`gate/run`); Samy bypasses.
-- **Exact next action:** none. Samy reviews and merges PR #15. Then direction of travel, in a new session.
+- **Task:** direction of travel (Block 2, before task 7; Chatty's brief, Samy's decisions of 17 and 19 Dec 2026). Branch `claude/vigilant-davinci-pzlic5` from `main` at `94accfc` (PR #15 merged, fetch-confirmed). Gate green locally on the 3rd try (9.51 min).
+- **Exact next action:** none. Samy reviews and merges the pull request; E-13 in `exclusions.md` matches nothing now (his row to remove).
+
+## Direction of travel checklist (18 Dec 2026)
+- [x] `routes.json` `directions`: each path's outbound / return stretch; `load_directions` checks them; `DIRECTIONS` now in `campus_graph.py` (timetable and contract import it)
+- [x] Timetable loader refuses a leg that crosses the turn
+- [x] `direction_of` / `both_ways_pairs` / `direction_finder`: "both directions fit" on today's Bus E data: none (all 90 pairs checked); 16 pairs are direction unknown
+- [x] Stop Agent book key `(stop_id, corridor_id, direction)`, unknown = `None`; `apply_signal_anywhere(direction_of=...)`; `stop_totals`; `record_departure` refuses a wrong stop, route or direction
+- [x] `DepartureFacts.direction`; `get_eta(direction=, stretches=)`
+- [x] TC157–TC160; the cross-book state machine covers direction books and the unknown book
+- [x] Gate: try 1 red (8 survivors, killed), try 2 green, try 3 green after killing E-13 (not equivalent, on `main` too)
+- [x] GATE-LOG rows; pull request; report. Stopped.
 
 ## UTF-8 mode and narrower mutation rule checklist (18 Dec 2026)
 - [x] UTF-8 mode: `PYTHONUTF8=1` on every run `gate/run` starts; `-X utf8` on the `-I` tool runs; child output and the gate's own source and report files read as UTF-8
