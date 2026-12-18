@@ -30,6 +30,7 @@ WEEKDAYS = frozenset({"mon", "tue", "wed", "thu", "fri"})
 S1_SPOTS = (WaitingSpot("morning_peak", "kdoj"), WaitingSpot("evening_peak", "cluster_t02"))
 # Every stop where a Bus E leg starts in the shipped timetable (its 'start_stop').
 E_STARTS = ("cluster_t02", "kdoj", "kolej_9_10")
+SECTIONS = "seats_default, buses, peak_periods, control_points, drive_minutes, notes"
 
 
 def _data():
@@ -85,8 +86,9 @@ def test_r15_the_shipped_fleet_loads():
 
 
 # R15 (Samy, 17 Dec 2026): E1-E5 scheduled on Bus E, as the timetable runs them; one separate
-# spare, S1, serving Bus E; no E6.
+# spare, S1, with no 'serves' (Samy, 18 Dec 2026), so it serves every route: today, Bus E; no E6.
 def test_r15_e1_to_e5_are_scheduled_and_s1_is_the_one_spare():
+    assert "serves" not in _bus(SHIPPED, "S1")
     fleet = load_fleet()
     assert [b.bus_id for b in fleet.with_role("scheduled")] == ["E1", "E2", "E3", "E4", "E5"]
     assert {b.corridor_id for b in fleet.with_role("scheduled")} == {"E"}
@@ -296,8 +298,9 @@ def test_r15_a_scheduled_bus_on_an_unknown_route_is_refused(tmp_path, route):
 @pytest.mark.parametrize("fields", [("serves",), ("waiting_spots",), ("serves", "waiting_spots")])
 def test_r15_a_scheduled_bus_with_spare_fields_is_refused(tmp_path, fields):
     data = _data()
+    spare = {"serves": ["E"], "waiting_spots": _bus(data, "S1")["waiting_spots"]}
     for field in fields:
-        _bus(data, "E2")[field] = _bus(data, "S1")[field]
+        _bus(data, "E2")[field] = spare[field]
     assert _problems(tmp_path, data) == [f"bus 'E2': a scheduled bus has no {f!r} (a spare's field)"
                                          for f in fields]
 
@@ -309,19 +312,37 @@ def test_r6_a_spare_with_a_corridor_is_refused(tmp_path):
     assert _problems(tmp_path, data) == ["bus 'S1': a spare has no corridor_id; it runs the routes in 'serves'"]
 
 
-# R6: a spare serves at least one route, each in the routes file.
+# R6: a 'serves' list names at least one route, each in the routes file (a spare that serves
+# nothing is a mistake; leaving the list out is how a spare serves every route).
 @pytest.mark.parametrize(("serves", "expected"), [
-    (None, ["a spare serves no route ('serves' is empty)"]),
-    ([], ["a spare serves no route ('serves' is empty)"]),
+    ([], ["a spare serves no route ('serves' is empty; leave it out to serve every route)"]),
     (["E", "Q"], ["serves 'Q', which is not a route in the routes file"]),
 ])
 def test_r6_a_spare_serves_known_routes(tmp_path, serves, expected):
     data = _data()
-    if serves is None:
-        del _bus(data, "S1")["serves"]
-    else:
-        _bus(data, "S1")["serves"] = serves
+    _bus(data, "S1")["serves"] = serves
     assert _problems(tmp_path, data) == [f"bus 'S1': {why}" for why in expected]
+
+
+# R6 (01: a spare "belongs to no route and can serve any route"; Samy, 18 Dec 2026): a spare
+# with no 'serves' serves every route in the routes file, and its missing drive times are
+# warned for every route; with 'serves' it serves only those routes. Bus B here is a copy of
+# Bus E's road with one bus, B1, leaving KDOJ; Cluster T02 has no drive time to KDOJ.
+@pytest.mark.parametrize(("serves", "routes"), [(None, ["B", "E"]), (["E"], ["E"]), (["B"], ["B"])])
+def test_r6_a_spare_serves_every_route_unless_serves_limits_it(tmp_path, serves, routes):
+    data = _data()
+    data["buses"] = [_bus(data, "E1"), _bus(data, "S1"),
+                     {"bus_id": "B1", "role": "scheduled", "corridor_id": "B", "has_door_counter": False}]
+    if serves is not None:
+        _bus(data, "S1")["serves"] = serves
+    del data["drive_minutes"]["cluster_t02"]["kdoj"]
+    fleet = load_fleet(_write(tmp_path, data), _routes_with_b(tmp_path),
+                       _timetable(tmp_path, {"E1": "E", "B1": "B"}))
+    assert fleet.bus("S1").serves == frozenset(routes)
+    assert fleet.bus("B1").serves == frozenset()
+    assert fleet.warnings == tuple(
+        f"S1 waits at cluster_t02 (evening_peak) and serves Bus {r}, but has no drive time from "
+        f"there to kdoj, where Bus {r} legs start" for r in routes)
 
 
 # R6: a waiting spot is a real stop and a named peak period, at most one spot per period.
@@ -357,8 +378,93 @@ def test_r15_every_problem_is_listed(tmp_path):
     assert _problems(tmp_path, data) == [
         "bus 'E1': seats 0 is not a whole number of at least 1",
         "bus 'E2': a spare has no corridor_id; it runs the routes in 'serves'",
-        "bus 'E2': a spare serves no route ('serves' is empty)",
     ]
+
+
+# R15: every problem in every part of the file, in one go, not a crash: a misspelt section,
+# a misspelt field in a peak period (which then isn't loaded, so the spare that waits during
+# it is refused too), a misspelt field in a waiting spot, a bus with no bus_id.
+def test_r15_every_problem_in_every_section_is_listed(tmp_path):
+    data = _data()
+    data["control_point"] = data.pop("control_points")
+    peak = data["peak_periods"]["morning_peak"]
+    peak["form"] = peak.pop("from")
+    spot = _bus(data, "S1")["waiting_spots"][1]
+    spot["stpo"] = spot.pop("stop")
+    data["buses"].append({"role": "scheduled", "corridor_id": "E", "has_door_counter": False})
+    assert _problems(tmp_path, data) == [
+        f"fleet file: 'control_point' is not a section ({SECTIONS})",
+        "peak_periods morning_peak: 'form' is not a field (days, from, to, note)",
+        "peak_periods morning_peak: no 'from'",
+        "bus 'S1': waits during 'morning_peak', which is not in peak_periods",
+        "bus 'S1': waiting spot 2: 'stpo' is not a field (period, stop)",
+        "bus 'S1': waiting spot 2: no 'stop'",
+        "bus None: no 'bus_id'",
+    ]
+
+
+# --- Sections and fields: misspelt or missing is refused, not dropped ---
+
+# R15: a misspelt section is refused, never loaded as an empty one; a key starting with '_'
+# is for people (as in the routes file) and is not read.
+@pytest.mark.parametrize("section", ["control_points", "drive_minutes", "peak_periods", "notes"])
+def test_r15_a_misspelt_section_is_refused(tmp_path, section):
+    data = _data()
+    data[section[:-1]] = data.pop(section)
+    data["_comment"] = "for people"
+    assert _problems(tmp_path, data)[0] == (
+        f"fleet file: {section[:-1]!r} is not a section ({SECTIONS})")
+
+
+# R15: 'buses' must be there; the file is refused with every timetable bus named, not a crash.
+def test_r15_a_fleet_file_with_no_buses_is_refused(tmp_path):
+    data = _data()
+    del data["buses"]
+    problems = _problems(tmp_path, data)
+    assert problems[0] == "fleet file: no 'buses'"
+    assert problems[1:] == [f"E{n} has {count} legs in the timetable but is not in the fleet"
+                            for n, count in [(1, 31), (2, 31), (3, 19), (4, 19), (5, 14)]]
+
+
+# R9: a peak period has 'days', 'from' and 'to', and may have a 'note'; anything else, or one
+# of the three missing, is named. (A new peak 'lunch', which no spare waits in.)
+@pytest.mark.parametrize(("peak", "expected"), [
+    ({"days": ["fri"], "form": "12:00", "to": "13:00"},
+     ["'form' is not a field (days, from, to, note)", "no 'from'"]),
+    ({"days": ["fri"], "from": "12:00"}, ["no 'to'"]),
+    ({"from": "12:00", "to": "13:00"}, ["no 'days'"]),
+    ({"days": ["fri"], "from": "12:00", "to": "13:00", "note": "for people"}, []),
+])
+def test_r9_a_peak_period_needs_its_fields(tmp_path, peak, expected):
+    data = _data()
+    data["peak_periods"]["lunch"] = peak
+    if expected:
+        assert _problems(tmp_path, data) == [f"peak_periods lunch: {why}" for why in expected]
+    else:
+        assert load_fleet(_write(tmp_path, data)).peak_periods[-1] == PeakPeriod(
+            "lunch", frozenset({"fri"}), 720, 780)
+
+
+# R6: a waiting spot has exactly 'period' and 'stop', named by its place in the list; the
+# spare's other spot is still checked.
+@pytest.mark.parametrize(("spot", "expected"), [
+    ({"period": "morning_peak", "stpo": "kdoj"}, ["'stpo' is not a field (period, stop)", "no 'stop'"]),
+    ({"stop": "kdoj"}, ["no 'period'"]),
+    ({"period": "morning_peak", "stop": "kdoj", "note": "x"}, ["'note' is not a field (period, stop)"]),
+])
+def test_r6_a_waiting_spot_needs_its_fields(tmp_path, spot, expected):
+    data = _data()
+    _bus(data, "S1")["waiting_spots"] = [spot, {"period": "evening_peak", "stop": "library"}]
+    assert _problems(tmp_path, data) == (
+        [f"bus 'S1': waiting spot 1: {why}" for why in expected]
+        + ["bus 'S1': waits at 'library', which is not a stop in the routes file"])
+
+
+# R15: a bus record needs a bus_id (a bus without one is not loaded half-way).
+def test_r15_a_bus_with_no_id_is_refused(tmp_path):
+    data = _data()
+    data["buses"].append({"role": "scheduled", "corridor_id": "E", "has_door_counter": False})
+    assert _problems(tmp_path, data) == ["bus None: no 'bus_id'"]
 
 
 # --- Drive times: a guess warns, a wrong one refuses ---

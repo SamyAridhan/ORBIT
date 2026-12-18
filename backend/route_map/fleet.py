@@ -4,22 +4,26 @@ The fleet is data, not code (module 02, "Data files"): ``config/fleet.json``. Ad
 adding a record there (TC141). Every bus has a ``bus_id``, a ``role`` (``scheduled`` or
 ``spare``), its seats (``seats_default`` unless it gives its own ``seats``) and
 ``has_door_counter``. A scheduled bus runs one route (``corridor_id``); the timetable file says
-when. A spare runs no timetable: it ``serves`` routes, and has a waiting spot per named peak
-period. The file also holds the peak periods, the control points per route and the drive time
+when. A spare runs no timetable and belongs to no route (module 01): it serves every route in
+the routes file, unless its ``serves`` lists the routes it is limited to (Samy, 18 Dec 2026). It
+has a waiting spot per named peak period. The file also holds the peak periods, the control points per route and the drive time
 from each waiting spot to each stop where a route's legs start.
 
 The loader reads the routes and timetable files too, and keeps the timetable's rule: data that
 is **wrong** refuses the file (:class:`FleetError`, listing every problem, nothing half-loaded);
 data that is only **missing or a guess** loads, and ``Fleet.warnings`` says so.
 
-Refused: an unknown field, role, route, stop or peak period; a duplicate ``bus_id``; seats that
+Refused: an unknown or misspelt section of the file (keys starting with ``_`` are for people),
+or a file with no ``buses``; an unknown or missing field in a bus record, a peak period or a
+waiting spot; an unknown role, route, stop or peak period; a duplicate ``bus_id``; seats that
 are not a whole number of at least 1; ``has_door_counter`` that is not true or false; a
 negative drive time; a scheduled bus with spare fields or a spare with a ``corridor_id``; a
-spare that serves no route or has two spots for one period; a bus in the timetable that is not
+spare whose ``serves`` is empty or that has two spots for one period; a bus in the timetable that is not
 a scheduled bus of the fleet on the same route (a spare has no legs).
 
 Warned: a scheduled bus with no legs in the timetable; a spare with no drive time from one of
-its waiting spots to a stop where legs of a route it serves start (the Coordinator can't send
+its waiting spots to a stop where legs of a route it serves start (every route, when it has no
+``serves``) (the Coordinator can't send
 it there from that spot until one is set).
 
 Nothing here imports from ``simulation/``: the agents and the simulator both read it.
@@ -50,6 +54,12 @@ ROLES: tuple[str, ...] = ("scheduled", "spare")
 
 _BUS_FIELDS = frozenset({"bus_id", "role", "corridor_id", "seats", "has_door_counter",
                          "serves", "waiting_spots", "note"})
+#: The sections a fleet file may have; ``buses`` must be there. A key starting with ``_``
+#: (``_about``) is for people, as in the routes file.
+_SECTIONS: tuple[str, ...] = ("seats_default", "buses", "peak_periods", "control_points",
+                              "drive_minutes", "notes")
+_PEAK_FIELDS: tuple[str, ...] = ("days", "from", "to", "note")
+_SPOT_FIELDS: tuple[str, ...] = ("period", "stop")
 
 
 class FleetError(ValueError):
@@ -78,7 +88,8 @@ class PeakPeriod:
 @dataclass(frozen=True)
 class Bus:
     """One bus. ``corridor_id`` is the route a scheduled bus runs (``None`` for a spare);
-    ``serves`` and ``waiting_spots`` are a spare's (empty for a scheduled bus)."""
+    ``serves`` and ``waiting_spots`` are a spare's (empty for a scheduled bus). A spare's
+    ``serves`` is every route in the routes file unless its record limits it."""
 
     bus_id: str
     role: str
@@ -115,6 +126,16 @@ def _whole(value: object, least: int) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= least
 
 
+def _unknown(record: dict, known: tuple[str, ...], kind: str = "field") -> list[str]:
+    """A line for each key of ``record`` that is not in ``known``, naming the known ones."""
+    return [f"{key!r} is not a {kind} ({', '.join(known)})" for key in sorted(set(record) - set(known))]
+
+
+def _missing(record: dict, required: tuple[str, ...]) -> list[str]:
+    """A line for each of ``required`` that ``record`` does not have."""
+    return [f"no {key!r}" for key in required if key not in record]
+
+
 def _route_stops(routes_file: Path) -> dict[str, frozenset[str]]:
     """Each route (corridor) in the routes file, with every stop on its paths."""
     names = [name for name in json.loads(routes_file.read_text()) if not name.startswith("_")]
@@ -126,6 +147,10 @@ def _peak_periods(data: dict, problems: list[str]) -> dict[str, PeakPeriod]:
     peaks = {}
     for name, peak in data.get("peak_periods", {}).items():
         where = f"peak_periods {name}"
+        missing = _missing(peak, _PEAK_FIELDS[:3])
+        problems += [f"{where}: {why}" for why in _unknown(peak, _PEAK_FIELDS) + missing]
+        if missing:
+            continue
         unknown = sorted(set(peak["days"]) - set(WEEK))
         if unknown:
             problems.append(f"{where}: {unknown} are not days ({', '.join(WEEK)})")
@@ -157,12 +182,16 @@ def _spare_fields(entry: dict, routes: dict[str, frozenset[str]], stops: frozens
     found = []
     if "corridor_id" in entry:
         found.append("a spare has no corridor_id; it runs the routes in 'serves'")
-    serves = entry.get("serves", [])
-    if not serves:
-        found.append("a spare serves no route ('serves' is empty)")
-    found += [f"serves {r!r}, which is not a route in the routes file" for r in serves if r not in routes]
+    if "serves" in entry and not entry["serves"]:
+        found.append("a spare serves no route ('serves' is empty; leave it out to serve every route)")
+    found += [f"serves {r!r}, which is not a route in the routes file"
+              for r in entry.get("serves", []) if r not in routes]
     seen: set[str] = set()
-    for spot in entry.get("waiting_spots", []):
+    for k, spot in enumerate(entry.get("waiting_spots", []), 1):
+        bad = _unknown(spot, _SPOT_FIELDS) + _missing(spot, _SPOT_FIELDS)
+        found += [f"waiting spot {k}: {why}" for why in bad]
+        if bad:
+            continue
         if spot["period"] in seen:
             found.append(f"has two waiting spots for {spot['period']}")
         seen.add(spot["period"])
@@ -180,6 +209,7 @@ def _bus_problems(entry: dict, routes: dict[str, frozenset[str]], stops: frozens
                   peaks: dict[str, PeakPeriod], seats: object) -> list[str]:
     """What is wrong with one bus record; empty if nothing is."""
     found = [f"{f!r} is not a bus field" for f in sorted(set(entry) - _BUS_FIELDS)]
+    found += _missing(entry, ("bus_id",))
     if not _whole(seats, 1):
         found.append(f"seats {seats!r} is not a whole number of at least 1")
     if not isinstance(entry.get("has_door_counter"), bool):
@@ -192,19 +222,20 @@ def _bus_problems(entry: dict, routes: dict[str, frozenset[str]], stops: frozens
     return found
 
 
-def _buses(data: dict, routes: dict[str, frozenset[str]], stops: frozenset[str],
-           peaks: dict[str, PeakPeriod], problems: list[str]) -> list[Bus]:
+def _buses(data: dict, entries: list[dict], routes: dict[str, frozenset[str]],
+           stops: frozenset[str], peaks: dict[str, PeakPeriod], problems: list[str]) -> list[Bus]:
     buses = []
-    for entry in data["buses"]:
+    for entry in entries:
         seats = entry.get("seats", data.get("seats_default"))
         found = _bus_problems(entry, routes, stops, peaks, seats)
         problems += [f"bus {entry.get('bus_id')!r}: {why}" for why in found]
         if not found:
             spots = tuple(WaitingSpot(s["period"], s["stop"]) for s in entry.get("waiting_spots", []))
+            serves = frozenset(entry.get("serves", routes)) if entry["role"] == "spare" else frozenset()
             buses.append(Bus(entry["bus_id"], entry["role"], entry.get("corridor_id"), seats,
-                             entry["has_door_counter"], frozenset(entry.get("serves", [])), spots))
+                             entry["has_door_counter"], serves, spots))
     seen: set[object] = set()
-    for entry in data["buses"]:
+    for entry in entries:
         if entry.get("bus_id") in seen:
             problems.append(f"bus_id {entry.get('bus_id')!r} is used twice")
         seen.add(entry.get("bus_id"))
@@ -237,12 +268,12 @@ def _drive_minutes(data: dict, stops: frozenset[str], problems: list[str]) -> di
     return table
 
 
-def _against_timetable(data: dict, buses: list[Bus], legs: tuple[Departure, ...],
+def _against_timetable(entries: list[dict], buses: list[Bus], legs: tuple[Departure, ...],
                        problems: list[str], warnings: list[str]) -> None:
     """Every bus in the timetable is a scheduled bus of the fleet on the same route; a spare
     has no legs (problems). A bus whose record is bad already has its problem listed. A
     scheduled bus with no legs is a warning."""
-    listed = {entry.get("bus_id") for entry in data["buses"]}
+    listed = {entry.get("bus_id") for entry in entries}
     fleet = {b.bus_id: b for b in buses}
     route_of = {leg.bus_id: leg.corridor_id for leg in legs}
     count = Counter(leg.bus_id for leg in legs)
@@ -284,13 +315,16 @@ def load_fleet(fleet_file: Path = FLEET_FILE, routes_file: Path = ROUTES_FILE,
     legs = load_timetable(timetable_file, routes_file).departures
     routes = _route_stops(routes_file)
     stops = frozenset().union(*routes.values())
-    problems: list[str] = []
+    sections = {key: value for key, value in data.items() if not key.startswith("_")}
+    problems = [f"fleet file: {why}"
+                for why in _unknown(sections, _SECTIONS, "section") + _missing(data, ("buses",))]
     warnings: list[str] = []
+    entries = data.get("buses", [])
     peaks = _peak_periods(data, problems)
-    buses = _buses(data, routes, stops, peaks, problems)
+    buses = _buses(data, entries, routes, stops, peaks, problems)
     points = _control_points(data, routes, problems)
     drive = _drive_minutes(data, stops, problems)
-    _against_timetable(data, buses, legs, problems, warnings)
+    _against_timetable(entries, buses, legs, problems, warnings)
     warnings += _missing_drives(buses, legs, drive)
     if problems:
         raise FleetError("\n".join(problems))
