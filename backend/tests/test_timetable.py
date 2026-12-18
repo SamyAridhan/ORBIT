@@ -287,11 +287,61 @@ def _four_stop_routes(tmp_path):
     hops = [("a", "b", 1), ("b", "c", 2), ("c", "d", 4), ("z", "y", 1), ("y", "x", 1)]
     routes.write_text(json.dumps({"E": {
         "edges": [{"from": u, "to": v, "minutes": m} for u, v, m in hops],
-        "paths": {"p": ["a", "b", "c", "d"], "q": ["z", "y", "x"]}}}))
+        "paths": {"p": ["a", "b", "c", "d"], "q": ["z", "y", "x"]},
+        "directions": {"p": {"outbound": [0, 3]}, "q": {"outbound": [0, 2]}}}}))
     return routes
 
 
 # --- The loader's checks ---
+
+# R15, direction of travel (point 2): every leg's start and end lie inside its own direction's
+# stretch (the routes file's `directions`). A leg that crosses the turn is a real mistake
+# and refuses the file, whichever way it says it runs.
+@pytest.mark.parametrize(("variant", "direction", "start", "end", "stretch"), [
+    ("via_n24", "outbound", 0, 8, "0 to 7"),          # KDOJ -> T02 on the way home
+    ("via_n24", "outbound", 0, 14, "0 to 7"),         # the whole cycle
+    ("via_n24", "return", 0, 14, "8 to 14"),
+    ("via_n24", "return", 7, 14, "8 to 14"),          # from T08: the loop is in no leg
+    ("via_jalan_amal", "return", 6, 9, "8 to 14"),    # T02 outbound to KTC going home
+    ("weekend_k9_10_via_n24", "outbound", 5, 7, "0 to 6"),   # KTC -> K9/10 -> KTC
+    ("weekend_k9_10_via_n24", "return", 5, 12, "6 to 12"),
+])
+def test_direction_a_leg_that_crosses_the_turn_is_refused(tmp_path, variant, direction, start, end,
+                                                          stretch):
+    stops = load_paths("E")[variant]
+    leg = dict(direction=direction, start=start, start_stop=stops[start], end=end, end_stop=stops[end])
+    assert _problems(_write(tmp_path, [_run(["07:00"], leg, variant=variant)])) == [
+        f"E1 {variant} {start}->{end}: the leg crosses the turn: {variant} runs {direction} "
+        f"only from position {stretch}"]
+
+
+# R15, direction of travel: a leg exactly on its stretch, at either end, loads; at weekends both
+# legs hold K9/10, where the bus turns.
+@pytest.mark.parametrize(("variant", "direction", "start", "end"), [
+    ("via_n24", "outbound", 0, 7), ("via_n24", "return", 8, 14), ("via_n24", "outbound", 3, 4),
+    ("weekend_k9_10_via_n24", "outbound", 0, 6), ("weekend_k9_10_via_n24", "return", 6, 12),
+])
+def test_direction_a_leg_inside_its_stretch_loads(tmp_path, variant, direction, start, end):
+    stops = load_paths("E")[variant]
+    leg = dict(direction=direction, start=start, start_stop=stops[start], end=end, end_stop=stops[end])
+    d = load_timetable(_write(tmp_path, [_run(["07:00"], leg, variant=variant)])).departures[0]
+    assert (d.direction, d.start, d.end) == (direction, start, end)
+
+
+# R15, direction of travel: a path whose routes-file entry has no stretch for a leg's direction
+# (an open path that only runs one way) refuses that leg.
+def test_direction_a_leg_on_a_path_that_never_runs_that_way_is_refused(tmp_path):
+    routes = _four_stop_routes(tmp_path)
+    leg = dict(direction="return", start=0, start_stop="a", end=3, end_stop="d")
+    assert _problems(_write(tmp_path, [_run(["07:00"], leg, variant="p")]), routes) == [
+        "E1 p 0->3: p never runs return"]
+
+
+# TC158: the timetable's words and the route map's are one tuple (a departure carries one of them).
+def test_direction_the_timetable_uses_the_route_maps_words():
+    from route_map.campus_graph import DIRECTIONS as ROUTE_MAP_DIRECTIONS
+    assert DIRECTIONS is ROUTE_MAP_DIRECTIONS == ("outbound", "return")
+
 
 # R15: every path_variant must be a path in the routes file.
 def test_r15_an_unknown_path_variant_is_refused(tmp_path):
@@ -301,14 +351,16 @@ def test_r15_an_unknown_path_variant_is_refused(tmp_path):
 
 # R15: start and end must be real positions on the path, start before end: 0 -> 7 and
 # 8 -> 14 on a 15-stop cycle are fine; a start of -1, an end of 15, a leg that ends where
-# it starts or goes backwards is refused.
+# it starts or goes backwards is refused. (Direction of travel: each leg now runs in its
+# own direction's stretch, so 8 -> 14 and 13 -> 14 are `return`; 0 -> 14, which crosses the
+# turn, is refused in the test after this one.)
 @pytest.mark.parametrize(("start", "end", "ok"), [
-    (0, 7, True), (8, 14, True), (13, 14, True), (0, 14, True), (-1, 7, False),
+    (0, 7, True), (8, 14, True), (13, 14, True), (-1, 7, False),
     (8, 15, False), (0, 99, False), (7, 7, False), (8, 7, False),
 ])
 def test_r15_start_and_end_must_be_a_stretch_of_road(tmp_path, start, end, ok):
     path_stops = load_paths("E")["via_n24"]
-    leg = dict(direction="outbound", start=start, end=end,
+    leg = dict(direction="outbound" if start < 8 else "return", start=start, end=end,
                start_stop=path_stops[start % 15], end_stop=path_stops[end % 15])
     path = _write(tmp_path, [_run(["07:00"], leg)])
     if ok:

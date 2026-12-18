@@ -25,8 +25,10 @@ The loader refuses a file with a real mistake in it, listing every problem it fi
 
 - every ``path_variant`` is a path of the bus's corridor in the routes file, ``start`` and
   ``end`` are real positions on it with ``start`` before ``end``, the stop names match the
-  positions, the bus calls at both (an E5 can't start at KLG), and ``direction`` is
-  ``outbound`` or ``return``;
+  positions, the bus calls at both (an E5 can't start at KLG), ``direction`` is
+  ``outbound`` or ``return``, and the leg's start and end both lie inside that direction's
+  stretch of the path (the routes file's ``directions``): a leg that crosses the turn is a
+  real mistake;
 - each run's times are in time order, and a bus never has two legs starting at once (the
   same bus, the same day, the same minute: a typo, not a travel-time question);
 - a bus can get, along its path, from where one leg ends to where its next leg starts;
@@ -55,9 +57,12 @@ from typing import NamedTuple
 import networkx as nx
 
 from route_map.campus_graph import (
+    DIRECTIONS,
     ROUTES_FILE,
+    Stretches,
     build_graph,
     load_calls_at,
+    load_directions,
     load_paths,
     minutes_along,
 )
@@ -67,9 +72,6 @@ TIMETABLE_FILE: Path = Path(__file__).resolve().parent.parent / "config" / "time
 
 #: The days a service-day set or a no-service window may name.
 WEEK: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-
-#: The ways a leg can run: towards the Cluster (or K9/10 at weekends), or home to KDOJ.
-DIRECTIONS: tuple[str, ...] = ("outbound", "return")
 
 _TIME = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 
@@ -129,6 +131,7 @@ class _Corridor(NamedTuple):
     graph: nx.DiGraph
     paths: dict[str, tuple[str, ...]]
     calls: dict[str, frozenset[str]]
+    stretches: dict[str, Stretches]
 
 
 def parse_time(text: str) -> int:
@@ -188,8 +191,8 @@ def _no_service(data: dict, problems: list[str]) -> tuple[NoService, ...]:
 
 def _run_problem(run: dict, corridor_id: str, road: _Corridor,
                  service_days: dict[str, frozenset[str]]) -> str | None:
-    """What is wrong with a run's days, path, positions, stops or direction; ``None`` if
-    nothing is."""
+    """What is wrong with a run's days, path, positions, stops or direction (a name the
+    timetable knows, and a leg inside that direction's stretch); ``None`` if nothing is."""
     variant, start, end = run["path_variant"], run["start"], run["end"]
     if run["days"] not in service_days:
         return f"days {run['days']!r} is not in service_days"
@@ -203,8 +206,15 @@ def _run_problem(run: dict, corridor_id: str, road: _Corridor,
             return f"position {where} is {path[where]}, not {stop}"
         if stop not in road.calls[variant]:
             return f"the bus does not call at {stop}"
-    if run["direction"] not in DIRECTIONS:
-        return f"direction {run['direction']!r} is not one of {', '.join(DIRECTIONS)}"
+    direction = run["direction"]
+    if direction not in DIRECTIONS:
+        return f"direction {direction!r} is not one of {', '.join(DIRECTIONS)}"
+    stretch = road.stretches[variant].get(direction)
+    if stretch is None:
+        return f"{variant} never runs {direction}"
+    if start < stretch[0] or end > stretch[1]:
+        return (f"the leg crosses the turn: {variant} runs {direction} only from position "
+                f"{stretch[0]} to {stretch[1]}")
     return None
 
 
@@ -287,7 +297,8 @@ def _in_no_service(legs: list[Departure], windows: tuple[NoService, ...]) -> lis
 
 def _corridor(corridor_id: str, routes_file: Path) -> _Corridor:
     return _Corridor(build_graph(corridor_id, routes_file), load_paths(corridor_id, routes_file),
-                     load_calls_at(corridor_id, routes_file))
+                     load_calls_at(corridor_id, routes_file),
+                     load_directions(corridor_id, routes_file))
 
 
 def load_timetable(timetable_file: Path = TIMETABLE_FILE,
