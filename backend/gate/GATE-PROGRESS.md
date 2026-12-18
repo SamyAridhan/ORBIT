@@ -4,8 +4,8 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 
 ## Now
 - **Stage:** 3, every task through the gate (from 8 Dec 2026). Stage 2 finished 8 Dec 2026 (its report and this file's Stage 2 update are on PR #5).
-- **Task:** Block 2 task 5b, the timetable from UTM Fleet's 5 Oct 2026 sheets, departures as legs (Chatty's reply of 17 Dec 2026). Branch `claude/blissful-sagan-d9iiq0` from `main` at `122a2de` (PR #10 merged), **PR #12**.
-- **Exact next action:** none. PR #12, with Samy's two changes (the timetable wins over guessed travel times: warn, don't refuse; E6's path removed), is green on CI (fast, 6.2 min); Samy merges. No more pushes to this branch after that. Then Block 2 task 6 (the fleet file), in a new session. PR #5's conflict in this file is resolved (`3f344e8` on `claude/funny-knuth-w6dibj`).
+- **Task:** Block 2 task 6, the fleet file. Branch `claude/b2-fleet` from `main` at `1c60ffb` (PR #12 merged), **PR #13**. Round 2 (Chatty's review, 18 Dec 2026): a misspelt section or field is refused, `serves` optional (Samy).
+- **Exact next action:** none. PR #13 is green on CI (fast, 7.86 min); Samy merges. No more pushes to this branch after that. Then UTF-8 mode in the gate (its own PR, Samy bypasses), then direction of travel, each in a new session.
 
 ## Gate speed fix checklist (17 Dec 2026)
 - [x] Cause checked on this machine (4 cores, Python 3.11.18), not taken on trust: on its own, `test_stop_agent.py` takes ~7.0 s and `test_timetable.py` ~0.6 s; in alphabetical order with `-x`, every `timetable.py` mutant ran `test_departure_contract`, `test_graph`, `test_layout` and `test_stop_agent` (~9.4 s) before its own tests
