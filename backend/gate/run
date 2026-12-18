@@ -20,9 +20,14 @@ the full gate runs them all:
                  A Hypothesis test that flips is reported as a found bug with its example
   5 coverage     changed executable lines all run; branch (and line) coverage never below
                  the pass mark or the baseline
-  6 mutation     cosmic-ray on the changed gated files — and on every gated file when a test
-                 file changed (a test-only change can weaken the tests) — scored after the
-                 approved exclusions; an unmutated control runs first in every copy. Each
+  6 mutation     cosmic-ray, scored after the approved exclusions; an unmutated control runs
+                 first in every copy. The full gate mutates every gated file. The fast gate
+                 mutates the changed gated files plus every gated file a changed test file
+                 reaches (a test-only change can weaken the tests): its imports, directly or
+                 through another module of ours, now and in the base version (a deleted test
+                 file is read from the base). A test file whose imports can't be worked out,
+                 or a change to conftest.py or other shared test setup, mutates every gated
+                 file (Samy, 18 Dec 2026). The table says why each file was mutated. Each
                  mutant runs the mutated file's own test files first (the ones that import it,
                  directly or through another gated module), then every other test file: the
                  same tests, so the same verdicts, only sooner. Incompetent mutants (could not
@@ -32,7 +37,12 @@ the full gate runs them all:
   7 requirement  every new test names a TC or requirement ID, or says `no requirement: why`
 
 "Changed" means: differs between the merge base of --base and the working tree (committed,
-staged, unstaged and untracked files all count).
+staged, unstaged and untracked files all count). A renamed file counts as deleted and added.
+
+Every Python run the gate starts (pytest, coverage, cosmic-ray and the tests it runs, the tools)
+runs in UTF-8 mode (PYTHONUTF8=1, and -X utf8 where -I would ignore the variable), and the gate
+reads their output as UTF-8, so a Windows code page never decides how a source file is read or
+written (Samy, 18 Dec 2026: without it, 174 incompetent mutants on Windows).
 """
 from __future__ import annotations
 
@@ -71,13 +81,16 @@ def _venv_python() -> pathlib.Path | None:
 
 if sys.prefix == sys.base_prefix and _venv_python() and not os.environ.get("GATE_NO_REEXEC"):
     vp = str(_venv_python())
+    os.environ["PYTHONUTF8"] = "1"
     os.execv(vp, [vp, str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
 
 VENV_BIN = pathlib.Path(sys.executable).parent
-ENV = dict(os.environ, PATH=f"{VENV_BIN}{os.pathsep}{os.environ.get('PATH', '')}")
+# UTF-8 mode for every run the gate starts (see the docstring).
+ENV = dict(os.environ, PATH=f"{VENV_BIN}{os.pathsep}{os.environ.get('PATH', '')}", PYTHONUTF8="1")
 PY = sys.executable
-REPO = pathlib.Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=BACKEND,
-                                   capture_output=True, text=True, check=False).stdout.strip() or BACKEND.parent)
+UTF8 = ["-X", "utf8"]  # for `python -I`, which ignores PYTHON* variables
+REPO = pathlib.Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=BACKEND, capture_output=True,
+                                   encoding="utf-8", errors="replace", check=False).stdout.strip() or BACKEND.parent)
 
 ID_RE = re.compile(r"\b(TC1\d\d|S[1-9]|D[1-5]|M[1-8]|R1[0-6]|R[1-9]|N[1-9])\b")
 NO_REQ_RE = re.compile(r"no requirement:\s*\S")
@@ -89,7 +102,8 @@ BYPASS_RE = re.compile(
 
 
 def sh(cmd, cwd=BACKEND, check=False, **kw) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=cwd, env=ENV, text=True, capture_output=True, check=check, **kw)
+    return subprocess.run(cmd, cwd=cwd, env=ENV, encoding="utf-8", errors="replace", capture_output=True,
+                          check=check, **kw)
 
 
 def git(*args) -> str:
@@ -108,7 +122,7 @@ class Change:
         self.base_ref = base_ref
         self.base = git("merge-base", base_ref, "HEAD").strip()
         prefix = BACKEND.relative_to(REPO).as_posix() + "/"
-        names = set(git("diff", "--name-only", self.base).split())
+        names = set(git("diff", "--name-only", "--no-renames", self.base).split())
         names |= set(git("ls-files", "--others", "--exclude-standard").split())
         # repo-relative names; backend-relative for the ones under backend/
         self.repo_files = sorted(names)
@@ -123,9 +137,9 @@ class Change:
         if not file.exists():
             return {}
         if full in self.untracked:
-            return {i + 1: t for i, t in enumerate(file.read_text(errors="replace").splitlines())}
+            return {i + 1: t for i, t in enumerate(file.read_text(encoding="utf-8", errors="replace").splitlines())}
         out = {}
-        text = file.read_text(errors="replace").splitlines()
+        text = file.read_text(encoding="utf-8", errors="replace").splitlines()
         for line in git("diff", "-U0", self.base, "--", full).splitlines():
             m = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", line)
             if m:
@@ -154,7 +168,7 @@ def check_integrity(cfg, ch: Change, to_fix):
         repo_path = os.path.normpath(os.path.join(ch.prefix, p)).replace(os.sep, "/")
         if repo_path in ch.repo_files:
             touched.append(p)
-    approved = (GATE / "exclusions.md").read_text() if (GATE / "exclusions.md").exists() else ""
+    approved = (GATE / "exclusions.md").read_text(encoding="utf-8") if (GATE / "exclusions.md").exists() else ""
     bypasses = []
     for path in ch.files:
         if not path.endswith((".py", ".toml", ".ini", ".cfg")) or path.startswith("gate/"):
@@ -281,7 +295,7 @@ def check_coverage(cfg, ch, to_fix, baseline):
     if not data.exists():
         return {"name": "coverage", "result": "error", "detail": "no coverage data (the tests check did not run)"}
     sh([PY, "-m", "coverage", "json", f"--data-file={data}", "-q", "-o", str(report)])
-    cov = json.loads(report.read_text())
+    cov = json.loads(report.read_text(encoding="utf-8"))
     t = cov["totals"]
     branch_pct = 100.0 * t["covered_branches"] / t["num_branches"] if t["num_branches"] else 100.0
     line_pct = 100.0 * t["covered_lines"] / t["num_statements"] if t["num_statements"] else 100.0
@@ -338,12 +352,25 @@ def _copy_tree(dest: pathlib.Path):
             shutil.copy2(item, dest / item.name)
 
 
-def _imports(path: pathlib.Path) -> set[str] | None:
-    """Dotted module names a file imports, or None when they cannot be worked out
-    (unparsable file, relative import, __import__ / importlib.import_module)."""
+def _read(path: pathlib.Path) -> str | None:
     try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _imports(path: pathlib.Path) -> set[str] | None:
+    return _parse_imports(_read(path))
+
+
+def _parse_imports(text: str | None) -> set[str] | None:
+    """Dotted module names a source text imports, or None when they cannot be worked out
+    (no text, unparsable, relative import, __import__ / importlib.import_module)."""
+    if text is None:
+        return None
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
         return None
     names = set()
     for node in ast.walk(tree):
@@ -383,6 +410,52 @@ def _collected_files(cfg) -> list[str]:
     return files
 
 
+class ImportMap:
+    """Which gated files a test file reaches: the ones it imports (direct), and every gated file
+    reached from those through further imports (Samy, 17 Dec 2026). Imports also go through our
+    own modules that are not gated (a .py file under backend/ or tests/, such as
+    config/thresholds.py), so a gated file behind one of them is not missed. A module whose
+    imports can't be worked out reaches every gated file (the safe side)."""
+
+    def __init__(self, cfg, gated: list[str]):
+        self.gated = gated
+        self.roots = [BACKEND, BACKEND / cfg["paths"]["tests"]]
+        self._edges: dict[str, set[str]] = {}
+
+    def _local(self, names: set[str]) -> set[str]:
+        """Our own modules, not gated, that these names import (backend-relative paths)."""
+        found = set()
+        for n in names:
+            for root in self.roots:
+                p = root / (n.replace(".", "/") + ".py")
+                rel = p.relative_to(BACKEND).as_posix()
+                if p.is_file() and rel not in self.gated and not rel.startswith(("venv/", "gate/")):
+                    found.add(rel)
+        return found
+
+    def _next(self, names: set[str] | None) -> set[str]:
+        return set(self.gated) if names is None else _gated_imported(names, self.gated) | self._local(names)
+
+    def edges(self, module: str) -> set[str]:
+        if module not in self._edges:
+            self._edges[module] = self._next(_imports(BACKEND / module)) - {module}
+        return self._edges[module]
+
+    def reach(self, names: set[str] | None) -> tuple[set[str], set[str]] | None:
+        """(directly imported gated files, every gated file reached), or None if unknown."""
+        if names is None:
+            return None
+        first = self._next(names)
+        seen, todo = set(first), list(first)
+        while todo:
+            for h in self.edges(todo.pop()):
+                if h not in seen:
+                    seen.add(h)
+                    todo.append(h)
+        g = set(self.gated)
+        return first & g, seen & g
+
+
 def own_tests_first(cfg, gated: list[str]) -> dict[str, dict[str, list[str]]]:
     """Per gated file: its own test files first, then every other test file (Samy, 17 Dec 2026).
 
@@ -391,21 +464,11 @@ def own_tests_first(cfg, gated: list[str]) -> dict[str, dict[str, list[str]]]:
     inside each group. The rest keep the plain run's order. Same tests, same verdicts — a mutant
     that a test kills is only killed sooner, because -x stops at the first failure."""
     files = _collected_files(cfg)
-    direct_of = {g: _gated_imported(_imports(BACKEND / g), gated) - {g} for g in gated}
-    reach_of = {}
-    for g in gated:
-        seen, todo = set(), [g]
-        while todo:
-            for h in direct_of[todo.pop()]:
-                if h not in seen:
-                    seen.add(h)
-                    todo.append(h)
-        reach_of[g] = seen
+    imap = ImportMap(cfg, gated)
     tests = {}
     for t in files:
-        names = _imports(BACKEND / t)
-        direct = _gated_imported(names, gated)
-        tests[t] = (names is None, direct, direct.union(*(reach_of[d] for d in direct)))
+        r = imap.reach(_imports(BACKEND / t))
+        tests[t] = (True, set(gated), set(gated)) if r is None else (False, *r)
     order = {}
     for g in gated:
         unknown = sorted(t for t, (u, _, _) in tests.items() if u)
@@ -436,7 +499,7 @@ def _cr_config(module: str, cfg, path: pathlib.Path, command: str):
     path.write_text(
         f'[cosmic-ray]\nmodule-path = {json.dumps(module)}\ntimeout = {float(m["timeout_s"])}\n'
         f'excluded-modules = []\ntest-command = {json.dumps(command)}\n\n'
-        f'[cosmic-ray.distributor]\nname = "local"\n')
+        f'[cosmic-ray.distributor]\nname = "local"\n', encoding="utf-8")
 
 
 def _pending(db: pathlib.Path) -> int:
@@ -447,20 +510,72 @@ def _pending(db: pathlib.Path) -> int:
     return n
 
 
+# Shared test setup: a change to any of these mutates every gated file in the fast gate.
+PYTEST_CONFIG = {"pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini"}
+
+
+def _is_test_file(path: str, tests: str) -> bool:
+    """A test module (pytest's default naming) under tests/. Anything else there is shared setup."""
+    name = path.rsplit("/", 1)[-1]
+    return under(path, [tests]) and name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+
+
+def mutation_targets(cfg, ch, gated: list[str], speed: str) -> tuple[list[str], dict[str, list[str]], str]:
+    """The gated files to mutate, why each one, and why overall (Samy, 18 Dec 2026).
+
+    Full gate: every gated file. Fast gate: every changed gated file, plus every gated file a
+    changed test file reaches (ImportMap), read from the file now and from the base version, so a
+    deleted test file, or one that stops importing something, still mutates what it covered.
+    Every gated file when a changed test file's imports can't be worked out, or when conftest.py,
+    a pytest config file or any other file under tests/ that is not a test module changed."""
+    if speed == "full":
+        return gated, {g: ["full gate: every gated file"] for g in gated}, "full gate: every gated file"
+    tests = cfg["paths"]["tests"]
+    reasons = {g: (["changed"] if g in ch.files else []) for g in gated}
+    everything, test_changes = [], 0
+    imap = ImportMap(cfg, gated)
+    for f in ch.files:
+        name = f.rsplit("/", 1)[-1]
+        if name == "conftest.py" or f in PYTEST_CONFIG or (under(f, [tests]) and not _is_test_file(f, tests)):
+            everything.append(f"changed {f} (shared test setup)")
+            continue
+        if not _is_test_file(f, tests):
+            continue
+        test_changes += 1
+        exists = (BACKEND / f).exists()
+        before = ch.base_text(f)
+        state = "deleted" if not exists else ("new" if before is None else "changed")
+        texts = ([_read(BACKEND / f)] if exists else []) + ([before] if before is not None else [])
+        reached = set()
+        for text in texts:
+            r = imap.reach(_parse_imports(text))
+            if r is None:
+                everything.append(f"the imports of {state} {name} can't be worked out")
+                break
+            reached |= r[1]
+        else:
+            for g in sorted(reached):
+                reasons[g].append(f"reached by {state} {name}")
+    if everything:
+        why = "every gated file: " + "; ".join(everything)
+        return gated, {g: reasons[g] + [why] for g in gated}, why
+    targets = [g for g in gated if reasons[g]]
+    if targets:
+        why = "the changed gated files and the gated files the changed test files reach"
+    elif test_changes:
+        why = "a test file changed, but it reaches no gated file"
+    else:
+        why = "no gated file or test file changed"
+    return targets, {g: reasons[g] for g in targets}, why
+
+
 def check_mutation(cfg, ch, to_fix, baseline, speed):
     roots = cfg["paths"]["mutation"]
     gated = sorted(str(p.relative_to(BACKEND)).replace(os.sep, "/")
                    for r in roots for p in (BACKEND / r).rglob("*.py") if "__pycache__" not in p.parts)
-    tests_changed = any(under(f, [cfg["paths"]["tests"]]) for f in ch.files)
-    changed_src = [f for f in gated if f in ch.files]
-    if speed == "full":
-        targets, why = gated, "full gate: every gated file"
-    elif tests_changed:
-        targets, why = gated, "a test file changed: every gated file (a test-only change can weaken the tests)"
-    else:
-        targets, why = changed_src, "the changed gated files"
+    targets, reasons, why = mutation_targets(cfg, ch, gated, speed)
     if not targets:
-        return {"name": "mutation", "result": "pass", "files": [], "why": "no gated file or test file changed",
+        return {"name": "mutation", "result": "pass", "files": [], "why": why,
                 "killed": 0, "survived": 0, "timeout": 0, "score_pct": None}
     order = own_tests_first(cfg, gated)
     plain = _collected_ids(_test_command(cfg, [cfg["paths"]["tests"]]))
@@ -485,7 +600,7 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         r = sh([str(VENV_BIN / "cosmic-ray"), "init", "cr.toml", str(db)], cwd=base)
         if r.returncode != 0:
             return {"name": "mutation", "result": "error", "detail": f"cosmic-ray init failed for {module}: {r.stderr[-300:]}"}
-        sh([PY, "-I", str(BACKEND / "tools" / "cr_triage.py"), str(db), str(base), "--skip-annotations"])
+        sh([PY, "-I", *UTF8, str(BACKEND / "tools" / "cr_triage.py"), str(db), str(base), "--skip-annotations"])
         control = sh([str(VENV_BIN / "cosmic-ray"), "baseline", "cr.toml"], cwd=base)
         if control.returncode != 0:
             return {"name": "mutation", "result": "fail", "detail": f"the unmutated control failed for {module}: "
@@ -494,7 +609,7 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         if _pending(db) == 0:
             jobs.append((module, None, None, db, base))
             continue
-        sh([PY, "-I", str(BACKEND / "tools" / "cr_batch.py"), "split", str(db), str(n), str(work / f"{name}-batches")])
+        sh([PY, "-I", *UTF8, str(BACKEND / "tools" / "cr_batch.py"), "split", str(db), str(n), str(work / f"{name}-batches")])
         for i in range(1, n + 1):
             tree = work / f"{name}-tree-{i}"
             _copy_tree(tree)
@@ -526,13 +641,13 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         db = base / "session.sqlite"
         batches = sorted((work / f"{name}-batches").glob("batch-*.sqlite"))
         if batches:
-            sh([PY, "-I", str(BACKEND / "tools" / "cr_batch.py"), "merge", str(db), *map(str, batches)])
+            sh([PY, "-I", *UTF8, str(BACKEND / "tools" / "cr_batch.py"), "merge", str(db), *map(str, batches)])
         if _pending(db):
             return {"name": "mutation", "result": "error", "detail": f"{module}: {_pending(db)} mutants have no result"}
         js = base / "triage.json"
-        sh([PY, "-I", str(BACKEND / "tools" / "cr_triage.py"), str(db), str(base),
+        sh([PY, "-I", *UTF8, str(BACKEND / "tools" / "cr_triage.py"), str(db), str(base),
             "--exclusions", str(GATE / "exclusions.md"), "--json", str(js)])
-        d = json.loads(js.read_text())
+        d = json.loads(js.read_text(encoding="utf-8"))
         if not d["adds_up"]:
             return {"name": "mutation", "result": "error", "detail": f"{module}: killed + timed out + survived + "
                     f"type-hint + incompetent != generated ({d['killed']} + {d['timed_out']} + "
@@ -541,6 +656,7 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
                                               "excluded", "to_review", "incompetent", "score_raw_pct",
                                               "score_no_hints_pct", "score_no_excluded_pct")}
         per_file[module]["own_tests"] = order[module]["own"]
+        per_file[module]["mutated_because"] = reasons[module]
         incompetent += d["incompetent_mutants"]
         for k in totals:
             totals[k] += d[k]
@@ -624,7 +740,7 @@ def check_requirements(cfg, ch, to_fix):
     no_req, new_bad, new_units = [], [], []
     for f in sorted(tests_dir.glob("test_*.py")):
         rel = str(f.relative_to(BACKEND)).replace(os.sep, "/")
-        now = test_units(f.read_text())
+        now = test_units(f.read_text(encoding="utf-8"))
         old_src = ch.base_text(rel)
         old = set(test_units(old_src)) if old_src else set()
         for name, text in now.items():
@@ -654,8 +770,8 @@ def main() -> int:
     ap.add_argument("speed", choices=["fast", "full"])
     ap.add_argument("--base", help="compare against this ref (default: gate.toml [gate] base)")
     args = ap.parse_args()
-    cfg = tomllib.loads((GATE / "gate.toml").read_text())
-    baseline = json.loads((GATE / "baseline.json").read_text()) if (GATE / "baseline.json").exists() else {}
+    cfg = tomllib.loads((GATE / "gate.toml").read_text(encoding="utf-8"))
+    baseline = json.loads((GATE / "baseline.json").read_text(encoding="utf-8")) if (GATE / "baseline.json").exists() else {}
     OUT.mkdir(parents=True, exist_ok=True)
     started = time.time()
     try:
@@ -696,7 +812,7 @@ def main() -> int:
         "fast_gate_minutes": cfg["gate"]["fast_gate_minutes"],
         "checks": checks, "to_fix": to_fix,
     }
-    (OUT / "gate-report.json").write_text(json.dumps(report, indent=2))
+    (OUT / "gate-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     def summary(c):
         n = c["name"]
@@ -741,7 +857,8 @@ def main() -> int:
         for module, f in (c.get("per_file") or {}).items():
             print(f"{'':<32}{module}: killed {f['killed']}, timed out {f['timed_out']}, approved {f['excluded']}, "
                   f"new survivors {f['to_review']}, type-hint {f['type_hint']}, incompetent {f['incompetent']} "
-                  f"of {f['generated']}; own tests first: {', '.join(t.rsplit('/', 1)[-1] for t in f['own_tests'])}")
+                  f"of {f['generated']}; mutated: {'; '.join(f.get('mutated_because', []))}; "
+                  f"own tests first: {', '.join(t.rsplit('/', 1)[-1] for t in f['own_tests'])}")
     if to_fix:
         print(f"\nto fix ({len(to_fix)}):")
         for f in to_fix[:15]:
