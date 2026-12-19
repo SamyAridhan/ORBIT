@@ -5,7 +5,7 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 ## Now
 - **Stage:** 3, every task through the gate (from 8 Dec 2026).
 - **Task:** direction of travel (Block 2, before task 7; Chatty's brief, Samy's decisions of 17 and 19 Dec 2026). Branch `claude/vigilant-davinci-pzlic5` from `main` at `94accfc` (PR #15 merged, fetch-confirmed). Gate green locally on the 3rd try (9.51 min).
-- **Exact next action:** none. Samy reviews and merges the pull request; E-13 in `exclusions.md` matches nothing now (his row to remove).
+- **Exact next action:** none. Round 2 (T08 in both stretches) is pushed to PR #16; Samy merges. E-13 in `exclusions.md` matches nothing now; it goes at Stage 4 (Chatty).
 
 ## Direction of travel checklist (18 Dec 2026)
 - [x] `routes.json` `directions`: each path's outbound / return stretch; `load_directions` checks them; `DIRECTIONS` now in `campus_graph.py` (timetable and contract import it)
@@ -16,6 +16,8 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 - [x] TC157–TC160; the cross-book state machine covers direction books and the unknown book
 - [x] Gate: try 1 red (8 survivors, killed), try 2 green, try 3 green after killing E-13 (not equivalent, on `main` too)
 - [x] GATE-LOG rows; pull request; report. Stopped.
+- [x] CI on PR #16: green, 11.7 min (over the 10-min fast limit; accepted by Samy, 19 Dec 2026), then 9.75 min on `f21cf5a`
+- [x] Round 2 (Samy, 19 Dec 2026): T08 picks up going home, so weekday return is 7-14; timetable identical; survey: none both ways, 8 with no direction; gate green on the 1st try (8.75 min)
 
 ## UTF-8 mode and narrower mutation rule checklist (18 Dec 2026)
 - [x] UTF-8 mode: `PYTHONUTF8=1` on every run `gate/run` starts; `-X utf8` on the `-I` tool runs; child output and the gate's own source and report files read as UTF-8
