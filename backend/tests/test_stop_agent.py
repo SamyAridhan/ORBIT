@@ -1613,6 +1613,16 @@ def test_tc157_ktc_to_n24_is_return():
     assert books_holding(books, "ali") == [("ktc", "E", RET)]
 
 
+# TC157 (Samy, 19 Dec 2026): the bus picks people up at T08 on its way home, so a student at
+# T08 going to KDOJ or to T02 is in T08's return book; one at KDOJ going to T08, outbound.
+def test_tc157_t08_going_home_is_return():
+    books = _tap({}, "ali", SignalType.INITIAL, at(17, 0), "kdoj", stop_id="cluster_t08")
+    books = _tap(books, "bea", SignalType.INITIAL, at(17, 0), "cluster_t02", stop_id="cluster_t08")
+    books = _tap(books, "cai", SignalType.INITIAL, at(7, 0), "cluster_t08", stop_id="kdoj")
+    assert books_holding(books, "ali") == books_holding(books, "bea") == [("cluster_t08", "E", RET)]
+    assert books_holding(books, "cai") == [("kdoj", "E", OUT)]
+
+
 # TC157: a student at CP who changes their destination from T02 to KDOJ moves from the
 # outbound book to the return book in one step, with a fresh record (as in Task 8): they
 # started waiting for a homebound bus now. Never in both books.
@@ -1718,8 +1728,8 @@ def test_tc160_direction_unknown_is_counted_in_the_stops_numbers():
     assert state_from_book(books[CP_UNKNOWN], at(7, 2)).waiting_app == 1
     assert state_from_book(books[CP_UNKNOWN], at(7, 2)).direction is None
     assert state_from_book(books[CP_UNKNOWN], at(7, 2)).to_dict()["direction"] is None
-    t08 = _tap({}, "ali", SignalType.INITIAL, at(7, 0), "kdoj", stop_id="cluster_t08")
-    assert books_holding(t08, "ali") == [("cluster_t08", "E", None)]
+    n24 = _tap({}, "ali", SignalType.INITIAL, at(7, 0), "jalan_amal", stop_id="n24")
+    assert books_holding(n24, "ali") == [("n24", "E", None)]
 
 
 # TC160: a person in an unknown book is never recorded against a departure and never

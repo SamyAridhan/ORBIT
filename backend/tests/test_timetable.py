@@ -300,9 +300,9 @@ def _four_stop_routes(tmp_path):
 @pytest.mark.parametrize(("variant", "direction", "start", "end", "stretch"), [
     ("via_n24", "outbound", 0, 8, "0 to 7"),          # KDOJ -> T02 on the way home
     ("via_n24", "outbound", 0, 14, "0 to 7"),         # the whole cycle
-    ("via_n24", "return", 0, 14, "8 to 14"),
-    ("via_n24", "return", 7, 14, "8 to 14"),          # from T08: the loop is in no leg
-    ("via_jalan_amal", "return", 6, 9, "8 to 14"),    # T02 outbound to KTC going home
+    ("via_n24", "return", 0, 14, "7 to 14"),
+    ("via_n24", "return", 6, 14, "7 to 14"),          # from T02 on the way out
+    ("via_jalan_amal", "return", 6, 9, "7 to 14"),    # T02 outbound to KTC going home
     ("weekend_k9_10_via_n24", "outbound", 5, 7, "0 to 6"),   # KTC -> K9/10 -> KTC
     ("weekend_k9_10_via_n24", "return", 5, 12, "6 to 12"),
 ])
@@ -315,10 +315,11 @@ def test_direction_a_leg_that_crosses_the_turn_is_refused(tmp_path, variant, dir
         f"only from position {stretch}"]
 
 
-# R15, direction of travel: a leg exactly on its stretch, at either end, loads; at weekends both
-# legs hold K9/10, where the bus turns.
+# R15, direction of travel: a leg exactly on its stretch, at either end, loads; both legs hold
+# the stop where the bus turns (T08 on a weekday, K9/10 at weekends).
 @pytest.mark.parametrize(("variant", "direction", "start", "end"), [
     ("via_n24", "outbound", 0, 7), ("via_n24", "return", 8, 14), ("via_n24", "outbound", 3, 4),
+    ("via_n24", "return", 7, 14),          # from T08: in the return stretch too (Samy, 19 Dec 2026)
     ("weekend_k9_10_via_n24", "outbound", 0, 6), ("weekend_k9_10_via_n24", "return", 6, 12),
 ])
 def test_direction_a_leg_inside_its_stretch_loads(tmp_path, variant, direction, start, end):

@@ -485,8 +485,9 @@ def test_r15_build_graph_reads_the_named_corridor(tmp_path):
 # ---------------------------------------------------------------------------
 
 # Written out here independently of config/routes.json: on a weekday path KDOJ -> T08 (0-7)
-# is outbound and T02 -> KDOJ (8-14) return; at weekends both hold K9/10 (6).
-WEEKDAY_STRETCHES = {"outbound": (0, 7), "return": (8, 14)}
+# is outbound and T08 -> KDOJ (7-14) return: both hold T08, where the bus picks people up
+# going home before the loop to T02 (Samy, 19 Dec 2026); at weekends both hold K9/10 (6).
+WEEKDAY_STRETCHES = {"outbound": (0, 7), "return": (7, 14)}
 EXPECTED_STRETCHES = {v: WEEKDAY_STRETCHES for v in CLUSTER_PATHS} | {
     "weekend_k9_10_via_n24": {"outbound": (0, 6), "return": (6, 12)}}
 OUT, RET = "outbound", "return"
@@ -499,7 +500,8 @@ def _routes(tmp_path, paths, directions):
 
 
 # R15: where each path changes direction is data, read from the routes file, and the stretch
-# of each leg is the stops the timetable's legs run (outbound to T08, return from T02).
+# of each direction holds the stops its timetable legs run (outbound to T08, return from T02),
+# and the stop where the bus turns (T08, K9/10) is in both.
 def test_r15_where_each_path_changes_direction_is_read_from_the_routes_file():
     stretches = load_directions("E")
     assert stretches == EXPECTED_STRETCHES
@@ -507,7 +509,7 @@ def test_r15_where_each_path_changes_direction_is_read_from_the_routes_file():
     for variant, path in EXPECTED_PATHS.items():
         (o_lo, o_hi), (r_lo, r_hi) = stretches[variant][OUT], stretches[variant][RET]
         assert path[o_lo] == path[r_hi] == "kdoj"
-        assert path[o_hi] in {"cluster_t08", "kolej_9_10"} and path[r_lo] in {"cluster_t02", "kolej_9_10"}
+        assert path[o_hi] == path[r_lo] in {"cluster_t08", "kolej_9_10"}
 
 
 # R15: the loader reads whichever routes file it is given; a path may run one way only.
@@ -566,8 +568,8 @@ def test_r15_every_direction_problem_is_listed(tmp_path):
         "q: stretches {'outbound': [0, 1], 'return': [2, 2]} do not cover positions 0 to 2 in order"]
 
 
-# R15: the stretches may meet at the turning stop (K9/10 at weekends) or one position apart
-# (T08, then T02 after the loop): both cover the path.
+# R15: the stretches may meet at the turning stop (T08 on a weekday, K9/10 at weekends) or
+# start one position apart (a turn where the bus picks nobody up): both cover the path.
 @pytest.mark.parametrize("ret", [[1, 3], [2, 3]])
 def test_r15_stretches_meet_at_the_turn_or_one_after_it(tmp_path, ret):
     routes = _routes(tmp_path, {"p": ["a", "b", "c", "d"]}, {"p": {"outbound": [0, 1], "return": ret}})
@@ -594,6 +596,9 @@ P, S = load_paths("E"), load_directions("E")
     ("cluster_t02", "cluster_t08", OUT), ("cluster_t02", "ktc", RET),          # T02 is in both legs
     ("cp", "kolej_9_10", OUT), ("kolej_9_10", "kdoj", RET), ("kolej_9_10", "ktc", RET),  # weekend
     ("kdse", "cluster_t08", OUT),
+    # Samy, 19 Dec 2026: the bus picks people up at T08 going home, so T08 is in both legs.
+    ("cluster_t08", "kdoj", RET), ("cluster_t08", "cluster_t02", RET), ("kdoj", "cluster_t08", OUT),
+    ("cluster_t02", "cluster_t08", OUT), ("cluster_t08", "ktc", RET),
 ])
 def test_tc157_direction_from_stop_and_destination(stop, destination, direction):
     assert direction_of(P, S, stop, destination) == direction
@@ -601,10 +606,10 @@ def test_tc157_direction_from_stop_and_destination(stop, destination, direction)
 
 
 # TC160: no destination, or one that lies ahead on no path of the route from this stop, is
-# direction unknown: T08 ends the outbound stretch and is in no return one; N24 and Jalan
-# Amal are never on one path together; a stop off the route; the stop itself.
+# direction unknown: N24 and Jalan Amal are never on one path together, nor the Cluster and
+# K9/10; a stop off the route; the stop itself.
 @pytest.mark.parametrize(("stop", "destination"), [
-    ("cp", None), ("cluster_t08", "kdoj"), ("cluster_t08", "cluster_t02"), ("n24", "jalan_amal"),
+    ("cp", None), ("cluster_t08", "kolej_9_10"), ("n24", "jalan_amal"),
     ("cluster_t02", "kolej_9_10"), ("cp", "pku"), ("pku", "cp"), ("cp", "cp"), ("kdoj", "kdoj"),
 ])
 def test_tc160_direction_unknown(stop, destination):
@@ -613,20 +618,22 @@ def test_tc160_direction_unknown(stop, destination):
 
 
 # TC157, point 3: on today's Bus E data no stop and destination fit both directions; and the
-# full list of pairs with no direction, for Samy (every pair from T08, and the pairs that
-# need N24 and Jalan Amal, or the Cluster and K9/10, on one path).
+# full list of pairs with no direction, for Samy: the 8 that no one Bus E path serves (N24
+# and Jalan Amal, or the Cluster or Jalan Amal and K9/10, on one path). Round 2 (Samy, 19 Dec
+# 2026): T08 is in the return stretch too, so the 9 pairs from T08 but T08 -> K9/10 now have
+# a direction. N24 -> K9/10 has one too: the weekend path runs N24, KTC, K9/10.
 def test_tc157_no_pair_fits_both_ways_on_todays_data_and_the_unknown_pairs():
     assert both_ways_pairs(P, S) == []
     stops = sorted({s for path in P.values() for s in path})
     unknown = [(a, b) for a in stops for b in stops if a != b and direction_of(P, S, a, b) is None]
     assert unknown == [
-        ("cluster_t02", "kolej_9_10"),
-        *[("cluster_t08", b) for b in stops if b != "cluster_t08"],
+        ("cluster_t02", "kolej_9_10"), ("cluster_t08", "kolej_9_10"),
         ("jalan_amal", "kolej_9_10"), ("jalan_amal", "n24"),
         ("kolej_9_10", "cluster_t02"), ("kolej_9_10", "cluster_t08"), ("kolej_9_10", "jalan_amal"),
         ("n24", "jalan_amal"),
     ]
-    assert len(stops) * (len(stops) - 1) - len(unknown) == 74
+    assert len(stops) * (len(stops) - 1) - len(unknown) == 82
+    assert direction_of(P, S, "n24", "kolej_9_10") == OUT
 
 
 # TC157, point 3: where both directions fit, nothing is picked silently: the lookup refuses
@@ -687,13 +694,34 @@ def test_tc159_eta_to_the_visit_in_the_asked_direction():
     assert get_eta(G, VIA_N24, 0, "cluster_t02", direction=RET, stretches=s) == 29
     assert get_eta(G, VIA_N24, 0, "ktc", direction=OUT, stretches=s) == 19
     assert get_eta(G, VIA_N24, 0, "ktc", direction=RET, stretches=s) == 33
-    assert get_eta(G, VIA_N24, 0, "cluster_t08", direction=RET, stretches=s) is None   # never going home
     assert get_eta(G, VIA_N24, 5, "klg", direction=OUT, stretches=s) is None   # behind the bus
     assert get_eta(G, VIA_N24, 7, "cluster_t08", direction=OUT, stretches=s) == 0   # at it, last stop
     assert get_eta(G, VIA_N24, 14, "kdoj", direction=RET, stretches=s) == 0
     weekend = load_directions("E")["weekend_k9_10_via_n24"]
     for direction in (OUT, RET):                                     # K9/10 is in both legs
         assert get_eta(G, WEEKEND, 6, "kolej_9_10", direction=direction, stretches=weekend) == 0
+
+
+# TC159 (Samy, 19 Dec 2026): the bus picks people up at T08 going home. A bus on its way out,
+# before T08, gives an arrival time at T08 for someone going home; a bus already past T08 (on
+# the return, from T02 on) gives none. Via N24 from KDOJ T08 is 26 min, from KTC 7, from
+# T02 outbound 3; at T08 itself 0, either way.
+def test_tc159_t08_going_home_is_ahead_of_a_bus_still_on_its_way_out():
+    G = build_corridor_e_graph()
+    for variant in CLUSTER_PATHS:
+        path, s = EXPECTED_PATHS[variant], EXPECTED_STRETCHES[variant]
+        t08 = path.index("cluster_t08")
+        for at in range(t08 + 1):
+            going_home = get_eta(G, path, at, "cluster_t08", direction=RET, stretches=s)
+            assert going_home == get_eta(G, path, at, "cluster_t08", direction=OUT, stretches=s)
+            assert going_home == _plain_travel_time(path, at, t08)
+        for at in range(t08 + 1, len(path)):
+            assert get_eta(G, path, at, "cluster_t08", direction=RET, stretches=s) is None
+    s = WEEKDAY_STRETCHES
+    assert [get_eta(G, VIA_N24, at, "cluster_t08", direction=RET, stretches=s) for at in (0, 5, 6, 7)] == [
+        26, 7, 3, 0]
+    assert get_eta(G, VIA_N24, 8, "cluster_t08", direction=RET, stretches=s) is None   # T02, going home
+    assert get_eta(G, VIA_N24, 7, "kdoj", direction=RET, stretches=s) == 26           # T08 -> KDOJ
 
 
 # TC159: the direction still honours calls_at (an E5 never stops at KLG, either way).

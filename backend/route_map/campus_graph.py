@@ -148,8 +148,9 @@ def load_directions(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[s
 
     Read from the routes file's ``directions``: per path, the stretch of positions (first and
     last, both included) for each direction it runs. On a weekday Bus E path ``outbound`` is
-    0-7 (KDOJ -> T08) and ``return`` 8-14 (T02 -> KDOJ); at weekends both hold K9/10
-    (position 6), where the bus turns.
+    0-7 (KDOJ -> T08) and ``return`` 7-14 (T08 -> KDOJ): both hold T08, where the bus turns
+    and picks people up going home before the loop to T02 (Samy, 19 Dec 2026); at weekends
+    both hold K9/10 (position 6) in the same way.
 
     Raises ``ValueError``, listing every problem, when a path has no ``directions``, an entry
     names a path that does not exist, a direction is not one of :data:`DIRECTIONS`, or the
@@ -193,8 +194,7 @@ def directions_between(
     that direction's stretch. Direction of travel (module 02).
 
     Empty when there is none: no destination, or one that lies ahead on no path from this
-    stop (an E bus at T08 is at the end of its outbound stretch, and T08 is in no return
-    stretch, so nothing lies ahead of T08).
+    stop (N24 and Jalan Amal are never on one Bus E path, so neither lies ahead of the other).
     """
     found = set()
     for name, path in paths.items():
