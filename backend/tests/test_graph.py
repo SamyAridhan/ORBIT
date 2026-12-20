@@ -3,7 +3,10 @@ Task 2 (the ETA rule: plain travel times, never shortened by a queue; R13, TC136
 Block 2 Task 3 (Bus E's second path; the ETA follows the bus's own stop list; TC137) and
 Block 2 Task 4 (the return leg: each path is one full cycle; travel times in
 config/routes.json, R15) and
-Block 2 Task 5 (E5 calls at fewer stops than they drive past; E1's weekend path; S2).
+Block 2 Task 5 (E5 calls at fewer stops than they drive past; E1's weekend path; S2) and
+direction of travel (Samy, 17 Dec 2026: where each path changes direction is data, R15; a
+student's direction from their stop and destination, TC157, TC160; ETA within a direction,
+TC159).
 
 Unified suite: the trunk's structural/ETA tests plus the parallel rebuild's extra
 coverage (absent-node ETA, direct T02->T08 edge).
@@ -19,10 +22,16 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from route_map.campus_graph import (
+    DIRECTIONS,
+    both_ways_pairs,
     build_corridor_e_graph,
     build_graph,
+    direction_finder,
+    direction_of,
+    directions_between,
     get_eta,
     load_calls_at,
+    load_directions,
     load_edges,
     load_paths,
     minutes_along,
@@ -467,3 +476,285 @@ def test_r15_build_graph_reads_the_named_corridor(tmp_path):
     G = build_graph("B", routes)
     assert dict(G.edges) == {("kp", "kolej_9_10"): {"base_time": 5}}
     assert set(build_graph("E").edges) == set(build_corridor_e_graph().edges)
+
+
+
+# ---------------------------------------------------------------------------
+# Direction of travel (Samy, 17 Dec 2026): one stop ID per place; the direction comes from
+# the destination the student picked. Words: the timetable's, outbound / return.
+# ---------------------------------------------------------------------------
+
+# Written out here independently of config/routes.json: on a weekday path KDOJ -> T08 (0-7)
+# is outbound and T08 -> KDOJ (7-14) return: both hold T08, where the bus picks people up
+# going home before the loop to T02 (Samy, 19 Dec 2026); at weekends both hold K9/10 (6).
+WEEKDAY_STRETCHES = {"outbound": (0, 7), "return": (7, 14)}
+EXPECTED_STRETCHES = {v: WEEKDAY_STRETCHES for v in CLUSTER_PATHS} | {
+    "weekend_k9_10_via_n24": {"outbound": (0, 6), "return": (6, 12)}}
+OUT, RET = "outbound", "return"
+
+
+def _routes(tmp_path, paths, directions):
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps({"_about": "test", "E": {"paths": paths, "directions": directions}}))
+    return routes
+
+
+# R15: where each path changes direction is data, read from the routes file, and the stretch
+# of each direction holds the stops its timetable legs run (outbound to T08, return from T02),
+# and the stop where the bus turns (T08, K9/10) is in both.
+def test_r15_where_each_path_changes_direction_is_read_from_the_routes_file():
+    stretches = load_directions("E")
+    assert stretches == EXPECTED_STRETCHES
+    assert DIRECTIONS == (OUT, RET)
+    for variant, path in EXPECTED_PATHS.items():
+        (o_lo, o_hi), (r_lo, r_hi) = stretches[variant][OUT], stretches[variant][RET]
+        assert path[o_lo] == path[r_hi] == "kdoj"
+        assert path[o_hi] == path[r_lo] in {"cluster_t08", "kolej_9_10"}
+
+
+# R15: the loader reads whichever routes file it is given; a path may run one way only.
+def test_r15_load_directions_reads_the_given_file(tmp_path):
+    routes = _routes(tmp_path, {"x": ["a", "b", "c"]}, {"x": {"return": [0, 2]}})
+    assert load_directions("E", routes) == {"x": {"return": (0, 2)}}
+
+
+# R15: a routes file whose directions are wrong is refused, every problem listed: a path with
+# none, an entry for no path, a word that is not a direction, stretches that leave a gap,
+# overlap by more than the turning stop, miss either end, or run backwards.
+@pytest.mark.parametrize(("directions", "problem"), [
+    ({}, "p has no directions"),
+    ({"p": {"outbound": [0, 3]}, "zz": {"outbound": [0, 1]}}, "directions names zz, which is not a path"),
+    ({"p": {}}, "p: directions [] are not some of outbound, return"),
+    ({"p": {"outbound": [0, 1], "inbound": [2, 3]}},
+     "p: directions ['inbound', 'outbound'] are not some of outbound, return"),
+    ({"p": {"outbound": [0, 1], "return": [3, 3]}},
+     "p: stretches {'outbound': [0, 1], 'return': [3, 3]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, 1], "return": [3, 4]}},
+     "p: stretches {'outbound': [0, 1], 'return': [3, 4]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, 2], "return": [1, 3]}},
+     "p: stretches {'outbound': [0, 2], 'return': [1, 3]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [1, 2], "return": [2, 3]}},
+     "p: stretches {'outbound': [1, 2], 'return': [2, 3]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, 1], "return": [1, 2]}},
+     "p: stretches {'outbound': [0, 1], 'return': [1, 2]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, 0], "return": [0, 3]}},
+     "p: stretches {'outbound': [0, 0], 'return': [0, 3]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, 3], "return": [3, 3]}},
+     "p: stretches {'outbound': [0, 3], 'return': [3, 3]} do not cover positions 0 to 3 in order"),
+    # Gate try 1 survivors (campus_graph.py:179-180): a stretch before the first position, past
+    # the last, and one that runs backwards but otherwise tiles the path.
+    ({"p": {"outbound": [-1, 1], "return": [2, 3]}},
+     "p: stretches {'outbound': [-1, 1], 'return': [2, 3]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, 1], "return": [2, 4]}},
+     "p: stretches {'outbound': [0, 1], 'return': [2, 4]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, -1], "return": [0, 3]}},
+     "p: stretches {'outbound': [0, -1], 'return': [0, 3]} do not cover positions 0 to 3 in order"),
+])
+def test_r15_wrong_directions_are_refused(tmp_path, directions, problem):
+    routes = _routes(tmp_path, {"p": ["a", "b", "c", "d"]}, directions)
+    with pytest.raises(ValueError) as caught:
+        load_directions("E", routes)
+    assert str(caught.value).splitlines() == [problem]
+
+
+# R15: every problem is listed at once, not just the first.
+def test_r15_every_direction_problem_is_listed(tmp_path):
+    routes = _routes(tmp_path, {"p": ["a", "b"], "q": ["a", "b", "c"]},
+                     {"q": {"outbound": [0, 1], "return": [2, 2]}, "zz": {}})
+    with pytest.raises(ValueError) as caught:
+        load_directions("E", routes)
+    assert str(caught.value).splitlines() == [
+        "directions names zz, which is not a path", "p has no directions",
+        "q: stretches {'outbound': [0, 1], 'return': [2, 2]} do not cover positions 0 to 2 in order"]
+
+
+# R15: the stretches may meet at the turning stop (T08 on a weekday, K9/10 at weekends) or
+# start one position apart (a turn where the bus picks nobody up): both cover the path.
+@pytest.mark.parametrize("ret", [[1, 3], [2, 3]])
+def test_r15_stretches_meet_at_the_turn_or_one_after_it(tmp_path, ret):
+    routes = _routes(tmp_path, {"p": ["a", "b", "c", "d"]}, {"p": {"outbound": [0, 1], "return": ret}})
+    assert load_directions("E", routes)["p"][RET] == tuple(ret)
+
+
+# R15: a long path's last position is compared by value (gate try 1 survivor,
+# campus_graph.py:179 `!=` -> `is not`: CPython shares small whole numbers, so only a path
+# past 256 stops tells them apart).
+def test_r15_a_long_path_ending_at_its_last_position_loads(tmp_path):
+    stops = [f"s{i}" for i in range(300)]
+    routes = _routes(tmp_path, {"p": stops}, {"p": {"outbound": [0, 150], "return": [151, 299]}})
+    assert load_directions("E", routes)["p"] == {"outbound": (0, 150), "return": (151, 299)}
+
+
+P, S = load_paths("E"), load_directions("E")
+
+
+# TC157: the direction comes from the destination the student picked, on the stop's own
+# route: CP -> T02 is outbound, CP -> KDOJ is return, KTC -> N24 is return (module 02).
+@pytest.mark.parametrize(("stop", "destination", "direction"), [
+    ("cp", "cluster_t02", OUT), ("cp", "kdoj", RET), ("ktc", "n24", RET),
+    ("kdoj", "klg", OUT), ("klg", "kdoj", RET), ("cp", "jalan_amal", OUT), ("jalan_amal", "cp", RET),
+    ("cluster_t02", "cluster_t08", OUT), ("cluster_t02", "ktc", RET),          # T02 is in both legs
+    ("cp", "kolej_9_10", OUT), ("kolej_9_10", "kdoj", RET), ("kolej_9_10", "ktc", RET),  # weekend
+    ("kdse", "cluster_t08", OUT),
+    # Samy, 19 Dec 2026: the bus picks people up at T08 going home, so T08 is in both legs.
+    ("cluster_t08", "kdoj", RET), ("cluster_t08", "cluster_t02", RET), ("kdoj", "cluster_t08", OUT),
+    ("cluster_t02", "cluster_t08", OUT), ("cluster_t08", "ktc", RET),
+])
+def test_tc157_direction_from_stop_and_destination(stop, destination, direction):
+    assert direction_of(P, S, stop, destination) == direction
+    assert directions_between(P, S, stop, destination) == {direction}
+
+
+# TC160: no destination, or one that lies ahead on no path of the route from this stop, is
+# direction unknown: N24 and Jalan Amal are never on one path together, nor the Cluster and
+# K9/10; a stop off the route; the stop itself.
+@pytest.mark.parametrize(("stop", "destination"), [
+    ("cp", None), ("cluster_t08", "kolej_9_10"), ("n24", "jalan_amal"),
+    ("cluster_t02", "kolej_9_10"), ("cp", "pku"), ("pku", "cp"), ("cp", "cp"), ("kdoj", "kdoj"),
+])
+def test_tc160_direction_unknown(stop, destination):
+    assert direction_of(P, S, stop, destination) is None
+    assert directions_between(P, S, stop, destination) == frozenset()
+
+
+# TC157, point 3: on today's Bus E data no stop and destination fit both directions; and the
+# full list of pairs with no direction, for Samy: the 8 that no one Bus E path serves (N24
+# and Jalan Amal, or the Cluster or Jalan Amal and K9/10, on one path). Round 2 (Samy, 19 Dec
+# 2026): T08 is in the return stretch too, so the 9 pairs from T08 but T08 -> K9/10 now have
+# a direction. N24 -> K9/10 has one too: the weekend path runs N24, KTC, K9/10.
+def test_tc157_no_pair_fits_both_ways_on_todays_data_and_the_unknown_pairs():
+    assert both_ways_pairs(P, S) == []
+    stops = sorted({s for path in P.values() for s in path})
+    unknown = [(a, b) for a in stops for b in stops if a != b and direction_of(P, S, a, b) is None]
+    assert unknown == [
+        ("cluster_t02", "kolej_9_10"), ("cluster_t08", "kolej_9_10"),
+        ("jalan_amal", "kolej_9_10"), ("jalan_amal", "n24"),
+        ("kolej_9_10", "cluster_t02"), ("kolej_9_10", "cluster_t08"), ("kolej_9_10", "jalan_amal"),
+        ("n24", "jalan_amal"),
+    ]
+    assert len(stops) * (len(stops) - 1) - len(unknown) == 82
+    assert direction_of(P, S, "n24", "kolej_9_10") == OUT
+
+
+# TC157, point 3: where both directions fit, nothing is picked silently: the lookup refuses
+# and both_ways_pairs lists the pair (here a path that passes b twice, once each way).
+def test_tc157_both_directions_fitting_is_never_picked_silently(tmp_path):
+    paths = {"p": ("a", "b", "c", "b", "a")}
+    stretches = {"p": {OUT: (0, 2), RET: (2, 4)}}
+    assert directions_between(paths, stretches, "b", "c") == {OUT}
+    assert directions_between(paths, stretches, "c", "a") == {RET}
+    two_paths = {"p": ("a", "b", "c"), "q": ("a", "b", "c")}
+    both = {"p": {OUT: (0, 2)}, "q": {RET: (0, 2)}}
+    assert both_ways_pairs(two_paths, both) == [("a", "b"), ("a", "c"), ("b", "c")]
+    with pytest.raises(ValueError, match="a -> c lies ahead in both directions"):
+        direction_of(two_paths, both, "a", "c")
+    assert direction_of(two_paths, both, "c", "a") is None
+
+
+# TC157: a stop visited twice inside one stretch: any later visit of the destination counts.
+def test_tc157_a_stop_twice_in_a_stretch_uses_its_first_visit():
+    paths = {"p": ("a", "b", "a", "c")}
+    assert direction_of(paths, {"p": {OUT: (0, 3)}}, "a", "b") == OUT
+    assert direction_of(paths, {"p": {OUT: (1, 3)}}, "a", "b") is None      # b is before this a
+    assert direction_of(paths, {"p": {OUT: (0, 2)}}, "a", "c") is None      # c is past the stretch
+
+
+# TC157: the lookup the Stop Agent's caller passes in, built once from the routes file. A
+# route the file does not have (no route data yet) is direction unknown.
+def test_tc157_direction_finder_reads_the_routes_file(tmp_path):
+    find = direction_finder()
+    assert find("E", "cp", "cluster_t02") == OUT and find("E", "cp", "kdoj") == RET
+    assert find("E", "cp", None) is None and find("B", "cp", "kdoj") is None
+    routes = _routes(tmp_path, {"x": ["a", "b", "c"]}, {"x": {"return": [0, 2]}})
+    assert direction_finder(routes)("E", "a", "c") == RET
+    assert direction_finder(routes)("_about", "a", "c") is None
+
+
+# TC159: get_eta takes an optional direction: only a visit of the target inside that
+# direction's stretch counts. An E2 on its way home asked for KLG outbound has no ETA: its
+# next KLG visit is going home. Asked for KLG going home, or with no direction, it is 9 min
+# (CP -> KDSE 6 + KDSE -> KLG 3), exactly as before.
+def test_tc159_an_e2_going_home_has_no_eta_for_klg_outbound():
+    G, path = build_corridor_e_graph(), VIA_JALAN_AMAL
+    cp_home = 11
+    assert path[cp_home] == "cp"
+    stretches = load_directions("E")["via_jalan_amal"]
+    assert get_eta(G, path, cp_home, "klg", direction=OUT, stretches=stretches) is None
+    assert get_eta(G, path, cp_home, "klg", direction=RET, stretches=stretches) == 9
+    assert get_eta(G, path, cp_home, "klg") == 9
+
+
+# TC159: a bus on its way out asked for a stop going home is timed to the return visit, past
+# the one still ahead outbound; asked outbound, to the outbound one. From KDOJ: T02 outbound
+# is 23 min, T02 going home 29 (via T08 and the loop); KTC outbound 19, going home 33.
+def test_tc159_eta_to_the_visit_in_the_asked_direction():
+    G = build_corridor_e_graph()
+    s = WEEKDAY_STRETCHES
+    assert get_eta(G, VIA_N24, 0, "cluster_t02", direction=OUT, stretches=s) == 23
+    assert get_eta(G, VIA_N24, 0, "cluster_t02", direction=RET, stretches=s) == 29
+    assert get_eta(G, VIA_N24, 0, "ktc", direction=OUT, stretches=s) == 19
+    assert get_eta(G, VIA_N24, 0, "ktc", direction=RET, stretches=s) == 33
+    assert get_eta(G, VIA_N24, 5, "klg", direction=OUT, stretches=s) is None   # behind the bus
+    assert get_eta(G, VIA_N24, 7, "cluster_t08", direction=OUT, stretches=s) == 0   # at it, last stop
+    assert get_eta(G, VIA_N24, 14, "kdoj", direction=RET, stretches=s) == 0
+    weekend = load_directions("E")["weekend_k9_10_via_n24"]
+    for direction in (OUT, RET):                                     # K9/10 is in both legs
+        assert get_eta(G, WEEKEND, 6, "kolej_9_10", direction=direction, stretches=weekend) == 0
+
+
+# TC159 (Samy, 19 Dec 2026): the bus picks people up at T08 going home. A bus on its way out,
+# before T08, gives an arrival time at T08 for someone going home; a bus already past T08 (on
+# the return, from T02 on) gives none. Via N24 from KDOJ T08 is 26 min, from KTC 7, from
+# T02 outbound 3; at T08 itself 0, either way.
+def test_tc159_t08_going_home_is_ahead_of_a_bus_still_on_its_way_out():
+    G = build_corridor_e_graph()
+    for variant in CLUSTER_PATHS:
+        path, s = EXPECTED_PATHS[variant], EXPECTED_STRETCHES[variant]
+        t08 = path.index("cluster_t08")
+        for at in range(t08 + 1):
+            going_home = get_eta(G, path, at, "cluster_t08", direction=RET, stretches=s)
+            assert going_home == get_eta(G, path, at, "cluster_t08", direction=OUT, stretches=s)
+            assert going_home == _plain_travel_time(path, at, t08)
+        for at in range(t08 + 1, len(path)):
+            assert get_eta(G, path, at, "cluster_t08", direction=RET, stretches=s) is None
+    s = WEEKDAY_STRETCHES
+    assert [get_eta(G, VIA_N24, at, "cluster_t08", direction=RET, stretches=s) for at in (0, 5, 6, 7)] == [
+        26, 7, 3, 0]
+    assert get_eta(G, VIA_N24, 8, "cluster_t08", direction=RET, stretches=s) is None   # T02, going home
+    assert get_eta(G, VIA_N24, 7, "kdoj", direction=RET, stretches=s) == 26           # T08 -> KDOJ
+
+
+# TC159: the direction still honours calls_at (an E5 never stops at KLG, either way).
+def test_tc159_direction_and_calls_at_together():
+    G, path = build_corridor_e_graph(), EXPECTED_PATHS["via_n24_kdoj_only"]
+    calls = frozenset(KDOJ_ONLY_CALLS["via_n24_kdoj_only"])
+    assert get_eta(G, path, 0, "klg", calls, direction=RET, stretches=WEEKDAY_STRETCHES) is None
+    assert get_eta(G, path, 0, "kdoj", calls, direction=RET, stretches=WEEKDAY_STRETCHES) == 52
+
+
+# TC159: a direction without this path's stretches, or one they don't have, is the caller's
+# mistake, not "no ETA".
+@pytest.mark.parametrize(("direction", "stretches"), [
+    (OUT, None), (RET, {OUT: (0, 7)}), ("inbound", WEEKDAY_STRETCHES)])
+def test_tc159_a_direction_needs_its_stretch(direction, stretches):
+    with pytest.raises(ValueError, match=f"no {direction} stretch"):
+        get_eta(build_corridor_e_graph(), VIA_N24, 0, "cp", direction=direction, stretches=stretches)
+
+
+# TC159 (property): with a direction the ETA is the time to the first visit of the target at
+# or after the bus and inside that direction's stretch; None if there is none. Directions
+# are keyword-only, so no caller can pass one in calls_at's place.
+@given(variant=st.sampled_from(sorted(EXPECTED_PATHS)), direction=st.sampled_from(DIRECTIONS),
+       data=st.data())
+def test_tc159_eta_within_a_direction_is_the_first_visit_in_its_stretch(variant, direction, data):
+    path, stretch = EXPECTED_PATHS[variant], EXPECTED_STRETCHES[variant]
+    lo, hi = stretch[direction]
+    at = data.draw(st.integers(0, len(path) - 1), label="at")
+    target = data.draw(st.sampled_from(sorted(set(path))), label="target")
+    visits = [j for j in range(at, len(path)) if path[j] == target and lo <= j <= hi]
+    expected = _plain_travel_time(path, at, visits[0]) if visits else None
+    G = build_corridor_e_graph()
+    assert get_eta(G, path, at, target, direction=direction, stretches=stretch) == expected
+    assert get_eta(G, path, at, target, None, direction=None, stretches=stretch) == get_eta(G, path, at, target)
+    with pytest.raises(TypeError):
+        get_eta(G, path, at, target, None, direction)  # type: ignore[misc]

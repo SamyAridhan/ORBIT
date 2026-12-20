@@ -34,6 +34,16 @@ Block 1 state of this module:
             collection of books (a signal for a different stop or route moves
             the person), remove_token, books_holding.                 TC109, TC156
 
+Direction of travel (Block 2, Samy's decision of 17 Dec 2026; module 02): one stop
+ID per place, the direction comes from the destination the student picked. A book
+is one stop, one route and one direction: its key is (stop_id, corridor_id,
+direction), direction ``outbound`` / ``return`` (the timetable's words) or ``None``,
+direction unknown, which is a book of its own. apply_signal_anywhere asks the route
+map's lookup (passed in) for the direction, so a change of destination at the same
+stop moves the person between direction books. A departure is recorded only in the
+book of its own direction, never in an unknown book. A person in an unknown book is
+counted (stop_totals) and gets no ``expected``; nothing else.  TC157, TC158, TC160
+
 The second flagging layer (Isolation Forest) is Block 11. Where the collection of
 books lives at run time, and MQTT publishing, are Blocks 5/6.
 
@@ -48,7 +58,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import Enum, IntEnum
 from types import MappingProxyType
-from typing import Any
+from typing import Any, NamedTuple
 
 from config.thresholds import (
     SIGNAL_EXPIRY,
@@ -56,6 +66,7 @@ from config.thresholds import (
     STRANGE_COUNT_MULTIPLIER,
 )
 from contracts.departure import DepartureFacts, DepartureSnapshot
+from route_map.campus_graph import DIRECTIONS, DirectionLookup
 
 # ---------------------------------------------------------------------------
 # Task 1 — demand level (a colour, nothing more)
@@ -163,10 +174,16 @@ def is_strange_count(
     return count >= minimum and count > multiplier * expected
 
 
-def _rule_flag(stop_id: str, count: int, expected: int | None) -> bool:
-    """:func:`is_strange_count` for a stop, with Rule 3 applied first: CP and Jalan
-    Amal have no ``expected``, so the rule never flags there."""
-    return is_strange_count(count, expected if produces_expected(stop_id) else None)
+def _expected_for(stop_id: str, direction: str | None, expected: int | None) -> int | None:
+    """The ``expected`` a book may carry: none at CP and Jalan Amal (Rule 3), and none in
+    a direction-unknown book (TC160): ORBIT doesn't know which bus they want."""
+    return expected if direction is not None and produces_expected(stop_id) else None
+
+
+def _rule_flag(stop_id: str, direction: str | None, count: int, expected: int | None) -> bool:
+    """:func:`is_strange_count` for a book, with :func:`_expected_for` applied first: where
+    there is no ``expected`` (CP, Jalan Amal, direction unknown) the rule never flags."""
+    return is_strange_count(count, _expected_for(stop_id, direction, expected))
 
 
 # ---------------------------------------------------------------------------
@@ -184,11 +201,14 @@ class StopState:
 
     Attributes:
         stop_id, corridor_id: which stop, for which route.
+        direction: which way: ``outbound``, ``return``, or ``None`` for the people at this
+            stop whose direction is unknown (TC160).
         waiting_app: students who picked this route here in the app and haven't boarded.
         left_behind: total of ``left_behind_by_departure`` (the overflow trigger's half).
         left_behind_by_departure: ``{departure_id: count}`` — a "still waiting" tap
             attaches to the most recent departure of this route from this stop.
-        expected: schedule-based estimate; ``None`` at CP and Jalan Amal. Never a trigger.
+        expected: schedule-based estimate; ``None`` at CP and Jalan Amal, and when the
+            direction is unknown. Never a trigger.
         estimated_total: ``waiting_app`` scaled by the learned app share; ``None`` until
             the share is known (R12).
         app_share: learned share of riders here who use the app; ``None`` until learned.
@@ -200,6 +220,7 @@ class StopState:
 
     stop_id: str
     corridor_id: str
+    direction: str | None
     waiting_app: int
     left_behind: int
     left_behind_by_departure: Mapping[str, int]
@@ -219,6 +240,7 @@ class StopState:
         return {
             "stop_id": self.stop_id,
             "corridor_id": self.corridor_id,
+            "direction": self.direction,
             "waiting_app": self.waiting_app,
             "left_behind": self.left_behind,
             "left_behind_by_departure": dict(self.left_behind_by_departure),
@@ -238,6 +260,7 @@ def build_stop_state(
     corridor_id: str,
     waiting_app: int = 0,
     *,
+    direction: str | None,
     left_behind_by_departure: Mapping[str, int] | None = None,
     expected: int | None = None,
     estimated_total: int | None = None,
@@ -256,7 +279,10 @@ def build_stop_state(
     - ``left_behind`` = sum of ``left_behind_by_departure``.
     - Rule 3: for CP and Jalan Amal ``expected`` is forced to ``None`` whatever the
       caller passed — this builder is the one place the Stop Agent produces its state,
-      so the rule is enforced here rather than in every caller.
+      so the rule is enforced here rather than in every caller. The same for a
+      ``direction`` of ``None`` (direction unknown, TC160): no ``expected``, so the rule
+      layer never flags those people. ``direction`` has no default: every caller says
+      which book the state is for.
     - ``flagged`` = the caller's ``flagged`` (another layer already flagged it — the
       Isolation Forest, Block 11) **or** the rule layer, :func:`is_strange_count` of
       ``waiting_app`` against ``expected`` after Rule 3 (Task 7, TC105). The count is
@@ -283,14 +309,15 @@ def build_stop_state(
     return StopState(
         stop_id=stop_id,
         corridor_id=corridor_id,
+        direction=direction,
         waiting_app=waiting_app,
         left_behind=sum(by_departure.values()),
         left_behind_by_departure=MappingProxyType(by_departure),
-        expected=expected if produces_expected(stop_id) else None,
+        expected=_expected_for(stop_id, direction, expected),
         estimated_total=estimated_total,
         app_share=app_share,
         level=classify_demand(best_count),
-        flagged=flagged or _rule_flag(stop_id, waiting_app, expected),
+        flagged=flagged or _rule_flag(stop_id, direction, waiting_app, expected),
         last_bus_visit_time=last_bus_visit_time,
     )
 
@@ -374,9 +401,15 @@ def _empty_mapping() -> Mapping[str, Any]:
 
 @dataclass(frozen=True)
 class SignalBook:
-    """Everything one Stop Agent (one stop, one route) remembers. Immutable.
+    """Everything one Stop Agent (one stop, one route, one direction) remembers. Immutable.
 
     Attributes:
+        stop_id, corridor_id: which stop, for which route.
+        direction: ``outbound`` or ``return`` (:data:`~route_map.campus_graph.DIRECTIONS`),
+            or ``None``: the book of the people here whose direction is unknown (no
+            destination, or one that lies ahead on no path of this route from here).
+            Such a book never records a departure, so it never confirms an overflow
+            (TC160).
         records: read-only ``token -> SignalRecord``. The live state: who is here.
         departures: read-only ``departure_id -> DepartureSnapshot``. A short history
             of recent departures — what the attach rule looks through, and where the
@@ -392,14 +425,24 @@ class SignalBook:
 
     stop_id: str
     corridor_id: str
+    direction: str | None
     records: Mapping[str, SignalRecord]
     departures: Mapping[str, DepartureSnapshot] = field(default_factory=_empty_mapping)
     last_departure_at: datetime | None = None
 
 
-def new_signal_book(stop_id: str, corridor_id: str) -> SignalBook:
-    """An empty book for ``stop_id`` on route ``corridor_id``."""
-    return SignalBook(stop_id=stop_id, corridor_id=corridor_id, records=MappingProxyType({}))
+def new_signal_book(stop_id: str, corridor_id: str, direction: str | None) -> SignalBook:
+    """An empty book for ``stop_id`` on route ``corridor_id`` going ``direction``
+    (``None``: direction unknown). No default: every caller says which book.
+
+    Raises:
+        ValueError: on a direction that is neither ``None`` nor one of
+            :data:`~route_map.campus_graph.DIRECTIONS`.
+    """
+    if direction is not None and direction not in DIRECTIONS:
+        raise ValueError(f"direction must be None or one of {', '.join(DIRECTIONS)}, got {direction!r}")
+    return SignalBook(stop_id=stop_id, corridor_id=corridor_id, direction=direction,
+                      records=MappingProxyType({}))
 
 
 def _with_record(book: SignalBook, record: SignalRecord) -> SignalBook:
@@ -521,7 +564,8 @@ def record_departure(
     *,
     expected: int | None = None,
 ) -> SignalBook:
-    """A bus of this route has left this stop. Implements Block 1 Task 6 (TC110).
+    """A bus of this route has left this stop going one way. Implements Block 1 Task 6
+    (TC110) and direction of travel (TC158).
 
     In this order:
 
@@ -544,13 +588,20 @@ def record_departure(
     A departure id already in the book is ignored (the book is returned unchanged),
     so a repeated departure message cannot mark more people as boarded.
 
+    The facts must match the book: stop, route **and direction**. An E2 going home
+    that leaves CP full is recorded in CP's ``return`` book, never in its ``outbound``
+    one (TC158), and never in a direction-unknown book: ``facts.direction`` is always
+    a direction, so the unknown book's ``None`` never matches (TC160).
+
     Raises:
-        ValueError: if ``facts`` is for a different stop or route than this book.
+        ValueError: if ``facts`` is for a different stop, route or direction than this
+            book (a direction-unknown book refuses every departure).
     """
-    if facts.stop_id != book.stop_id or facts.corridor_id != book.corridor_id:
+    if (facts.stop_id, facts.corridor_id, facts.direction) != book_key(book):
         raise ValueError(
-            f"departure {facts.departure_id!r} is for {facts.stop_id}/{facts.corridor_id}, "
-            f"not this book ({book.stop_id}/{book.corridor_id})"
+            f"departure {facts.departure_id!r} is for "
+            f"{facts.stop_id}/{facts.corridor_id}/{facts.direction}, not this book "
+            f"({book.stop_id}/{book.corridor_id}/{book.direction or 'direction unknown'})"
         )
     if facts.departure_id in book.departures:
         return book
@@ -576,7 +627,7 @@ def record_departure(
     departures[facts.departure_id] = DepartureSnapshot(
         facts=facts,
         waiting_at_departure=len(present),
-        flagged_at_departure=flagged or _rule_flag(book.stop_id, len(present), expected),
+        flagged_at_departure=flagged or _rule_flag(book.stop_id, book.direction, len(present), expected),
     )
 
     last = book.last_departure_at
@@ -676,6 +727,7 @@ def state_from_book(
     return build_stop_state(
         book.stop_id,
         book.corridor_id,
+        direction=book.direction,
         waiting_app=waiting_count(alive),
         left_behind_by_departure=left_behind_by_departure(alive),
         expected=expected,
@@ -690,13 +742,14 @@ def state_from_book(
 # Task 8 — one person, one book at a time
 # ---------------------------------------------------------------------------
 
-#: A book's key in a collection: ``(stop_id, corridor_id)``.
-BookKey = tuple[str, str]
+#: A book's key in a collection: ``(stop_id, corridor_id, direction)``; ``direction`` is
+#: ``None`` for the direction-unknown book.
+BookKey = tuple[str, str, str | None]
 
 
 def book_key(book: SignalBook) -> BookKey:
-    """The key a book is filed under: ``(stop_id, corridor_id)``."""
-    return (book.stop_id, book.corridor_id)
+    """The key a book is filed under: ``(stop_id, corridor_id, direction)``."""
+    return (book.stop_id, book.corridor_id, book.direction)
 
 
 def remove_token(book: SignalBook, token: str) -> SignalBook:
@@ -723,6 +776,18 @@ def books_holding(books: Mapping[BookKey, SignalBook], token: str) -> list[BookK
     return [key for key, book in books.items() if token in book.records]
 
 
+def _destination_here(
+    books: Mapping[BookKey, SignalBook], stop_id: str, corridor_id: str, token: str
+) -> str | None:
+    """The destination ``token``'s record holds at this stop and route, in any direction
+    book; ``None`` if they have no record here, or it has no destination."""
+    for book in books.values():
+        record = book.records.get(token)
+        if record is not None and (book.stop_id, book.corridor_id) == (stop_id, corridor_id):
+            return record.destination
+    return None
+
+
 def apply_signal_anywhere(
     books: Mapping[BookKey, SignalBook],
     stop_id: str,
@@ -731,12 +796,15 @@ def apply_signal_anywhere(
     signal_type: SignalType,
     now: datetime,
     destination: str | None = None,
+    *,
+    direction_of: DirectionLookup,
 ) -> Mapping[BookKey, SignalBook]:
-    """Apply one app signal where every book is visible. Implements Block 1 Task 8.
+    """Apply one app signal where every book is visible. Implements Block 1 Task 8 and
+    direction of travel (TC157, TC160).
 
-    The rule (01 "One person, one book at a time"): a token is in at most one
-    stop-and-route book at any moment, and a signal for a different stop or route
-    **moves** the person, in one step:
+    The rule (01 "One person, one book at a time"): a token is in at most one book at
+    any moment — one stop, one route, one direction, direction unknown included — and a
+    signal for a different book **moves** the person, in one step:
 
     - out of every other book that holds the token (:func:`remove_token`; that book's
       departure history is untouched), then
@@ -744,10 +812,19 @@ def apply_signal_anywhere(
       there, they get one ``WAITING`` record with both times = ``now``. They started
       waiting *there* now, so no bus that left the new stop earlier can be blamed.
 
+    The target book's direction comes from ``direction_of`` (the route map's lookup,
+    :func:`route_map.campus_graph.direction_finder`), asked with the signal's
+    ``destination`` — or, when the signal carries none, the destination the person's
+    record at this stop and route already holds, so a "still waiting" without a
+    destination keeps them where they are. A person who picks a new destination at the
+    same stop moves to that direction's book with a fresh record (CP: T02 -> KDOJ is
+    outbound -> return). Direction unknown is a book of its own; a later destination
+    that gives a direction moves the person out of it (TC160).
+
     That covers a change of bus (`transfer` on reaching CP: out of Bus C at K9/10,
     into Bus E at CP — TC109) and a change of mind (an `initial` for another route at
-    the same stop — TC156). For the same stop and route this is exactly
-    :func:`apply_signal`. A target book not yet in the collection is created.
+    the same stop — TC156). For the same book this is exactly :func:`apply_signal`. A
+    target book not yet in the collection is created.
 
     If the input already holds the token in more than one book, the result holds it
     in the target only — the rule is restored, not assumed.
@@ -756,21 +833,61 @@ def apply_signal_anywhere(
     changed, and books the signal doesn't touch are passed through as the same objects.
 
     Raises:
-        ValueError: on an empty token, or a book filed under a key that isn't its own
-            ``(stop_id, corridor_id)``.
+        ValueError: on an empty token, a book filed under a key that isn't its own
+            ``(stop_id, corridor_id, direction)``, a direction from ``direction_of``
+            that is neither ``None`` nor a direction, or one ``direction_of`` refuses
+            (both directions fit: never picked silently).
     """
     if not token:
         raise ValueError("token must be a non-empty string")
-    target: BookKey = (stop_id, corridor_id)
-
-    result: dict[BookKey, SignalBook] = {}
     for key, book in books.items():
         if key != book_key(book):
             raise ValueError(f"book for {book_key(book)} is filed under {key}")
-        result[key] = book if key == target else remove_token(book, token)
+    if destination is None:
+        destination = _destination_here(books, stop_id, corridor_id, token)
+    target: BookKey = (stop_id, corridor_id, direction_of(corridor_id, stop_id, destination))
 
+    result = {key: book if key == target else remove_token(book, token)
+              for key, book in books.items()}
     target_book = result.get(target)
     if target_book is None:
-        target_book = new_signal_book(stop_id, corridor_id)
+        target_book = new_signal_book(*target)
     result[target] = apply_signal(target_book, token, signal_type, now, destination)
     return MappingProxyType(result)
+
+
+# ---------------------------------------------------------------------------
+# Direction of travel — the stop's numbers, direction unknown included (TC160)
+# ---------------------------------------------------------------------------
+
+
+class StopTotals(NamedTuple):
+    """Everyone waiting at one stop, and how many of them are direction unknown: *"CP:
+    12 waiting (1 direction unknown)"* is ``StopTotals(waiting=12, direction_unknown=1)``."""
+
+    waiting: int
+    direction_unknown: int
+
+
+def stop_totals(
+    books: Mapping[BookKey, SignalBook],
+    stop_id: str,
+    now: datetime,
+    *,
+    corridor_id: str | None = None,
+    expiry: timedelta = SIGNAL_EXPIRY,
+) -> StopTotals:
+    """The stop's numbers across its books (TC160): everyone waiting at ``stop_id``, on
+    ``corridor_id`` or on every route, every direction book and the unknown one; and how
+    many of them are in an unknown book. A person whose direction is unknown is counted
+    here, like anyone else. Reads without changing the books (stale signals don't count,
+    as in :func:`waiting_app_from_book`)."""
+    waiting = unknown = 0
+    for book in books.values():
+        if book.stop_id != stop_id or corridor_id not in (None, book.corridor_id):
+            continue
+        count = waiting_app_from_book(book, now, expiry)
+        waiting += count
+        if book.direction is None:
+            unknown += count
+    return StopTotals(waiting, unknown)

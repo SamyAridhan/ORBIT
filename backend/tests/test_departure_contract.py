@@ -1,4 +1,5 @@
-"""Unit tests for the departure-facts contract (01 "Departure facts"). Block 1 Task 6."""
+"""Unit tests for the departure-facts contract (01 "Departure facts"). Block 1 Task 6;
+direction of travel (Block 2): every departure carries its direction (TC158)."""
 
 from dataclasses import FrozenInstanceError, replace
 from datetime import datetime
@@ -12,7 +13,7 @@ T730 = datetime(2026, 3, 23, 7, 30)
 
 def _facts(**kw):
     base = dict(departure_id="dep-1", bus_id="E1", corridor_id="E", stop_id="kdse",
-                departed_at=T730, left_full=True)
+                direction="outbound", departed_at=T730, left_full=True)
     base.update(kw)
     return DepartureFacts(**base)
 
@@ -25,8 +26,10 @@ def test_facts_defaults_and_frozen():
         f.left_full = False  # type: ignore[misc]
 
 
-@pytest.mark.parametrize("bad", [{"departure_id": ""}, {"boarded": -1}])
+@pytest.mark.parametrize("bad", [{"departure_id": ""}, {"boarded": -1}, {"direction": "inbound"},
+                                 {"direction": None}, {"direction": "Outbound"}])
 def test_facts_reject_bad_values(bad):
+    # TC158: a departure's direction is one of the timetable's two words, never unknown.
     with pytest.raises(ValueError):
         _facts(**bad)
 
@@ -61,7 +64,7 @@ def test_snapshot_to_dict_carries_the_contract_and_no_tokens():
     )
     assert snap.to_dict() == {
         "departure_id": "dep-1", "bus_id": "E1", "corridor_id": "E", "stop_id": "kdse",
-        "departed_at": "2026-03-23T07:30:00", "left_full": True, "boarded": 3,
+        "direction": "outbound", "departed_at": "2026-03-23T07:30:00", "left_full": True, "boarded": 3,
         "turned_people_away": "not_sure",
         "waiting_at_departure": 10, "flagged_at_departure": True, "still_waiting_taps": 2,
     }
@@ -72,3 +75,11 @@ def test_snapshot_is_frozen():
     snap = DepartureSnapshot(facts=_facts(), waiting_at_departure=1)
     with pytest.raises(FrozenInstanceError):
         snap.waiting_at_departure = 2  # type: ignore[misc]
+
+
+# TC158: a departure carries its direction, in the timetable's own words.
+@pytest.mark.parametrize("direction", ["outbound", "return"])
+def test_tc158_facts_carry_their_direction(direction):
+    snap = DepartureSnapshot(facts=_facts(direction=direction), waiting_at_departure=0)
+    assert snap.facts.direction == direction
+    assert snap.to_dict()["direction"] == direction
