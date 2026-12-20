@@ -52,8 +52,8 @@ optional direction: only a visit of the target inside that direction's stretch c
 
 Words: "interchange node" means a stop that sits on more than one route's path
 (module 02's ``INTERCHANGE_NODES``: cp, jalan_amal, n24, ktc). It is a routing word
-only. It says nothing about demand — never reuse it for counting people (the Stop
-Agent's ``NO_EXPECTED_STOP_IDS`` is a different set, for a different reason).
+only. It says nothing about demand — never reuse it for counting people (the schedule
+model's ``NO_EXPECTED_STOP_IDS``, in ``demand/``, is a different set, for a different reason).
 """
 
 from __future__ import annotations

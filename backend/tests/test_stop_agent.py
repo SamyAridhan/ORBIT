@@ -37,7 +37,6 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from agents.stop_agent import (
-    NO_EXPECTED_STOP_IDS,
     DemandLevel,
     SignalBook,
     SignalRecord,
@@ -54,7 +53,6 @@ from agents.stop_agent import (
     expire_signals,
     is_strange_count,
     new_signal_book,
-    produces_expected,
     left_behind_by_departure,
     prune_departures,
     record_departure,
@@ -65,6 +63,7 @@ from agents.stop_agent import (
     waiting_count,
 )
 from contracts.departure import DepartureFacts
+from demand.schedule_model import NO_EXPECTED_STOP_IDS, produces_expected
 from route_map.campus_graph import direction_finder
 from config.thresholds import SIGNAL_EXPIRY, STRANGE_COUNT_MINIMUM, STRANGE_COUNT_MULTIPLIER
 

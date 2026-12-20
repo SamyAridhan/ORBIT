@@ -1,0 +1,42 @@
+{
+  "_about": "ORBIT's own schedule model: the class-schedule pattern behind the 'expected' number (Block 2 task 7; docs_modules/02 'The demand engine'; 01 'expected'; R1, R10, R15). Read and checked by demand/schedule_model.py, against config/routes.json. 'expected' is how many people normally wait at a stop for a route in one direction at a time of day. It is used for the dashboard ('expected about 20') and the strange-count check, never as a trigger, and it is not a prediction. Every number here is a PLACEHOLDER Samy sets (see 'notes'). Shape: 'lecture_days' are the days with lectures; any other day uses each stop's flat 'weekend' number. 'lecture_slots' are the times lectures start; a lecture lasts 'lecture_minutes'. The 'before_lectures' window is the 'before_lecture_minutes' before each slot; the 'after_lectures' window is the 'after_lecture_minutes' after each lecture ends. 'routes' gives, per route and direction ('outbound' to the Cluster or K9/10, 'return' home to KDOJ: the timetable's words), which window it 'peaks' in, and per stop where people board that way: 'baseline' (people normally waiting) and 'peak_multiplier' (inside the window it is baseline x peak_multiplier), and 'weekend'. The pattern takes no notice of when buses run: a no-service time (Friday 12:40-14:00, late at night) gets what the pattern gives, a proposal for Samy (see notes). CP and Jalan Amal never get a number (TC108), so they are not listed; nor are a stop and direction where nobody can board (T08 outbound, KDOJ return). The loader refuses a real mistake (an unknown or misspelt section or field, an unknown route, direction, window or stop, a stop where nobody boards that way, CP or Jalan Amal, a negative number, a multiplier below 1, a slot that is not a time, an unknown day) and lists every problem; it warns where data is only missing (a route in the routes file with no entry here, a stop and direction where people board with no numbers). 'note' fields and 'notes' are for people; the code never reads them.",
+  "lecture_days": ["mon", "tue", "wed", "thu", "fri"],
+  "lecture_slots": ["08:00", "09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00"],
+  "lecture_minutes": 50,
+  "before_lecture_minutes": 20,
+  "after_lecture_minutes": 20,
+  "routes": {
+    "E": {
+      "outbound": {
+        "peaks": "before_lectures",
+        "stops": {
+          "kdoj": {"baseline": 3, "peak_multiplier": 6, "weekend": 2},
+          "klg": {"baseline": 2, "peak_multiplier": 5, "weekend": 1},
+          "kdse": {"baseline": 2, "peak_multiplier": 5, "weekend": 1},
+          "n24": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "ktc": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "cluster_t02": {"baseline": 0, "peak_multiplier": 1, "weekend": 0, "note": "T02 -> T08 only, one stop round the loop"}
+        }
+      },
+      "return": {
+        "peaks": "after_lectures",
+        "stops": {
+          "cluster_t02": {"baseline": 3, "peak_multiplier": 6, "weekend": 0},
+          "cluster_t08": {"baseline": 2, "peak_multiplier": 5, "weekend": 0},
+          "ktc": {"baseline": 2, "peak_multiplier": 4, "weekend": 1},
+          "n24": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "kdse": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "klg": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "kolej_9_10": {"baseline": 0, "peak_multiplier": 1, "weekend": 2, "note": "Bus E reaches K9/10 only at weekends"}
+        }
+      }
+    }
+  },
+  "notes": [
+    "From 02's simulator sketch (PLACEHOLDERS SAMY SETS): the lecture slots 08:00-12:00 and 14:00-17:00; the 20-minute window before a lecture; going to the Cluster, KDOJ baseline 3 and x6, KLG 2 and x5, KDSE 2 and x5. In 02 the baseline is the simulator's arrival rate per minute; here it is read as the people normally waiting, so KDOJ's 7:45 weekday number is 3 x 6 = 18, 'about 20'.",
+    "INVENTED BY CODDY (PLACEHOLDERS SAMY SETS): the going-home side (T02 3 and x6, T08 2 and x5, KTC 2 and x4, the rest 1 and no peak); lecture_minutes 50 and after_lecture_minutes 20 (going home peaks 20 minutes from the end of each lecture); the stops with no peak going to the Cluster (N24 1, KTC 1, T02 0); K9/10 0 on weekdays; every 'weekend' number (flat and low: KDOJ 2, Cluster T02 and T08 0, the rest 1, K9/10 2).",
+    "PROPOSAL FOR SAMY AND CHATTY (not settled): in a no-service time (Friday 12:40-14:00, late at night) expected is what the pattern gives, the baseline or the peak, not 0 and not None. People gather before a bus runs again (13:40-14:00 on Friday is the window before the 14:00 lectures); 0 would flag that normal crowd as strange every week. At night the baseline is at most 3, and with the 10-person floor the strange-count rule then flags exactly the counts it would flag against 0.",
+    "PLACEHOLDER SAMY SETS: Friday has the same lecture slots as Monday to Thursday. If Friday's slots differ (prayer time), they need their own list.",
+    "Later (Blocks 7-8): ORBIT's own anonymous history replaces this pattern behind the same lookup. Not built yet."
+  ]
+}

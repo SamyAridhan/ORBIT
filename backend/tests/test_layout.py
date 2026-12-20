@@ -1,7 +1,8 @@
 """Structural rule from AGENTS_BACKEND.md section 4 and module 03: agent code — and the
 real data it uses — never imports from simulation/. The simulator feeds ORBIT through
 the same interfaces real sources use; nothing ORBIT runs may know it exists.
-(Added with Block 2 Task 1, when the route map moved out of simulation/.)
+(Added with Block 2 Task 1, when the route map moved out of simulation/. Block 2 Task 7
+adds demand/: ORBIT's own `expected` number must work with the simulator switched off.)
 """
 
 import ast
@@ -10,7 +11,7 @@ import pathlib
 import pytest
 
 BACKEND = pathlib.Path(__file__).resolve().parent.parent
-GUARDED = ["agents", "contracts", "route_map"]
+GUARDED = ["agents", "contracts", "route_map", "demand"]
 
 
 def _imported_top_level_modules(path: pathlib.Path) -> set[str]:
