@@ -17,7 +17,8 @@ the full gate runs them all:
   3 tests        pytest once, fixed order, under coverage
   4 flaky        the suite again in N random orders (fresh seeds, recorded); any test whose
                  result differs from another run, or that is missing from a run, is a flip.
-                 A Hypothesis test that flips is reported as a found bug with its example
+                 A Hypothesis test that flips is reported as a found bug with its example.
+                 Each run draws new Hypothesis examples, on CI too (tools/gate_pytest.py)
   5 coverage     changed executable lines all run; branch (and line) coverage never below
                  the pass mark or the baseline
   6 mutation     cosmic-ray, scored after the approved exclusions; an unmutated control runs
@@ -30,7 +31,9 @@ the full gate runs them all:
                  file (Samy, 18 Dec 2026). The table says why each file was mutated. Each
                  mutant runs the mutated file's own test files first (the ones that import it,
                  directly or through another gated module), then every other test file: the
-                 same tests, so the same verdicts, only sooner. Incompetent mutants (could not
+                 same tests, so the same verdicts, only sooner. The first of those files runs
+                 alone; only if it passes does the whole suite run, so every survivor faced
+                 every test (tools/gate_pytest.py). Incompetent mutants (could not
                  run at all) are reported apart and left out of the totals; on CI
                  (GITHUB_ACTIONS=true) more of them than the baseline turns mutation red, on a
                  local run they are shown and do not fail
@@ -250,7 +253,9 @@ def check_flaky(cfg, ch, to_fix, state, speed):
     results = {"fixed order": state.get("fixed_order", {})}
     for s in seeds:
         junit = OUT / f"tests-random-{s}.xml"
+        # gate-random: on CI Hypothesis would otherwise draw the same examples in every run.
         sh([PY, "-m", "pytest", "-q", "-p", "randomly", f"--randomly-seed={s}", "-p", "no:cacheprovider",
+            "-p", "tools.gate_pytest", "--hypothesis-profile=gate-random",
             f"--junitxml={junit}", cfg["paths"]["tests"]])
         if not junit.exists():
             return {"name": "flaky", "result": "error", "seeds": seeds, "detail": f"run with seed {s} wrote no report"}
@@ -460,8 +465,9 @@ def own_tests_first(cfg, gated: list[str]) -> dict[str, dict[str, list[str]]]:
     """Per gated file: its own test files first, then every other test file (Samy, 17 Dec 2026).
 
     Own = the test files that import it directly, then those that reach it through another gated
-    module, then any test file whose imports cannot be worked out (the safe side); alphabetical
-    inside each group. The rest keep the plain run's order. Same tests, same verdicts — a mutant
+    module, then any test file whose imports cannot be worked out (the safe side). Inside each
+    group, the file whose name shares most words with the mutated file's path comes first
+    (campus_graph -> test_graph), then alphabetical (Samy, 22 Dec 2026). The rest keep the plain run's order. Same tests, same verdicts — a mutant
     that a test kills is only killed sooner, because -x stops at the first failure."""
     files = _collected_files(cfg)
     imap = ImportMap(cfg, gated)
@@ -469,11 +475,16 @@ def own_tests_first(cfg, gated: list[str]) -> dict[str, dict[str, list[str]]]:
     for t in files:
         r = imap.reach(_imports(BACKEND / t))
         tests[t] = (True, set(gated), set(gated)) if r is None else (False, *r)
+    def words(path):
+        return set(re.split(r"[/_]", path.removesuffix(".py")))
+
     order = {}
     for g in gated:
-        unknown = sorted(t for t, (u, _, _) in tests.items() if u)
-        direct = sorted(t for t, (u, d, _) in tests.items() if not u and g in d)
-        through = sorted(t for t, (u, d, r) in tests.items() if not u and g in r and g not in d)
+        def rank(t):
+            return -len(words(t) & words(g)), t
+        unknown = sorted((t for t, (u, _, _) in tests.items() if u), key=rank)
+        direct = sorted((t for t, (u, d, _) in tests.items() if not u and g in d), key=rank)
+        through = sorted((t for t, (u, d, r) in tests.items() if not u and g in r and g not in d), key=rank)
         own = direct + through + unknown
         order[g] = {"own": own, "all": own + [t for t in files if t not in own]}
     return order
@@ -486,11 +497,19 @@ def _test_command(cfg, files: list[str]) -> str:
         python=shlex.quote(pathlib.Path(PY).as_posix()), tests=" ".join(shlex.quote(f) for f in files))
 
 
+def _plain_ids(cfg) -> list[str]:
+    """Every test the plain run collects: pytest itself, without the mutation run's wrapper."""
+    r = sh([PY, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p", "no:randomly",
+            cfg["paths"]["tests"]])
+    return sorted(line for line in r.stdout.splitlines() if "::" in line)
+
+
 def _collected_ids(cmd: str) -> list[str]:
+    """Every test the mutation command's full run (its second step) collects, with its options."""
     argv = shlex.split(cmd)
-    i = argv.index("pytest")
-    rest = [a for a in argv[i + 1:] if a not in ("-q", "--quiet")]  # -qq would hide the test ids
-    r = sh([*argv[:i + 1], "--collect-only", "-q", *rest])
+    cut = argv.index("--tests")
+    options = [a for a in argv[2:cut] if a not in ("-q", "--quiet")]  # -qq would hide the test ids
+    r = sh([argv[0], "-m", "pytest", "-p", "tools.gate_pytest", "--collect-only", "-q", *options, *argv[cut + 1:]])
     return sorted(line for line in r.stdout.splitlines() if "::" in line)
 
 
@@ -578,7 +597,7 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         return {"name": "mutation", "result": "pass", "files": [], "why": why,
                 "killed": 0, "survived": 0, "timeout": 0, "score_pct": None}
     order = own_tests_first(cfg, gated)
-    plain = _collected_ids(_test_command(cfg, [cfg["paths"]["tests"]]))
+    plain = _plain_ids(cfg)
     commands = {}
     for module in targets:
         commands[module] = _test_command(cfg, order[module]["all"])
@@ -590,7 +609,7 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         shutil.rmtree(work)
     work.mkdir(parents=True)
     workers = max(1, min(cfg["mutation"]["workers"], os.cpu_count() or 1))
-    jobs = []  # (file, batch db, tree)
+    jobs, bases = [], {}  # (file, batch db, tree); file -> its unmutated copy
     for module in targets:
         name = module.replace("/", "_").removesuffix(".py")
         base = work / f"{name}-base"
@@ -601,10 +620,7 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
         if r.returncode != 0:
             return {"name": "mutation", "result": "error", "detail": f"cosmic-ray init failed for {module}: {r.stderr[-300:]}"}
         sh([PY, "-I", *UTF8, str(BACKEND / "tools" / "cr_triage.py"), str(db), str(base), "--skip-annotations"])
-        control = sh([str(VENV_BIN / "cosmic-ray"), "baseline", "cr.toml"], cwd=base)
-        if control.returncode != 0:
-            return {"name": "mutation", "result": "fail", "detail": f"the unmutated control failed for {module}: "
-                    "the test suite does not pass in the mutation copy, so no mutation result can be trusted"}
+        bases[module] = base
         n = max(1, min(workers, math.ceil(_pending(db) / 40)))
         if _pending(db) == 0:
             jobs.append((module, None, None, db, base))
@@ -615,6 +631,15 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
             _copy_tree(tree)
             shutil.copy2(base / "cr.toml", tree / "cr.toml")
             jobs.append((module, work / f"{name}-batches" / f"batch-{i}.sqlite", tree, db, base))
+
+    # The unmutated controls, side by side, each in its own copy; no mutant runs before all pass.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        controls = list(pool.map(lambda b: sh([str(VENV_BIN / "cosmic-ray"), "baseline", "cr.toml"], cwd=b),
+                                 bases.values()))
+    failed = [m for m, c in zip(bases, controls) if c.returncode != 0]
+    if failed:
+        return {"name": "mutation", "result": "fail", "detail": f"the unmutated control failed for {', '.join(failed)}: "
+                "the test suite does not pass in the mutation copy, so no mutation result can be trusted"}
 
     def run(job):
         module, batch, tree, _, _ = job

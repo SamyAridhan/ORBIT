@@ -18,7 +18,7 @@ coverage = ["agents", "contracts", "route_map", "demand", "config"]
 mutation = ["agents", "contracts", "route_map", "demand"]
 tests = "tests"
 # The gate's own files. Changing any of them turns the integrity check red (rule 2).
-# The two tools are here because the mutation numbers come from them.
+# The tools are here because the flaky and mutation numbers come from them.
 protected = [
     "gate/gate.toml",
     "gate/run",
@@ -27,6 +27,7 @@ protected = [
     "ruff.toml",
     "tools/cr_triage.py",
     "tools/cr_batch.py",
+    "tools/gate_pytest.py",
     "../.github/workflows/gate.yml",
 ]
 
@@ -45,6 +46,9 @@ max_tries = 5
 [mutation]
 workers = 4                    # batches run side by side, each in its own copy of the source
 timeout_s = 120                # per mutant
+# tools/gate_pytest.py (Samy, 22 Dec 2026) runs the first of {tests} alone, then, only if it passes,
+# all of them, so a survivor always faced the whole suite. Its gate-mutation profile draws as many
+# examples as the normal run, but does not simplify a failing one.
 # The mutation run pins the Hypothesis seed so a mutant's verdict is reproducible. The normal
 # test run and the flaky check never pin it (15 Section 0A, flaky row).
 # gate/run fills in {python}, the interpreter running the gate (never a bare `python`: on Windows
@@ -55,4 +59,4 @@ timeout_s = 120                # per mutant
 # 2026): on CI, more of them than gate/baseline.json's mutation.incompetent (0) turns the mutation
 # check red. gate/run tells CI from a local run by the environment variable GITHUB_ACTIONS=true,
 # which GitHub Actions sets on every job; a local run shows the count and does not fail on it.
-test_command = "{python} -m pytest -x -q -p no:cacheprovider -p no:randomly --hypothesis-seed=0 {tests}"
+test_command = "{python} tools/gate_pytest.py -x -q -p no:cacheprovider -p no:randomly --hypothesis-profile=gate-mutation --hypothesis-seed=0 --tests {tests}"
