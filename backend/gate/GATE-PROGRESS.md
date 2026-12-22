@@ -3,9 +3,41 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 3, every task through the gate (from 8 Dec 2026). Stage 2 finished 8 Dec 2026 (its report and this file's Stage 2 update are on PR #5).
-- **Task:** Block 2 task 5b, the timetable from UTM Fleet's 5 Oct 2026 sheets, departures as legs (Chatty's reply of 17 Dec 2026). Branch `claude/blissful-sagan-d9iiq0` from `main` at `122a2de` (PR #10 merged), **PR #12**.
-- **Exact next action:** none. PR #12, with Samy's two changes (the timetable wins over guessed travel times: warn, don't refuse; E6's path removed), is green on CI (fast, 6.2 min); Samy merges. No more pushes to this branch after that. Then Block 2 task 6 (the fleet file), in a new session. PR #5's conflict in this file is resolved (`3f344e8` on `claude/funny-knuth-w6dibj`).
+- **Stage:** 3, every task through the gate (from 8 Dec 2026).
+- **Task:** Block 2 task 7, `backend/demand/` (ORBIT's own `expected` number), the last task of Block 2. Branch `claude/practical-cray-ofttpo` from `main` at `3f98d2b` (PR #16 merged, fetch-confirmed). Round 1 green locally on the 1st try (9.74 min); round 2 (Friday's own lecture slots) green on the 1st try (12.92 min).
+- **Exact next action:** none. Round 2 is pushed to PR #17; integrity is red by design (`gate/gate.toml` gates `demand/`); Samy bypasses and merges. The Block 2 Testing Session and Stage 4 wait for Chatty.
+
+## Block 2 task 7 checklist (20 Dec 2026)
+- [x] `config/class_schedule.json`: 02's sketch plus Coddy's placeholders (named in its notes); `demand/schedule_model.py` loader refuses mistakes, warns on missing numbers
+- [x] `produces_expected` / `NO_EXPECTED_STOP_IDS` moved to `demand/`; the Stop Agent imports it
+- [x] `test_layout.py` guards `demand/`
+- [x] `gate/gate.toml`: `demand` in lint, coverage and mutation (a gate file: integrity red by design)
+- [x] Gate: green on the 1st try (`--base e43a098`, the gate change alone)
+- [x] GATE-LOG row; pull request; report. Stopped.
+- [x] CI on PR #17: red on integrity only; the full gate it then ran was green on the rest (16.14 min)
+- [x] Round 2 (Chatty, 22 Dec 2026): lecture slots per day, Friday without 12:00 and 14:00; nothing peaks inside Friday 12:40-14:00; the no-service note corrected, still a proposal; wiring into the Stop Agent is Block 5 (Samy, 22 Dec 2026)
+
+## Direction of travel checklist (18 Dec 2026)
+- [x] `routes.json` `directions`: each path's outbound / return stretch; `load_directions` checks them; `DIRECTIONS` now in `campus_graph.py` (timetable and contract import it)
+- [x] Timetable loader refuses a leg that crosses the turn
+- [x] `direction_of` / `both_ways_pairs` / `direction_finder`: "both directions fit" on today's Bus E data: none (all 90 pairs checked); 16 pairs are direction unknown
+- [x] Stop Agent book key `(stop_id, corridor_id, direction)`, unknown = `None`; `apply_signal_anywhere(direction_of=...)`; `stop_totals`; `record_departure` refuses a wrong stop, route or direction
+- [x] `DepartureFacts.direction`; `get_eta(direction=, stretches=)`
+- [x] TC157–TC160; the cross-book state machine covers direction books and the unknown book
+- [x] Gate: try 1 red (8 survivors, killed), try 2 green, try 3 green after killing E-13 (not equivalent, on `main` too)
+- [x] GATE-LOG rows; pull request; report. Stopped.
+- [x] CI on PR #16: green, 11.7 min (over the 10-min fast limit; accepted by Samy, 19 Dec 2026), then 9.75 min on `f21cf5a`
+- [x] Round 2 (Samy, 19 Dec 2026): T08 picks up going home, so weekday return is 7-14; timetable identical; survey: none both ways, 8 with no direction; gate green on the 1st try (8.75 min)
+
+## UTF-8 mode and narrower mutation rule checklist (18 Dec 2026)
+- [x] UTF-8 mode: `PYTHONUTF8=1` on every run `gate/run` starts; `-X utf8` on the `-I` tool runs; child output and the gate's own source and report files read as UTF-8
+- [x] Fast gate: changed gated files plus every gated file a changed test file reaches (`ImportMap`, shared with `own_tests_first`; read now and in the base, so a deleted test file counts); every gated file for unknown imports, `conftest.py`, a pytest config file or any non-test file under `tests/`; renames = delete + add. Full gate unchanged. The table says why each file was mutated
+- [x] Proof 1, the same verdicts: PR #13's change, old rule 5 files / 1234 generated / 6.09 min; new rule 3 files / 660 / 3.45 min; per-file counts identical
+- [x] Proof 2, sabotage: remove-an-assertion red on mutation (`stop_agent.py:424`); deleting a covered test file red (coverage; with coverage held, mutation, read from the base); `conftest.py` mutates every gated file
+- [x] Proof 3, CI time with a test change: 7.86 / 8.82 min (PR #13) → 4.97 min (PR #14, the same diff, closed unmerged)
+- [x] Proof 4, full gate on `main`: per-file counts identical before and after, locally and on CI (PR #15)
+- [x] UTF-8 simulated with a Windows-1252 locale on Linux: old gate 17 incompetent in campus_graph.py, new gate 0. A control run on Samy's Windows laptop is still open
+- [x] GATE-LOG rows; report. Stopped.
 
 ## Gate speed fix checklist (17 Dec 2026)
 - [x] Cause checked on this machine (4 cores, Python 3.11.18), not taken on trust: on its own, `test_stop_agent.py` takes ~7.0 s and `test_timetable.py` ~0.6 s; in alphabetical order with `-x`, every `timetable.py` mutant ran `test_departure_contract`, `test_graph`, `test_layout` and `test_stop_agent` (~9.4 s) before its own tests

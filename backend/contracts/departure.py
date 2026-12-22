@@ -15,6 +15,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from route_map.campus_graph import DIRECTIONS
+
 
 class TurnedAway(str, Enum):
     """The driver's answer to "Did you have to turn people away at the door?" (D1).
@@ -38,6 +40,10 @@ class DepartureFacts:
             work for a spare's extra trip, which has no timetable slot. The format
             is settled in Block 3; an opaque string until then.
         bus_id, corridor_id, stop_id: which bus, on which route, left which stop.
+        direction: which way the bus was running, ``outbound`` or ``return``
+            (:data:`route_map.campus_graph.DIRECTIONS`, the timetable's words). The Bus
+            Agent fills it from the leg it is on (Block 3). The Stop Agent records the
+            departure only in the book for this stop, route and direction (TC158).
         departed_at: when it left.
         left_full: door counter at the seat count, or the driver tapped "full".
         boarded: how many boarded here, from the door counter; ``None`` when the
@@ -45,13 +51,15 @@ class DepartureFacts:
         turned_people_away: see :class:`TurnedAway`.
 
     Raises:
-        ValueError: on an empty ``departure_id`` or a negative ``boarded``.
+        ValueError: on an empty ``departure_id``, a ``direction`` that is not one of
+            :data:`~route_map.campus_graph.DIRECTIONS`, or a negative ``boarded``.
     """
 
     departure_id: str
     bus_id: str
     corridor_id: str
     stop_id: str
+    direction: str
     departed_at: datetime
     left_full: bool
     boarded: int | None = None
@@ -60,6 +68,8 @@ class DepartureFacts:
     def __post_init__(self) -> None:
         if not self.departure_id:
             raise ValueError("departure_id must be a non-empty string")
+        if self.direction not in DIRECTIONS:
+            raise ValueError(f"direction must be one of {', '.join(DIRECTIONS)}, got {self.direction!r}")
         if self.boarded is not None and self.boarded < 0:
             raise ValueError(f"boarded must be non-negative, got {self.boarded}")
 
@@ -100,6 +110,7 @@ class DepartureSnapshot:
             "bus_id": f.bus_id,
             "corridor_id": f.corridor_id,
             "stop_id": f.stop_id,
+            "direction": f.direction,
             "departed_at": f.departed_at.isoformat(),
             "left_full": f.left_full,
             "boarded": f.boarded,

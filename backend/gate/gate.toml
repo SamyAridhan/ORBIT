@@ -10,10 +10,12 @@ fast_gate_minutes = 10
 
 [paths]
 # Relative to backend/. Section 0: everything except simulation/, tests/, tools/, venv/ and gate/.
-lint = ["agents", "contracts", "route_map", "config"]
-coverage = ["agents", "contracts", "route_map", "config"]
+# demand/ (Block 2 task 7, ORBIT's own `expected` number) is gated from the moment it exists:
+# lint, coverage and mutation (Samy, 3 Dec 2026, 15 Section 0).
+lint = ["agents", "contracts", "route_map", "demand", "config"]
+coverage = ["agents", "contracts", "route_map", "demand", "config"]
 # config/ holds placeholders Samy tunes: lint and coverage, but no mutation (Samy, 3 Dec 2026).
-mutation = ["agents", "contracts", "route_map"]
+mutation = ["agents", "contracts", "route_map", "demand"]
 tests = "tests"
 # The gate's own files. Changing any of them turns the integrity check red (rule 2).
 # The two tools are here because the mutation numbers come from them.
