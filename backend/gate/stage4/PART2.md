@@ -52,12 +52,20 @@ was running beside it, so that number is not a fair comparison.
 - In mutation runs no failing example is remembered from one mutant to the next. Also already so on CI.
 - CI may now go red on a rare bug that the change at hand didn't cause. That is a real bug, found late.
 
-## Found on the way, not fixed
+## Found on the way, fixed (Samy, 22 Dec 2026)
 
-The flaky check should call a failing Hypothesis test "a found bug" and show its example. It looks
-for the words "Falsifying example", but the installed Hypothesis writes "Failing test case". So it
-still goes red, but calls it "different results across runs" and leaves the example out. A one-line
-gate change, for Samy to approve.
+The flaky check should call a failing Hypothesis test "a found bug" and show its example. It looked
+for the words "Falsifying example", but the installed Hypothesis writes "Failing test case", so it
+went red without the example. It now accepts both wordings. Tried with a planted bug, before and
+after (`raw/part2-example-fix.txt`).
+
+## On CI
+
+The first CI run ([PR #19](https://github.com/SamyAridhan/ORBIT/pull/19), `9f9c948`) was red on
+integrity only, with the same counts for every file, but took 13.75 min: **no speed-up seen on CI
+yet.** That machine looks about 1.6 times slower than the one PR #17 had: tests 23.2 s against 15.0,
+random orders 98.2 s against 59.5, requirement check 4.0 s against 2.4. At equal speed the mutation
+step (11.7 min) would be about 7.5 min, an estimate. (`raw/ci-pr19-run-51007568376.txt`)
 
 ## For Chatty: module 15 is now behind on
 

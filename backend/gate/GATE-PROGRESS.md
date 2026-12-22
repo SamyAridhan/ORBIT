@@ -18,7 +18,8 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 - [x] GATE-LOG rows; pull request; report. Stopped.
 - [x] Samy's decisions: all nine approved
 - [x] Part 2 built: same verdicts per file, full gate 9.76 min, sabotage red
-- [ ] Part 2 pull request merged by Samy
+- [x] The flaky check shows a failing Hypothesis example again (Samy, 22 Dec 2026)
+- [ ] Part 2 pull request (PR #19) merged by Samy
 
 ## Block 2 task 7 checklist (20 Dec 2026)
 - [x] `config/class_schedule.json`: 02's sketch plus Coddy's placeholders (named in its notes); `demand/schedule_model.py` loader refuses mistakes, warns on missing numbers

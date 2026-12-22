@@ -96,6 +96,9 @@ REPO = pathlib.Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=
                                    encoding="utf-8", errors="replace", check=False).stdout.strip() or BACKEND.parent)
 
 ID_RE = re.compile(r"\b(TC1\d\d|S[1-9]|D[1-5]|M[1-8]|R1[0-6]|R[1-9]|N[1-9])\b")
+# How Hypothesis starts a failing example: "Failing test case" in the version we use, "Falsifying
+# example" in older ones (Samy, 22 Dec 2026).
+HYP_EXAMPLE_RE = re.compile(r"Failing test case|Falsifying example")
 NO_REQ_RE = re.compile(r"no requirement:\s*\S")
 BYPASS_RE = re.compile(
     r"pytest\.mark\.(skip|skipif|xfail|flaky)|pytest\.(skip|xfail|importorskip)\(|unittest\.skip"
@@ -270,8 +273,9 @@ def check_flaky(cfg, ch, to_fix, state, speed):
         if len(set(seen.values())) > 1:
             msg = next((r[name][1] for r in results.values() if name in r and r[name][0] == "fail"), "")
             entry = {"test": name, "outcomes": seen}
-            if "Falsifying example" in msg:
-                example = msg[msg.find("Falsifying example"):].strip().splitlines()[:6]
+            found = HYP_EXAMPLE_RE.search(msg)
+            if found:
+                example = msg[found.start():].strip().splitlines()[:6]
                 entry["hypothesis_falsifying_example"] = example
                 hyp.append(entry)
             flips.append(entry)
