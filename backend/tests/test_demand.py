@@ -85,7 +85,7 @@ BOARDING = sorted((stop, route, direction)
 def test_r15_the_shipped_class_schedule_loads_with_no_warnings():
     assert isinstance(MODEL, ScheduleModel)
     assert MODEL.warnings == ()
-    assert MODEL.lecture_days == frozenset({"mon", "tue", "wed", "thu", "fri"})
+    assert all(set(p.windows) == {"mon", "tue", "wed", "thu", "fri"} for p in MODEL.patterns.values())
     assert sorted(MODEL.patterns) == BOARDING
 
 
@@ -190,6 +190,31 @@ def test_r1_each_direction_peaks_in_its_own_window():
 def test_r1_lecture_days_and_the_weekend(day, expected):
     assert MODEL.expected("kdoj", "E", OUT, at(day, "07:45")) == expected
     assert MODEL.expected("kdoj", "E", OUT, at(day, "03:00")) == (3 if expected == 18 else 2)
+
+
+# R1, R10: Friday has its own lecture slots (no 12:00 or 14:00 lecture: Friday prayers).
+# Against the file's own numbers, so a placeholder change doesn't break it.
+@pytest.mark.parametrize(("day", "hhmm", "key", "peak"), [
+    (FRI, "12:55", ("cluster_t02", "E", RET), False),
+    (FRI, "13:45", ("kdoj", "E", OUT), False),
+    (FRI, "14:45", ("kdoj", "E", OUT), True),
+    (FRI, "12:00", ("cluster_t02", "E", RET), True),    # after the 11:00 lecture
+    (THU, "13:45", ("kdoj", "E", OUT), True),
+    (THU, "12:55", ("cluster_t02", "E", RET), True),
+])
+def test_r1_r10_friday_has_its_own_lecture_slots(day, hhmm, key, peak):
+    pattern = MODEL.patterns[key]
+    at_peak = pattern.baseline * pattern.peak_multiplier
+    assert at_peak > pattern.baseline
+    assert MODEL.expected(*key, at(day, hhmm)) == (at_peak if peak else pattern.baseline)
+
+
+# R1, R10: no stop is at its peak inside Friday's no-service gap, 12:40 up to 14:00.
+def test_r1_r10_nothing_peaks_inside_fridays_no_service_gap():
+    for minute in range(12 * 60 + 40, 14 * 60):
+        when = FRI.replace(hour=minute // 60, minute=minute % 60)
+        for key, pattern in MODEL.patterns.items():
+            assert MODEL.expected(*key, when) == pattern.baseline, (key, when)
 
 
 # R1: 0 is a real answer, different from None: nobody normally waits at T02 going home on a
@@ -310,12 +335,66 @@ def test_r15_zero_minutes_is_allowed(tmp_path):
 # listed, not just the first.
 def test_r15_bad_slots_and_days_are_refused(tmp_path):
     data = _data()
-    data["lecture_slots"] = ["8:00", "09:00", "25:00"]
+    data["lecture_slots"] = [{"days": ["mon", "sat"], "at": ["8:00", "09:00", "25:00"]}]
     data["lecture_days"] = ["mon", "tues", "sat", "funday"]
     assert _problems(tmp_path, data) == [
         "lecture_days: ['funday', 'tues'] are not days (mon, tue, wed, thu, fri, sat, sun)",
-        "lecture_slots: '8:00' is not a time (HH:MM, 00:00 to 23:59)",
-        "lecture_slots: '25:00' is not a time (HH:MM, 00:00 to 23:59)",
+        "lecture_slots 1: '8:00' is not a time (HH:MM, 00:00 to 23:59)",
+        "lecture_slots 1: '25:00' is not a time (HH:MM, 00:00 to 23:59)",
+    ]
+
+
+# R15: with no 'lecture_days' section, only the missing section is listed, not every list too.
+def test_r15_missing_lecture_days_is_listed_once(tmp_path):
+    data = _data()
+    del data["lecture_days"]
+    assert _problems(tmp_path, data) == ["class schedule: no 'lecture_days'"]
+
+
+# R15: every lecture day has exactly one list of slots: a day with none is refused, by name.
+def test_r15_a_lecture_day_with_no_slots_is_refused(tmp_path):
+    data = _data()
+    data["lecture_slots"][0]["days"] = ["mon", "wed"]
+    assert _problems(tmp_path, data) == [
+        "lecture_slots: tue is in lecture_days but has no list of lecture slots",
+        "lecture_slots: thu is in lecture_days but has no list of lecture slots",
+    ]
+
+
+# R15: an empty list is a lecture day with no slots: refused too.
+def test_r15_an_empty_list_of_slots_is_refused(tmp_path):
+    data = _data()
+    data["lecture_slots"][1]["at"] = []
+    assert _problems(tmp_path, data) == [
+        "lecture_slots 2: 'at' has no times; a day with no lectures is not in lecture_days"]
+
+
+# R15: a day listed twice is refused, whether in two lists or twice in one.
+@pytest.mark.parametrize("days", [["fri", "thu"], ["fri", "fri"]])
+def test_r15_a_day_with_two_lists_of_slots_is_refused(tmp_path, days):
+    data = _data()
+    data["lecture_slots"][1]["days"] = days
+    assert _problems(tmp_path, data) == [
+        f"lecture_slots 2: {days[1]} already has a list of lecture slots"]
+
+
+# R15: a list for a day that is not a lecture day (the weekend, or no day at all) is refused.
+@pytest.mark.parametrize("day", ["sat", "funday"])
+def test_r15_slots_for_a_day_that_is_not_a_lecture_day_are_refused(tmp_path, day):
+    data = _data()
+    data["lecture_slots"][1]["days"].append(day)
+    assert _problems(tmp_path, data) == [f"lecture_slots 2: {day!r} is not in lecture_days"]
+
+
+# R15: a list's fields: unknown and missing ones. The lists after a bad one are still checked.
+def test_r15_a_slot_lists_fields_are_checked(tmp_path):
+    data = _data()
+    data["lecture_slots"] = [{"day": ["fri"], "at": ["08:00"]},
+                             {"days": ["mon", "tue", "wed", "thu", "fri"], "at": ["noon"]}]
+    assert _problems(tmp_path, data) == [
+        "lecture_slots 1: 'day' is not a field (days, at, note)",
+        "lecture_slots 1: no 'days'",
+        "lecture_slots 2: 'noon' is not a time (HH:MM, 00:00 to 23:59)",
     ]
 
 
@@ -458,8 +537,11 @@ def test_r15_a_route_with_no_numbers_is_a_warning(tmp_path):
 # R15: a loaded pattern is what the file says, windows included (a smaller file, by hand).
 def test_r15_a_pattern_holds_the_files_numbers_and_windows(tmp_path):
     data = _data()
-    data["lecture_slots"] = ["10:00", "15:30"]
+    data["lecture_days"] = ["mon", "fri"]
+    data["lecture_slots"] = [{"days": ["mon"], "at": ["10:00", "15:30"]}, {"days": ["fri"], "at": ["09:00"]}]
     data["lecture_minutes"], data["before_lecture_minutes"], data["after_lecture_minutes"] = 45, 15, 10
     model = load_schedule_model(_write(tmp_path, data))
-    assert model.patterns[("kdoj", "E", OUT)] == StopPattern(3, 6, 2, ((585, 600), (915, 930)))
-    assert model.patterns[("ktc", "E", RET)] == StopPattern(2, 4, 1, ((645, 655), (975, 985)))
+    assert model.patterns[("kdoj", "E", OUT)] == StopPattern(
+        3, 6, 2, {"mon": ((585, 600), (915, 930)), "fri": ((525, 540),)})
+    assert model.patterns[("ktc", "E", RET)] == StopPattern(
+        2, 4, 1, {"mon": ((645, 655), (975, 985)), "fri": ((585, 595),)})

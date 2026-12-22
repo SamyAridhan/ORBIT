@@ -24,7 +24,8 @@ against it. ``None`` comes back:
 The pattern is data, not code (principle 14): ``config/class_schedule.json``. Per route and
 direction it names the window that direction peaks in (going to the Cluster peaks **before**
 lectures, at the colleges; going home peaks **after** lectures, at the Cluster and KTC), and per
-stop a ``baseline``, a ``peak_multiplier`` and a flat ``weekend`` number. On a lecture day the
+stop a ``baseline``, a ``peak_multiplier`` and a flat ``weekend`` number. Each lecture day has
+its own list of lecture slots (Friday has none at midday: Friday prayers). On a lecture day the
 answer is the baseline, or baseline x peak_multiplier inside the window; on any other day, the
 weekend number. The pattern takes no notice of when buses run (a proposal for Samy; the file's
 notes say why).
@@ -34,7 +35,9 @@ The loader keeps the fleet and timetable loaders' rule: data that is **wrong** r
 **missing** loads, and ``ScheduleModel.warnings`` says so.
 
 Refused: an unknown or misspelt section (keys starting with ``_`` are for people) or a missing
-one; an unknown day; a lecture slot that is not a time; a window length that is not a whole
+one; an unknown day; an unknown or missing field in a list of lecture slots; a lecture slot that
+is not a time; a lecture day with no list of slots or an empty one, a day with two lists, or a list for a day that is
+not in ``lecture_days``; a window length that is not a whole
 number of minutes, 0 or more; an unknown route, direction or window; an unknown or missing field
 in a direction or a stop; CP or Jalan Amal (TC108); a stop that is not on the route, or one
 where nobody boards that way; a baseline or weekend number that is not a whole number, 0 or more; a
@@ -88,6 +91,7 @@ ExpectedLookup = Callable[[str, str, str | None, datetime], int | None]
 _SECTIONS: tuple[str, ...] = ("lecture_days", "lecture_slots", "lecture_minutes",
                               "before_lecture_minutes", "after_lecture_minutes", "routes", "notes")
 _MINUTES: tuple[str, ...] = _SECTIONS[2:5]
+_SLOT_FIELDS: tuple[str, ...] = ("days", "at", "note")
 _DIRECTION_FIELDS: tuple[str, ...] = ("peaks", "stops", "note")
 _STOP_FIELDS: tuple[str, ...] = ("baseline", "peak_multiplier", "weekend", "note")
 
@@ -108,13 +112,14 @@ class ScheduleError(ValueError):
 @dataclass(frozen=True)
 class StopPattern:
     """One stop, route and direction: ``baseline`` people normally wait on a lecture day,
-    ``baseline * peak_multiplier`` inside one of the ``windows`` (start inclusive, end
-    exclusive, minutes after midnight), and ``weekend`` on a day with no lectures."""
+    ``baseline * peak_multiplier`` inside one of that day's ``windows`` (start inclusive, end
+    exclusive, minutes after midnight), and ``weekend`` on a day with no lectures.
+    ``windows`` has a key for every lecture day and for no other day."""
 
     baseline: int
     peak_multiplier: int
     weekend: int
-    windows: tuple[tuple[int, int], ...]
+    windows: Mapping[str, tuple[tuple[int, int], ...]]
 
 
 @dataclass(frozen=True)
@@ -123,7 +128,6 @@ class ScheduleModel:
     books, ``(stop_id, corridor_id, direction)``. ``warnings`` lists data that is only missing,
     one line each; empty when there is none."""
 
-    lecture_days: frozenset[str]
     patterns: Mapping[tuple[str, str, str], StopPattern]
     warnings: tuple[str, ...]
 
@@ -141,10 +145,11 @@ class ScheduleModel:
         pattern = self.patterns.get((stop_id, corridor_id, direction))
         if pattern is None:
             return None
-        if WEEK[at.weekday()] not in self.lecture_days:
+        windows = pattern.windows.get(WEEK[at.weekday()])
+        if windows is None:   # not a lecture day
             return pattern.weekend
         minute = at.hour * 60 + at.minute
-        if any(start <= minute < end for start, end in pattern.windows):
+        if any(start <= minute < end for start, end in windows):
             return pattern.baseline * pattern.peak_multiplier
         return pattern.baseline
 
@@ -177,22 +182,52 @@ def boarding_stops(routes_file: Path = ROUTES_FILE) -> dict[str, dict[str, froze
     return found
 
 
-def _windows(data: dict, problems: list[str]) -> dict[str, tuple[tuple[int, int], ...]]:
-    """Each peak window by name, as (start, end) minutes, one per lecture slot."""
-    slots = []
-    for text in data.get("lecture_slots", []):
-        try:
-            slots.append(parse_time(text))
-        except TimetableError as bad:
-            problems.append(f"lecture_slots: {bad}")
+def _slots(data: dict, problems: list[str]) -> dict[str, list[int]]:
+    """Each lecture day's lecture start times, minutes after midnight. Every day in
+    ``lecture_days`` has exactly one list; a list for any other day is a problem."""
+    if "lecture_days" not in data or "lecture_slots" not in data:
+        return {}   # already listed as a missing section
+    lecture_days = data["lecture_days"]
+    by_day: dict[str, list[int]] = {}
+    for k, entry in enumerate(data["lecture_slots"], 1):
+        where = f"lecture_slots {k}"
+        bad = _fields(entry, _SLOT_FIELDS)
+        problems += [f"{where}: {why}" for why in bad]
+        if bad:
+            continue
+        if not entry["at"]:
+            problems.append(f"{where}: 'at' has no times; a day with no lectures is not in lecture_days")
+        times = []
+        for text in entry["at"]:
+            try:
+                times.append(parse_time(text))
+            except TimetableError as wrong:
+                problems.append(f"{where}: {wrong}")
+        for day in entry["days"]:
+            if day not in lecture_days:
+                problems.append(f"{where}: {day!r} is not in lecture_days")
+            elif day in by_day:
+                problems.append(f"{where}: {day} already has a list of lecture slots")
+            else:
+                by_day[day] = times
+    problems += [f"lecture_slots: {day} is in lecture_days but has no list of lecture slots"
+                 for day in WEEK if day in lecture_days and day not in by_day]
+    return by_day
+
+
+def _windows(data: dict, problems: list[str]) -> dict[str, dict[str, tuple[tuple[int, int], ...]]]:
+    """Each peak window by name, then by lecture day, as (start, end) minutes, one per slot."""
+    slots = _slots(data, problems)
     wrong = [key for key in _MINUTES if not _whole(data.get(key), 0)]
     problems += [f"{key}: {data[key]!r} is not a whole number of minutes, 0 or more"
                  for key in wrong if key in data]   # a missing one is listed as a missing section
     if wrong:
         return {}   # no window can be built
-    ends = [slot + data["lecture_minutes"] for slot in slots]
-    return {"before_lectures": tuple((s - data["before_lecture_minutes"], s) for s in slots),
-            "after_lectures": tuple((e, e + data["after_lecture_minutes"]) for e in ends)}
+    before, length, after = (data[key] for key in ("before_lecture_minutes", "lecture_minutes",
+                                                   "after_lecture_minutes"))
+    return {"before_lectures": {day: tuple((s - before, s) for s in at) for day, at in slots.items()},
+            "after_lectures": {day: tuple((s + length, s + length + after) for s in at)
+                               for day, at in slots.items()}}
 
 
 def _stop_problems(stop: str, numbers: dict, corridor: str, direction: str,
@@ -214,7 +249,7 @@ def _stop_problems(stop: str, numbers: dict, corridor: str, direction: str,
 
 
 def _direction(corridor: str, direction: str, entry: dict, boards: dict[str, frozenset[str]],
-               windows: dict[str, tuple[tuple[int, int], ...]],
+               windows: dict[str, dict[str, tuple[tuple[int, int], ...]]],
                problems: list[str]) -> dict[tuple[str, str, str], StopPattern]:
     """The patterns of one route and direction; their problems go on ``problems``."""
     where = f"routes {corridor} {direction}"
@@ -229,7 +264,7 @@ def _direction(corridor: str, direction: str, entry: dict, boards: dict[str, fro
         if not (bad or found):
             patterns[(stop, corridor, direction)] = StopPattern(
                 numbers["baseline"], numbers["peak_multiplier"], numbers["weekend"],
-                windows.get(entry["peaks"], ()))
+                windows.get(entry["peaks"], {}))
     return patterns
 
 
@@ -274,4 +309,4 @@ def load_schedule_model(schedule_file: Path = CLASS_SCHEDULE_FILE,
                                        windows, problems))
     if problems:
         raise ScheduleError("\n".join(problems))
-    return ScheduleModel(frozenset(days), patterns, tuple(_missing_numbers(boards, patterns)))
+    return ScheduleModel(patterns, tuple(_missing_numbers(boards, patterns)))
