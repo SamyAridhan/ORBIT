@@ -1,0 +1,38 @@
+1. A test that passes here and fails in the mutation copies: the control must stop the run
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      18.1s  636 passed, 0 failed, 0 skipped
+4  flaky        PASS      47.0s  5 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.3s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     FAIL      18.7s  
+7  requirement  NOT RUN          -
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+2. CI=true and a bug on about 1 example in 300: the random orders must find it
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        FAIL      21.4s  635 passed, 1 failed, 0 skipped
+4  flaky        NOT RUN          -
+5  coverage     NOT RUN          -
+6  mutation     NOT RUN          -
+7  requirement  NOT RUN          -
+  [tests] tests.test_zz — test fails: tests.test_zz::test_rare: assert (307 % 300) != 7
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+3. The new E-14 test deleted: mutation must be red on that one line
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      20.6s  634 passed, 0 failed, 0 skipped
+4  flaky        PASS      46.0s  5 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.2s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     FAIL     293.7s  4 file(s): 99.9% after exclusions (750 killed, 1 new survivors, 0 timed out); raw 66.5%, no hints 98.0%
+                                agents/stop_agent.py: killed 432, timed out 0, approved 14, new survivors 1, type-hint 253, incompetent 0 of 700; mutated: reached by changed test_stop_agent.py; own tests first: test_stop_agent.py, test_demand.py
+                                contracts/departure.py: killed 21, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 21; mutated: reached by changed test_stop_agent.py; own tests first: test_departure_contract.py, test_demand.py, test_sto
+                                demand/expected_rule.py: killed 0, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 0; mutated: reached by changed test_stop_agent.py; own tests first: test_demand.py, test_stop_agent.py
+                                route_map/campus_graph.py: killed 297, timed out 0, approved 0, new survivors 0, type-hint 110, incompetent 0 of 407; mutated: reached by changed test_stop_agent.py; own tests first: test_graph.py, test_demand.py, test_fleet.py,
+7  requirement  NOT RUN          -
+  [mutation] agents/stop_agent.py:286 — core/NumberReplacer: if estimated_total is not None and estimated_total < 0: / if estimated_total is not None and estimated_total < -1: — and no test failed
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+Check 1's reason, from gate-report.json:
+the unmutated control failed for contracts/departure.py, route_map/campus_graph.py: the test suite does not pass in the mutation copy, so no mutation result can be trusted

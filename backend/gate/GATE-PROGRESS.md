@@ -3,9 +3,9 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 4 (closing Block 2), part 1: measure and propose. Nothing in the gate changed.
-- **Task:** `gate/stage4/REPORT.md`. Branch `claude/busy-babbage-jz12k4` from `main` at `a82beec` (PR #17 merged).
-- **Exact next action:** Samy decides the nine lines at the top of `gate/stage4/REPORT.md`. Part 2 (the gate pull request) starts only after that; so does Block 3.
+- **Stage:** 4 (closing Block 2), part 2: the gate change. Samy approved all nine decisions (22 Dec 2026).
+- **Task:** built and proven, see `gate/stage4/PART2.md`. Integrity is red by design.
+- **Exact next action:** Samy reviews and merges the gate pull request. Then the small loader task (decision 8), before Block 3.
 
 ## Stage 4 part 1 checklist (22 Dec 2026)
 - [x] Docs v25 on `claude/docs-v13` (PR #2)
@@ -16,8 +16,9 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 - [x] Gate time: options A, B, C, D and three more measured on PR #17's change, every verdict compared
 - [x] `gate/stage4/LOG-SUMMARY.md`
 - [x] GATE-LOG rows; pull request; report. Stopped.
-- [ ] Samy's decisions
-- [ ] Part 2: the gate pull request
+- [x] Samy's decisions: all nine approved
+- [x] Part 2 built: same verdicts per file, full gate 9.76 min, sabotage red
+- [ ] Part 2 pull request merged by Samy
 
 ## Block 2 task 7 checklist (20 Dec 2026)
 - [x] `config/class_schedule.json`: 02's sketch plus Coddy's placeholders (named in its notes); `demand/schedule_model.py` loader refuses mistakes, warns on missing numbers
