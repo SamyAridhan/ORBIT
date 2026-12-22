@@ -1,0 +1,21 @@
+
+ORBIT gate — full — b410fd6 (+ uncommitted changes) vs origin/main (a82beec) — 16.53 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      24.5s  635 passed, 0 failed, 0 skipped
+4  flaky        PASS     105.3s  10 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.3s  changed lines 100.0% of 6; branch 100.0%; line 100.0%
+6  mutation     PASS     858.2s  7 file(s): 100.0% after exclusions (1538 killed, 0 new survivors, 0 timed out); raw 77.6%, no hints 99.1%
+                                killed 1538 + timed out 0 + survived 14 (approved 14, new 0) + type-hint 429 + incompetent 0 = generated 1981
+                                agents/stop_agent.py: killed 433, timed out 0, approved 14, new survivors 0, type-hint 253, incompetent 0 of 700; mutated: full gate: every gated file; own tests first: test_demand.py, test_stop_agent.py
+                                contracts/departure.py: killed 21, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 21; mutated: full gate: every gated file; own tests first: test_demand.py, test_departure_contract.py, test_stop_agent.py
+                                demand/expected_rule.py: killed 0, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 0; mutated: full gate: every gated file; own tests first: test_demand.py, test_stop_agent.py
+                                demand/schedule_model.py: killed 248, timed out 0, approved 0, new survivors 0, type-hint 22, incompetent 0 of 270; mutated: full gate: every gated file; own tests first: test_demand.py
+                                route_map/campus_graph.py: killed 297, timed out 0, approved 0, new survivors 0, type-hint 110, incompetent 0 of 407; mutated: full gate: every gated file; own tests first: test_demand.py, test_fleet.py, test_graph.py, test_stop_agent.py, test_timetable.py, test_departure_contract.py
+                                route_map/fleet.py: killed 181, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 181; mutated: full gate: every gated file; own tests first: test_fleet.py
+                                route_map/timetable.py: killed 358, timed out 0, approved 0, new survivors 0, type-hint 44, incompetent 0 of 402; mutated: full gate: every gated file; own tests first: test_fleet.py, test_timetable.py, test_demand.py
+7  requirement  PASS       3.6s  2 new tests, 0 without an ID; 221/334 name an ID; 3 say 'no requirement'
+
+RESULT: PASS   (report: gate/out/gate-report.json)
+exit 0

@@ -1,0 +1,7 @@
+Part 2, with CI=true:
+-p randomly --randomly-seed=11 --hypothesis-profile=gate-random: profile=gate-random derandomize=False machine derandomize=False property draws=5ce4585983 machine draws=5eb0f05484 (n=100, 14932)
+-p randomly --randomly-seed=22 --hypothesis-profile=gate-random: profile=gate-random derandomize=False machine derandomize=False property draws=6ee794f5bb machine draws=d90a5c355b (n=100, 14831)
+-p no:randomly --hypothesis-profile=gate-mutation --hypothesis-seed=0: profile=gate-mutation derandomize=False machine derandomize=False property draws=f16c139e1d machine draws=860d0df679 (n=100, 14976)
+-p no:randomly --hypothesis-profile=gate-mutation --hypothesis-seed=0: profile=gate-mutation derandomize=False machine derandomize=False property draws=f16c139e1d machine draws=860d0df679 (n=100, 14976)
+without CI:
+profile=gate-mutation derandomize=False machine derandomize=False property draws=f16c139e1d machine draws=860d0df679 (n=100, 14976)
