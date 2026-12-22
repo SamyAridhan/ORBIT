@@ -1,0 +1,44 @@
+import sys, json, pathlib, tempfile, copy
+sys.path.insert(0, sys.argv[1]); T=pathlib.Path(tempfile.mkdtemp())
+from route_map import campus_graph as cg, timetable as tt, fleet as fl
+from demand import schedule_model as sm
+def J(f): return json.loads(f.read_text())
+def W(d,n="x.json",raw=False): p=T/n; p.write_text(d if raw else json.dumps(d)); return p
+def show(label,f):
+    try: print(f"* {label}\n    -> {str(f())[:330]}")
+    except Exception as e: print(f"* {label}\n    -> {type(e).__name__}: {str(e)[:330]!r}")
+TT,RT,FF,CS=J(tt.TIMETABLE_FILE),J(cg.ROUTES_FILE),J(fl.FLEET_FILE),J(sm.CLASS_SCHEDULE_FILE)
+print("TIMETABLE")
+d=copy.deepcopy(TT); d["buses"]["E1"]["runs"][0]["at"]=["07:00","12:45"]; show("E1 leaves KDOJ 12:45 every weekday, Friday included (control)",lambda:tt.load_timetable(W(d)))
+d["no_servce"]=d.pop("no_service"); show("same file, section misspelt 'no_servce'",lambda:(lambda t:f"LOADED: {len(t.departures)} legs, no_service={t.no_service}, 12:45 legs on Friday: {[x.bus_id for x in t.on('fri') if x.at==765]}")(tt.load_timetable(W(d))))
+d=copy.deepcopy(TT); d["buses"]["E1"]["runs"][0]["at"][0]="7:00"; d["buses"]["E2"]["runs"][0]["direction"]="outbond"; show("two mistakes: E1 time '7:00' and E2 direction 'outbond'",lambda:tt.load_timetable(W(d)))
+raw=tt.TIMETABLE_FILE.read_text(); show("E1 listed twice (second entry with no runs)",lambda:(lambda t:f"LOADED: E1 has {sum(x.bus_id=='E1' for x in t.departures)} legs")(tt.load_timetable(W(raw.replace('"buses": {','"buses": {',1).rstrip()[:raw.rstrip().rfind('"notes"')].rstrip().rstrip(',').rstrip()[:-1]+', "E1": {"corridor_id": "E", "runs": []}}}',raw=True))))
+d=copy.deepcopy(TT); d["effective_from"]="12/10/2026"; show("effective_from '12/10/2026'",lambda:"LOADED: "+tt.load_timetable(W(d)).effective_from)
+d=copy.deepcopy(TT); d["buses"]["E1"]["corridor_id"]="F"; show("E1 on a route the routes file does not have",lambda:tt.load_timetable(W(d)))
+d=copy.deepcopy(TT); d["buses"]["E1"]["runs"][0]["at"]=[]; show("a run with no times",lambda:f"LOADED: {len(tt.load_timetable(W(d)).departures)} legs (shipped {len(tt.load_timetable().departures)}), warnings {tt.load_timetable(W(d)).warnings}")
+print("ROUTES")
+d=copy.deepcopy(RT); d["E"]["calls_att"]=d["E"].pop("calls_at"); p=W(d); show("'calls_at' misspelt: does an E5 stop at KLG?",lambda:f"LOADED: get_eta(E5 path, KLG) = {cg.get_eta(cg.build_graph('E',p),cg.load_paths('E',p)['via_n24_kdoj_only'],0,'klg',cg.load_calls_at('E',p)['via_n24_kdoj_only'])} (shipped: {cg.get_eta(cg.build_graph('E'),cg.load_paths('E')['via_n24_kdoj_only'],0,'klg',cg.load_calls_at('E')['via_n24_kdoj_only'])})")
+for bad in (-3,"3",None,3.5):
+    d=copy.deepcopy(RT); d["E"]["edges"][0]["minutes"]=bad; q=W(d,"r.json"); show(f"KDOJ -> KLG minutes {bad!r}: get_eta(KDOJ -> KLG), then load_timetable",lambda:f"ETA {cg.get_eta(cg.build_graph('E',q),cg.load_paths('E',q)['via_n24'],0,'klg')!r}; "+(lambda t:f"timetable LOADED, {len(t.warnings)} warnings")(tt.load_timetable(routes_file=q)))
+d=copy.deepcopy(RT); d["E"]["edges"].append({"from":"kdoj","to":"klg","minutes":30}); q2=W(d,"r2.json"); show("KDOJ -> KLG listed twice (3, then 30)",lambda:f"LOADED: {cg.build_graph('E',q2).edges['kdoj','klg']}")
+d=copy.deepcopy(RT); d["E"]["paths"]["via_n24"][4]="n42"; q3=W(d,"r3.json"); show("a stop misspelt in a path ('n42'): route map functions alone",lambda:f"LOADED: {cg.load_paths('E',q3)['via_n24'][3:6]}, direction_finder ok: {cg.direction_finder(q3)('E','cp','n42')}"); show("   ... and load_timetable on it",lambda:tt.load_timetable(routes_file=q3))
+print("FLEET")
+for bad in (None,"",5):
+    d=copy.deepcopy(FF); d["buses"].append({"bus_id":bad,"role":"spare","has_door_counter":False}); show(f"a spare with bus_id {bad!r}",lambda:f"LOADED: spares {[b.bus_id for b in fl.load_fleet(W(d)).with_role('spare')]}")
+d=copy.deepcopy(FF); d["seats_default"]=-5; [b.update(seats=28) for b in d["buses"]]; show("seats_default -5, every bus gives its own seats",lambda:f"LOADED {len(fl.load_fleet(W(d)).buses)} buses")
+d=copy.deepcopy(FF); d["buses"][5]["serves"]="E"; show("serves 'E' (text, not a list)",lambda:f"LOADED: {fl.load_fleet(W(d)).bus('S1').serves}")
+d=copy.deepcopy(FF); d["peak_periods"]["morning_peak"]["from"]=700; show("a peak 'from' of 700 (number, not text)",lambda:fl.load_fleet(W(d)))
+d=copy.deepcopy(FF); d["peak_periods"]["morning_peak"]["days"]=[]; show("a peak on no days",lambda:f"LOADED {fl.load_fleet(W(d)).peak_periods[0]}")
+d=copy.deepcopy(FF); d["buses"][5].pop("waiting_spots"); show("the spare with no waiting spot",lambda:f"LOADED, warnings {fl.load_fleet(W(d)).warnings}")
+print("CLASS SCHEDULE")
+d=copy.deepcopy(CS); d["lecture_slots"][0]["at"][0]=800; show("a lecture slot 800 (number, not text)",lambda:sm.load_schedule_model(W(d)))
+d=copy.deepcopy(CS); d["routes"]["E"]["outbound"]["stops"]["kdoj"]=3; show("a stop's numbers given as 3",lambda:sm.load_schedule_model(W(d)))
+from datetime import datetime
+d=copy.deepcopy(CS); d["lecture_slots"][0]["at"].append("23:30"); m=sm.load_schedule_model(W(d)); show("a 23:30 lecture: the going-home window (00:20-00:40 next day)",lambda:f"LOADED: window {m.patterns['cluster_t02','E','return'].windows['mon'][-1]} minutes; at Tue 00:30 expected {m.expected('cluster_t02','E','return',datetime(2026,12,22,0,30))} (peak would be 18)")
+print("get_eta / direction_of")
+G,P,S,C=cg.build_graph("E"),cg.load_paths("E"),cg.load_directions("E"),cg.load_calls_at("E"); ja=P["via_jalan_amal"]; find=cg.direction_finder()
+u=find("E","klg",None); show("student at KLG, no destination: find() gives",lambda:u); show("   ... that None passed on to get_eta for an E2 going home (at CP, position 11)",lambda:f"{cg.get_eta(G,ja,11,'klg',C['via_jalan_amal'],direction=u,stretches=S['via_jalan_amal'])} min: 'unknown' is read as 'any direction'")
+show("weekend stretches passed with a weekday path: KTC going home from KDOJ",lambda:f"{cg.get_eta(G,P['via_n24'],0,'ktc',direction='outbound',stretches=S['weekend_k9_10_via_n24'])} / T08 outbound {cg.get_eta(G,P['via_n24'],0,'cluster_t08',direction='outbound',stretches=S['weekend_k9_10_via_n24'])} (right: 26)")
+show("weekday stretches with the shorter weekend path",lambda:cg.get_eta(G,P['weekend_k9_10_via_n24'],0,'pku',direction='return',stretches=S['via_n24']))
+show("at=0.5",lambda:cg.get_eta(G,ja,0.5,'klg')); show("calls_at given as text 'kdoj,klg'",lambda:cg.get_eta(G,ja,0,'klg','kdoj,klg'))
+show("direction_of 'CP' -> 'kdoj' (capitals)",lambda:find("E","CP","kdoj")); show("   produces_expected('CP')",lambda:sm.produces_expected("CP"))

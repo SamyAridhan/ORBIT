@@ -1,0 +1,12 @@
+CI='' randomly-seed=11: profile=default derandomize=False machine derandomize=False property draws=f11b160da0 machine draws=4a849489bc (n=100, 15000)
+CI='' randomly-seed=22: profile=default derandomize=False machine derandomize=False property draws=866f236d3b machine draws=a50c30b024 (n=100, 14960)
+CI='' randomly-seed=33: profile=default derandomize=False machine derandomize=False property draws=43a5178c91 machine draws=c61562334c (n=100, 14910)
+CI='' mutation run (--hypothesis-seed=0): profile=default derandomize=False machine derandomize=False property draws=f16c139e1d machine draws=860d0df679 (n=100, 14976)
+CI='true' randomly-seed=11: profile=ci derandomize=True machine derandomize=True property draws=5248a9b768 machine draws=5b14bd72bb (n=100, 14754)
+CI='true' randomly-seed=22: profile=ci derandomize=True machine derandomize=True property draws=5248a9b768 machine draws=5b14bd72bb (n=100, 14754)
+CI='true' randomly-seed=33: profile=ci derandomize=True machine derandomize=True property draws=5248a9b768 machine draws=5b14bd72bb (n=100, 14754)
+CI='true' mutation run (--hypothesis-seed=0): profile=ci derandomize=True machine derandomize=True property draws=5248a9b768 machine draws=5b14bd72bb (n=100, 14754)
+
+CI=true with --hypothesis-profile=default (one possible fix):
+profile=default derandomize=False machine derandomize=False property draws=20ad35b9c8 machine draws=bdbb19353a (n=100, 15000)
+profile=default derandomize=False machine derandomize=False property draws=28e00fd025 machine draws=4087ed97a4 (n=100, 14865)

@@ -25,6 +25,7 @@ from hypothesis import strategies as st
 from agents.stop_agent import add_initial_signal, build_stop_state, new_signal_book, record_departure
 from config.thresholds import STRANGE_COUNT_MULTIPLIER
 from contracts.departure import DepartureFacts
+from demand.expected_rule import produces_expected
 from demand.schedule_model import (
     CLASS_SCHEDULE_FILE,
     WINDOWS,
@@ -33,7 +34,6 @@ from demand.schedule_model import (
     StopPattern,
     boarding_stops,
     load_schedule_model,
-    produces_expected,
 )
 from route_map.campus_graph import ROUTES_FILE
 

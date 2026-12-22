@@ -1,0 +1,14 @@
+old:
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       1.0s  0 warnings (pass mark 0)
+3  tests        PASS      19.8s  636 passed, 0 failed, 0 skipped
+4  flaky        FAIL      43.9s  5 random orders, 1 flips, 0 missing
+  [flaky] tests.test_zz — test gives different results across runs: tests.test_zz::test_rare {'fixed order': 'pass', 'seed 1081647851': 'fail', 'seed 859709306': 'pass', 'seed 1347576159': 'pass', 'seed 371195916': 'pass', 'seed 925786155': 'fail'}
+RESULT: FAIL   (report: gate/out/gate-report.json)
+new:
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       1.0s  0 warnings (pass mark 0)
+3  tests        PASS      22.1s  636 passed, 0 failed, 0 skipped
+4  flaky        FAIL      46.0s  5 random orders, 1 flips, 0 missing, 1 Hypothesis bug(s)
+  [flaky] tests.test_zz — a Hypothesis test failed in some runs: a found bug, not flakiness. Example: Failing test case: test_rare( /     n=761, / ) /  / You can reproduce this test case by temporarily adding @reproduce_failure('6.170.15', b'AEIC+Q==') as a decorator on your test function / @given(st.integers(0, 10**9))
+RESULT: FAIL   (report: gate/out/gate-report.json)

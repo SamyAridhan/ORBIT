@@ -1,0 +1,64 @@
+"""Make gate/run_opt from gate/run (measurement copy, never committed). Options come from OPT="B,D,..."."""
+import sys, pathlib
+src = pathlib.Path(sys.argv[1]).read_text()
+def rep(a, b):
+    global src
+    assert src.count(a) == 1, (src.count(a), a[:70]); src = src.replace(a, b)
+rep('ID_RE = re.compile(', 'OPT = set(os.environ.get("OPT", "").split(",")) - {""}\nW = pathlib.Path(os.environ["OPT_DIR"])\nID_RE = re.compile(')
+# mutation only
+rep('    stop = False\n    for name, fn in plan:', '    if os.environ.get("ONLY"):\n        plan = [p for p in plan if p[0] in os.environ["ONLY"].split(",")]\n    stop = False\n    for name, fn in plan:')
+# B: exact name first (Chatty). B2: the test file sharing most words with the module path first.
+rep('        own = direct + through + unknown\n', '''        words = lambda p: set(re.split(r"[/_]", p.removesuffix(".py"))) - {"tests", "test"}
+        rank = {t: len(words(t) & words(g)) for t in files}
+        if "B" in OPT:
+            direct.sort(key=lambda t: t.rsplit("/", 1)[-1] != "test_" + g.rsplit("/", 1)[-1])
+        if "B2" in OPT:
+            direct.sort(key=lambda t: -rank[t])
+        own = direct + through + unknown
+''')
+# C: a brand-new test file adds no targets
+rep('        reached = set()\n        for text in texts:', '        if "C" in OPT and state == "new":\n            texts = []\n        reached = set()\n        for text in texts:')
+# D / H plugins, E two-step
+rep('        commands[module] = _test_command(cfg, order[module]["all"])\n', '''        extra = " -p optplug" if OPT & {"D", "H"} else ""
+        full = _test_command(cfg, order[module]["all"]).replace(" -m pytest", " -m pytest" + extra)
+        commands[module] = full
+''')
+rep('            return {"name": "mutation", "result": "error", "detail": f"{module}: the ordered test command does "', '            (OUT / "ids.txt").write_text("\\n".join(plain) + "\\n====\\n" + "\\n".join(_collected_ids(commands[module])))\n            return {"name": "mutation", "result": "error", "detail": f"{module}: the ordered test command does "')
+rep('    work = OUT / "mutation"\n', '''    if "E" in OPT:
+        for module in targets:
+            first = order[module]["all"][0]
+            commands[module] = f"{shlex.quote(PY)} {W / 'two_step.py'} {shlex.quote(first)} " + commands[module]
+    work = OUT / "mutation"
+''')
+# G: controls side by side
+rep('''        control = sh([str(VENV_BIN / "cosmic-ray"), "baseline", "cr.toml"], cwd=base)
+        if control.returncode != 0:''', '''        controls.append((module, base))
+        control = None if "G" in OPT else sh([str(VENV_BIN / "cosmic-ray"), "baseline", "cr.toml"], cwd=base)
+        if control is not None and control.returncode != 0:''')
+rep('    jobs = []  # (file, batch db, tree)\n', '    jobs = []  # (file, batch db, tree)\n    controls = []\n    t_prep = time.time()\n')
+rep('    harness = []\n', '''    if "G" in OPT:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            rcs = list(pool.map(lambda c: sh([str(VENV_BIN / "cosmic-ray"), "baseline", "cr.toml"], cwd=c[1]).returncode, controls))
+        if any(rcs):
+            return {"name": "mutation", "result": "fail", "detail": f"control failed {rcs}"}
+    timing["prep_s"] = round(time.time() - t_prep, 1)
+    t_exec = time.time()
+    harness = []
+''')
+rep('def check_mutation(cfg, ch, to_fix, baseline, speed):\n', 'timing = {}\n\n\ndef check_mutation(cfg, ch, to_fix, baseline, speed):\n')
+rep('''        r = sh([str(VENV_BIN / "cosmic-ray"), "exec", "cr.toml", str(batch)], cwd=tree)''', '''        t0 = time.time()
+        r = sh([str(VENV_BIN / "cosmic-ray"), "exec", "cr.toml", str(batch)], cwd=tree)
+        timing.setdefault("batches", []).append([module, round(time.time() - t0, 1)])''')
+rep('    if harness:\n', '    timing["exec_s"] = round(time.time() - t_exec, 1)\n    if harness:\n')
+# keep every verdict: job identity = file, operator, occurrence, position
+rep('    hit = totals["killed"] + totals["timed_out"]\n', '''    verdicts = []
+    for module in targets:
+        c = sqlite3.connect(work / (module.replace("/", "_").removesuffix(".py") + "-base") / "session.sqlite")
+        verdicts += [list(r) for r in c.execute("select m.module_path, m.operator_name, m.occurrence, m.start_pos_row, m.start_pos_col, r.worker_outcome, r.test_outcome from mutation_specs m join work_results r using(job_id) order by 1,2,3,4,5")]
+        c.close()
+    tag = os.environ.get("TAG", "x")
+    (W / "out" / f"{tag}.json").write_text(json.dumps({"opt": sorted(OPT), "targets": targets, "timing": timing, "commands": commands, "per_file": per_file, "verdicts": verdicts}))
+    hit = totals["killed"] + totals["timed_out"]
+''')
+rep('    order = own_tests_first(cfg, gated)\n', '    if os.environ.get("FILES"):\n        targets = [t for t in targets if t in os.environ["FILES"].split(",")]\n    if os.environ.get("TARGETS_ONLY"):\n        print("TARGETS", sorted(OPT), targets, reasons)\n        raise SystemExit\n    order = own_tests_first(cfg, gated)\n')
+pathlib.Path(sys.argv[2]).write_text(src)

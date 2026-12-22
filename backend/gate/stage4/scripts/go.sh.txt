@@ -1,0 +1,5 @@
+#!/bin/bash
+# go.sh TAG BRANCH OPT BASE [FILES]
+S=/tmp/claude-0/s/805934365459/scratchpad; cd $S/opt/backend; git checkout -q $2 || exit 1; cp $S/w/run_opt gate/run_opt
+TAG=$1 OPT=$3 FILES=$5 OPT_DIR=$S/w PYTHONPATH=$S/w ONLY=mutation /home/user/ORBIT/backend/venv/bin/python gate/run_opt fast --base $4 > $S/w/out/$1.txt 2>&1
+echo "$1 exit $? $(sed -n 2p $S/w/out/$1.txt | cut -c1-120)"

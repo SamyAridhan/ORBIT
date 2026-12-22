@@ -1,0 +1,14 @@
+remainder 11: passes with the fixed CI examples
+old gate:
+3  tests        PASS      18.9s  636 passed, 0 failed, 0 skipped
+4  flaky        PASS      45.7s  5 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.3s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  a test file changed, but it reaches no gated file
+RESULT: PASS   (report: gate/out/gate-report.json)
+new gate:
+3  tests        PASS      20.2s  636 passed, 0 failed, 0 skipped
+4  flaky        FAIL      46.7s  5 random orders, 1 flips, 0 missing
+5  coverage     NOT RUN          -
+6  mutation     NOT RUN          -
+  [flaky] tests.test_zz — test gives different results across runs: tests.test_zz::test_rare {'fixed order': 'pass', 'seed 1117230268': 'fail', 'seed 1995421266': 'pass', 'seed 1177139549': 'fail', 'seed 1532060370': 'pass', 'seed 1174888253': 'pass'}
+RESULT: FAIL   (report: gate/out/gate-report.json)

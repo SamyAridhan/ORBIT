@@ -1,0 +1,32 @@
+#!/bin/bash
+# The new gate with three things broken on purpose. Scratch worktree only.
+cd /tmp/claude-0/s/805934365459/scratchpad/newgate/backend; B=$(git rev-parse HEAD)
+show(){ grep -E "^[1-7] |RESULT|\] |unmutated|[a-z]\.py: killed" | cut -c1-260; }
+echo "1. A test that passes here and fails in the mutation copies: the control must stop the run"
+cat > tests/test_zz.py <<'P'
+from pathlib import Path
+
+import contracts.departure  # the fast gate then mutates that file
+
+
+# no requirement: sabotage
+def test_only_fails_in_the_copy():
+    assert (Path(__file__).parents[1] / "gate").is_dir()
+P
+venv/bin/python gate/run fast --base $B | show; rm tests/test_zz.py
+echo; echo "2. CI=true and a bug on about 1 example in 300: the random orders must find it"
+cat > tests/test_zz.py <<'P'
+from hypothesis import given, strategies as st
+
+
+# no requirement: sabotage
+@given(st.integers(0, 10**9))
+def test_rare(n):
+    assert n % 300 != 7
+P
+CI=true venv/bin/python gate/run fast --base $B | show; rm tests/test_zz.py
+echo; echo "3. The new E-14 test deleted: mutation must be red on that one line"
+python3 - <<'P'
+p='tests/test_stop_agent.py'; s=open(p).read(); i=s.index("# TC102: a negative estimate"); open(p,'w').write(s[:i].rstrip()+"\n")
+P
+venv/bin/python gate/run fast --base $B | show; git checkout -q tests/test_stop_agent.py

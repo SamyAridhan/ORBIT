@@ -1,0 +1,13 @@
+agents/stop_agent.py: {'parameters': 82, 'returns': 25, 'class fields': 26, 'variables': 3}
+contracts/departure.py: {'class fields': 13, 'returns': 3}
+demand/schedule_model.py: {'variables': 9, 'parameters': 30, 'returns': 11, 'class fields': 6}
+route_map/campus_graph.py: {'variables': 3, 'parameters': 38, 'returns': 14}
+route_map/fleet.py: {'variables': 8, 'parameters': 48, 'returns': 16, 'class fields': 18}
+route_map/timetable.py: {'variables': 5, 'parameters': 36, 'returns': 15, 'class fields': 22}
+........................................................................ [ 79%]
+........................................................................ [ 90%]
+.........................................................                [100%]
+633 passed in 7.13s
+--- control: the same edit without 'from __future__ import annotations' in departure.py must fail
+E   ZeroDivisionError: division by zero
+ERROR tests/test_departure_contract.py - ZeroDivisionError: division by zero
