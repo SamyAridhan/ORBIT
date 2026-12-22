@@ -1,0 +1,14 @@
+"""E-HINT, the strong way: replace EVERY annotation in the gated files (parameters, returns, variables, dataclass
+and NamedTuple fields) by `1 / 0`, then run the whole suite. Anything that evaluates one raises ZeroDivisionError."""
+import ast, pathlib, sys, collections
+for p in sorted(q for d in ("agents","contracts","demand","route_map") for q in (pathlib.Path(sys.argv[1])/d).rglob("*.py")):
+    t = ast.parse(p.read_text()); n = collections.Counter()
+    boom = lambda: ast.parse("1 / 0", mode="eval").body
+    cls = {id(b): c for c in ast.walk(t) if isinstance(c, ast.ClassDef) for b in c.body}
+    for x in ast.walk(t):
+        if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for a in x.args.posonlyargs + x.args.args + x.args.kwonlyargs + [x.args.vararg, x.args.kwarg]:
+                if a is not None and a.annotation is not None: a.annotation = boom(); n["parameters"] += 1
+            if x.returns is not None: x.returns = boom(); n["returns"] += 1
+        elif isinstance(x, ast.AnnAssign): x.annotation = boom(); n["class fields" if id(x) in cls else "variables"] += 1
+    p.write_text(ast.unparse(t)); print(f"{p.relative_to(sys.argv[1])}: {dict(n)}")

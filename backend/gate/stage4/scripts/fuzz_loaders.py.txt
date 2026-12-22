@@ -1,0 +1,68 @@
+"""Stage 4 probe (not a test): put one wrong value at a time in every place of each shipped data
+file, load it, and sort the outcome: LISTED (the loader's own error), CRASH (another exception),
+SILENT (it loaded). Also removes each key and adds a misspelt twin. Run: python -I fuzz_loaders.py BACKEND WHICH OUT"""
+import copy, json, pathlib, re, sys, tempfile, collections
+sys.path.insert(0, sys.argv[1])
+from route_map import campus_graph as cg, timetable as tt, fleet as fl
+from demand import schedule_model as sm
+which = sys.argv[2]
+tmp = pathlib.Path(tempfile.mkdtemp()) / "x.json"
+def routes(p):
+    find = cg.direction_finder(p); g = cg.build_graph("E", p); cg.load_calls_at("E", p); return g, find
+LOAD = {"timetable": (tt.TIMETABLE_FILE, lambda p: tt.load_timetable(p), tt.TimetableError),
+        "fleet": (fl.FLEET_FILE, lambda p: fl.load_fleet(p), fl.FleetError),
+        "class_schedule": (sm.CLASS_SCHEDULE_FILE, lambda p: sm.load_schedule_model(p), sm.ScheduleError),
+        "routes": (cg.ROUTES_FILE, routes, ValueError)}
+file, load, own = LOAD[which]
+data = json.loads(file.read_text())
+BAD = {"null": None, "true": True, "int 5": 5, "int -1": -1, "float 1.5": 1.5, "text 'x'": "x", "text ''": "", "[]": [], "[[]]": [[]], "{}": {}}
+def nodes(v, path=()):
+    if path: yield path
+    if isinstance(v, dict):
+        for k in v:
+            if not (k.startswith("_") or k in ("note", "notes")): yield from nodes(v[k], path + (k,))
+    elif isinstance(v, list):
+        for i, x in enumerate(v): yield from nodes(x, path + (i,))
+def pattern(path):
+    out = []
+    for i, p in enumerate(path):
+        if isinstance(p, int): out.append("[]")
+        elif i and (path[i-1] in ("buses","peak_periods","control_points","drive_minutes","service_days","stops","paths","calls_at","directions","routes") or which=="routes" and i==0): out.append("*")
+        elif path[0]=="drive_minutes" and i==2: out.append("*")
+        else: out.append(p)
+    return ".".join(out)
+def attempt(d):
+    tmp.write_text(json.dumps(d))
+    try: load(tmp)
+    except own as e:
+        if type(e) is own or which == "routes" and type(e) is ValueError: return "LISTED", str(e).splitlines()[0][:110]
+        return "CRASH", f"{type(e).__name__}: {e}"[:110]
+    except Exception as e: return "CRASH", f"{type(e).__name__}: {e}"[:110]
+    return "SILENT", ""
+res = collections.defaultdict(lambda: collections.defaultdict(collections.Counter)); eg = {}
+seen = collections.Counter()
+for path in list(nodes(data)):
+    pat = pattern(path); seen[pat] += 1
+    if seen[pat] > 6: continue        # six places per kind are enough: the same code reads them
+    def at(d):
+        for p in path[:-1]: d = d[p]
+        return d
+    cases = []
+    for name, bad in BAD.items():
+        d = copy.deepcopy(data); par = at(d)
+        if par[path[-1]] == bad and type(par[path[-1]]) is type(bad): continue
+        par[path[-1]] = copy.deepcopy(bad); cases.append((name, d))
+    if isinstance(path[-1], str):
+        d = copy.deepcopy(data); del at(d)[path[-1]]; cases.append(("(key removed)", d))
+        d = copy.deepcopy(data); par = at(d); par[path[-1] + "x"] = par.pop(path[-1]); cases.append(("(key misspelt)", d))
+    for name, d in cases:
+        r, why = attempt(d); res[pat][r][name] += 1; eg.setdefault((pat, r, name), why)
+n = collections.Counter()
+lines = []
+for pat, by in res.items():
+    for r in ("CRASH", "SILENT", "LISTED"):
+        n[r] += len(by[r])
+        if by[r] and r != "LISTED":
+            lines.append(f"{r:<7}{pat}: " + "; ".join(f"{k}" + (f" -> {eg[(pat, r, k)]}" if r == "CRASH" else "") for k in by[r]))
+print(f"## {which}: {len(res)} kinds of place; (place, wrong value) pairs: LISTED {n['LISTED']}, CRASH {n['CRASH']}, SILENT {n['SILENT']}")
+print("\n".join(sorted(lines)))

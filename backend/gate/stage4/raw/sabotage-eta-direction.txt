@@ -1,0 +1,11 @@
+........................................................................ [ 90%]
+.........................................................                [100%]
+633 passed in 8.47s
+
+--- the same sabotage, with the R13 property extended to calls with a direction (scratch only)
+shipped code:
+634 passed in 10.63s
+sabotaged code:
+E           # The test always failed when commented parts were varied together.
+FAILED tests/test_graph.py::test_r13_with_a_direction_too - AssertionError: a...
+1 failed, 633 passed in 11.26s

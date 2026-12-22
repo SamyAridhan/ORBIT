@@ -1,0 +1,16 @@
+import json, glob, collections, sys, pathlib
+D = pathlib.Path("/tmp/claude-0/s/805934365459/scratchpad/w/out"); R = {p.stem: json.loads(p.read_text()) for p in sorted(D.glob("R*.json"))}
+base = R["R0-today"]
+key = lambda v: (v[0], v[1], v[2]); res = lambda v: (v[5], v[6])
+B = {key(v): v for v in base["verdicts"]}
+for tag, r in R.items():
+    t = r["timing"]; per = collections.Counter()
+    for m, s in t["batches"]: per[m] += s
+    print(f"\n{tag}  options {','.join(o for o in r['opt'] if o != '-') or 'none (today)'}: prepare + controls {t['prep_s']} s, mutants {t['exec_s']} s, mutation total {round(t['prep_s'] + t['exec_s'], 1)} s")
+    for m, f in r["per_file"].items():
+        mine = {key(v): v for v in r["verdicts"] if v[0] == m}; ref = {k: v for k, v in B.items() if k[0] == m}
+        if set(mine) == set(ref):
+            diff = [(k, res(ref[k]), res(mine[k])) for k in mine if res(mine[k]) != res(ref[k])]; same = f"every verdict the same ({len(mine)} of {len(mine)})" if not diff else f"{len(diff)} DIFFERENT: {diff[:4]}"
+        else: same = "file differs from today's (option A moves code)"
+        ran = f["killed"] + f["excluded"] + f["to_review"] + f["timed_out"]
+        print(f"   {m:<27} killed {f['killed']:>3} approved {f['excluded']:>2} new {f['to_review']} hints {f['type_hint']:>3} incompetent {f['incompetent']} | {per[m]:>6.0f} core-s, {per[m] / max(ran, 1):.2f} s per mutant | {same}")

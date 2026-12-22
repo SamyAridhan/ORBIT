@@ -1,0 +1,37 @@
+ORBIT gate — fast — 71a0a97 vs origin/main (3f98d2b) — 0.0 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 1, new markers 0
+2  lint         NOT RUN          -
+3  tests        NOT RUN          -
+4  flaky        NOT RUN          -
+5  coverage     NOT RUN          -
+6  mutation     NOT RUN          -
+7  requirement  NOT RUN          -
+
+to fix (1):
+  [integrity] gate/gate.toml — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+ORBIT gate — full — 71a0a97 vs origin/main (3f98d2b) — 13.09 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 1, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      15.0s  633 passed, 0 failed, 0 skipped
+4  flaky        PASS      59.5s  10 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.2s  changed lines 100.0% of 139; branch 100.0%; line 100.0%
+6  mutation     PASS     708.5s  6 file(s): 100.0% after exclusions (1537 killed, 0 new survivors, 0 timed out); raw 77.6%, no hints 99.0%
+                                killed 1537 + timed out 0 + survived 15 (approved 15, new 0) + type-hint 429 + incompetent 0 = generated 1981
+                                agents/stop_agent.py: killed 432, timed out 0, approved 15, new survivors 0, type-hint 253, incompetent 0 of 700; mutated: full gate: every gated file; own tests first: test_demand.py, test_stop_agent.py
+                                contracts/departure.py: killed 21, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 21; mutated: full gate: every gated file; own tests first: test_demand.py, test_departure_contract.py, test_stop_agent.py
+                                demand/schedule_model.py: killed 248, timed out 0, approved 0, new survivors 0, type-hint 22, incompetent 0 of 270; mutated: full gate: every gated file; own tests first: test_demand.py, test_stop_agent.py
+                                route_map/campus_graph.py: killed 297, timed out 0, approved 0, new survivors 0, type-hint 110, incompetent 0 of 407; mutated: full gate: every gated file; own tests first: test_demand.py, test_fleet.py, test_graph.py, test_stop_agent.py, test_timetable.py, test_departure_contract.py
+                                route_map/fleet.py: killed 181, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 181; mutated: full gate: every gated file; own tests first: test_fleet.py
+                                route_map/timetable.py: killed 358, timed out 0, approved 0, new survivors 0, type-hint 44, incompetent 0 of 402; mutated: full gate: every gated file; own tests first: test_fleet.py, test_timetable.py, test_demand.py, test_stop_agent.py
+7  requirement  PASS       2.4s  46 new tests, 0 without an ID; 219/332 name an ID; 3 say 'no requirement'
+
+to fix (1):
+  [integrity] gate/gate.toml — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+
+RESULT: FAIL   (report: gate/out/gate-report.json)

@@ -1,0 +1,73 @@
+TIMETABLE
+* E1 leaves KDOJ 12:45 every weekday, Friday included (control)
+    -> TimetableError: "E1 leaves kdoj at 12:45 on ['fri'], inside the no-service window 12:40-14:00"
+* same file, section misspelt 'no_servce'
+    -> LOADED: 108 legs, no_service=(), 12:45 legs on Friday: ['E1']
+* two mistakes: E1 time '7:00' and E2 direction 'outbond'
+    -> TimetableError: "'7:00' is not a time (HH:MM, 00:00 to 23:59)"
+* E1 listed twice (second entry with no runs)
+    -> LOADED: E1 has 0 legs
+* effective_from '12/10/2026'
+    -> LOADED: 12/10/2026
+* E1 on a route the routes file does not have
+    -> KeyError: "'F'"
+* a run with no times
+    -> LOADED: 106 legs (shipped 114), warnings ()
+ROUTES
+* 'calls_at' misspelt: does an E5 stop at KLG?
+    -> LOADED: get_eta(E5 path, KLG) = 3 (shipped: None)
+* KDOJ -> KLG minutes -3: get_eta(KDOJ -> KLG), then load_timetable
+    -> ETA -3; timetable LOADED, 0 warnings
+* KDOJ -> KLG minutes '3': get_eta(KDOJ -> KLG), then load_timetable
+    -> TypeError: "unsupported operand type(s) for +=: 'int' and 'str'"
+* KDOJ -> KLG minutes None: get_eta(KDOJ -> KLG), then load_timetable
+    -> TypeError: "unsupported operand type(s) for +=: 'int' and 'NoneType'"
+* KDOJ -> KLG minutes 3.5: get_eta(KDOJ -> KLG), then load_timetable
+    -> ValueError: "Unknown format code 'd' for object of type 'float'"
+* KDOJ -> KLG listed twice (3, then 30)
+    -> LOADED: {'base_time': 30}
+* a stop misspelt in a path ('n42'): route map functions alone
+    -> LOADED: ('cp', 'n42', 'ktc'), direction_finder ok: outbound
+*    ... and load_timetable on it
+    -> ValueError: 'cp -> n42 is not on the route map'
+FLEET
+* a spare with bus_id None
+    -> LOADED: spares ['S1', None]
+* a spare with bus_id ''
+    -> LOADED: spares ['S1', '']
+* a spare with bus_id 5
+    -> LOADED: spares ['S1', 5]
+* seats_default -5, every bus gives its own seats
+    -> LOADED 6 buses
+* serves 'E' (text, not a list)
+    -> LOADED: frozenset({'E'})
+* a peak 'from' of 700 (number, not text)
+    -> TypeError: "expected string or bytes-like object, got 'int'"
+* a peak on no days
+    -> LOADED PeakPeriod(name='morning_peak', days=frozenset(), start=420, end=570)
+* the spare with no waiting spot
+    -> LOADED, warnings ()
+CLASS SCHEDULE
+* a lecture slot 800 (number, not text)
+    -> TypeError: "expected string or bytes-like object, got 'int'"
+* a stop's numbers given as 3
+    -> TypeError: "'int' object is not iterable"
+* a 23:30 lecture: the going-home window (00:20-00:40 next day)
+    -> LOADED: window (1460, 1480) minutes; at Tue 00:30 expected 3 (peak would be 18)
+get_eta / direction_of
+* student at KLG, no destination: find() gives
+    -> None
+*    ... that None passed on to get_eta for an E2 going home (at CP, position 11)
+    -> 9 min: 'unknown' is read as 'any direction'
+* weekend stretches passed with a weekday path: KTC going home from KDOJ
+    -> 19 / T08 outbound None (right: 26)
+* weekday stretches with the shorter weekend path
+    -> IndexError: 'tuple index out of range'
+* at=0.5
+    -> TypeError: "'float' object cannot be interpreted as an integer"
+* calls_at given as text 'kdoj,klg'
+    -> 3
+* direction_of 'CP' -> 'kdoj' (capitals)
+    -> None
+*    produces_expected('CP')
+    -> False
