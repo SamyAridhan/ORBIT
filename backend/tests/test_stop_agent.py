@@ -63,7 +63,7 @@ from agents.stop_agent import (
     waiting_count,
 )
 from contracts.departure import DepartureFacts
-from demand.schedule_model import NO_EXPECTED_STOP_IDS, produces_expected
+from demand.expected_rule import NO_EXPECTED_STOP_IDS, produces_expected
 from route_map.campus_graph import direction_finder
 from config.thresholds import SIGNAL_EXPIRY, STRANGE_COUNT_MINIMUM, STRANGE_COUNT_MULTIPLIER
 
@@ -1858,3 +1858,11 @@ def test_tc160_stop_totals_compares_by_value_and_takes_options_by_keyword():
 def test_negative_waiting_app_raises_even_when_flagged_and_estimated():
     with pytest.raises(ValueError, match="waiting_app must be non-negative, got -1"):
         build_stop_state("kdse", "E", -1, direction=OUT, estimated_total=5, flagged=True)
+
+
+# TC102: a negative estimate is refused by its own check, and the message names it. This
+# kills the mutant that exclusion row E-14 called harmless (Samy, 22 Dec 2026): without that
+# check, classify_demand refuses the number too, but calls it "queue_count".
+def test_negative_estimated_total_is_named_in_the_error():
+    with pytest.raises(ValueError, match="estimated_total must be non-negative, got -1"):
+        build_stop_state("kdse", "E", 0, direction=OUT, estimated_total=-1)

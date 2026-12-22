@@ -30,10 +30,16 @@ operator — never by line number alone, because line numbers move as code chang
 | E-10 | agents/stop_agent.py | `if len(kept) == len(book.records):` | `if len(kept) is len(book.records):` | core/ReplaceComparisonOperator_Eq_Is | as E-08 | 2026-12-03 | Samy |
 | E-11 | agents/stop_agent.py | `if len(kept) == len(book.departures):` | `if len(kept) >= len(book.departures):` | core/ReplaceComparisonOperator_Eq_GtE | as E-08 (prune_departures) | 2026-12-03 | Samy |
 | E-12 | agents/stop_agent.py | `if len(kept) == len(book.departures):` | `if len(kept) is len(book.departures):` | core/ReplaceComparisonOperator_Eq_Is | as E-08 (prune_departures) | 2026-12-03 | Samy |
-| E-13 | agents/stop_agent.py | `if waiting_app < 0:` | `if waiting_app < -1:` | core/NumberReplacer | redundant negative-count guard: is_strange_count raises the same ValueError for any negative count. The guard stays (documents intent) | 2026-12-03 | Samy |
-| E-14 | agents/stop_agent.py | `if estimated_total is not None and estimated_total < 0:` | `if estimated_total is not None and estimated_total < -1:` | core/NumberReplacer | redundant guard: classify_demand raises the same ValueError for a negative best count. The guard stays | 2026-12-03 | Samy |
 | E-15 | agents/stop_agent.py | `if r.status is SignalStatus.LEFT_BEHIND and r.left_by_departure is not None:` | `if r.status is SignalStatus.LEFT_BEHIND or r.left_by_departure is not None:` | core/ReplaceAndWithOr | equivalent under the invariant "left_by_departure is set exactly when the status is LEFT_BEHIND", which the state machines check after every step | 2026-12-03 | Samy |
 
-E-01 covers two mutants (the line appears twice). Specific rows: 15 rows, 16 mutants. With the
-165 type-hint mutants of the Block 1 run, that is the 181 Samy approved. New survivors are
-**proposed** in a stage report and added here only after the owner approves them.
+E-01 covers two mutants (the line appears twice). Specific rows: 13 rows, 14 mutants. On `main` at
+the end of Block 2 (22 Dec 2026) E-HINT covers 429 more, so 443 are left out. (Block 1, 3 Dec 2026:
+16 + 165 = the 181 Samy first approved.) New survivors are **proposed** in a stage report and added
+here only after the owner approves them.
+
+Removed rows (their ids are not used again; Samy, 22 Dec 2026, `gate/stage4/REPORT.md` section 4):
+
+- E-13 (`waiting_app < 0` to `< -1`) was not harmless: the mutant built a state with -1 people
+  waiting. `test_negative_waiting_app_raises_even_when_flagged_and_estimated` kills it.
+- E-14 (`estimated_total < 0` to `< -1`) refused the same numbers but named the wrong one.
+  `test_negative_estimated_total_is_named_in_the_error` kills it.

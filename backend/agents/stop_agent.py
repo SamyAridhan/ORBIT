@@ -11,7 +11,7 @@ Block 1 state of this module:
   Task 3R — CP and Jalan Amal: app signals there count like anywhere else; the
             only special case is that no schedule-based `expected` number is
             produced for them: produces_expected (Block 2 Task 7 moved it, with
-            NO_EXPECTED_STOP_IDS, to demand/schedule_model.py).                TC108
+            NO_EXPECTED_STOP_IDS, to demand/; now demand/expected_rule.py).     TC108
 
   Task 4  — the waiting count from app signals: one SignalRecord per token in a
             SignalBook (one book per stop + route). expire_signals,
@@ -67,7 +67,7 @@ from config.thresholds import (
     STRANGE_COUNT_MULTIPLIER,
 )
 from contracts.departure import DepartureFacts, DepartureSnapshot
-from demand.schedule_model import produces_expected
+from demand.expected_rule import produces_expected
 from route_map.campus_graph import DIRECTIONS, DirectionLookup
 
 # ---------------------------------------------------------------------------
@@ -120,9 +120,9 @@ def classify_demand(queue_count: int) -> DemandLevel:
 # Task 3R — CP and Jalan Amal: counted like anywhere else, but no `expected`
 # ---------------------------------------------------------------------------
 
-# The rule itself (NO_EXPECTED_STOP_IDS, produces_expected) lives with ORBIT's schedule
-# model, demand/schedule_model.py (Block 2 Task 7), which produces `expected`; the Stop Agent
-# uses the same function, so there is one copy of the rule.
+# The rule itself (NO_EXPECTED_STOP_IDS, produces_expected) lives in demand/expected_rule.py;
+# ORBIT's schedule model, which produces `expected`, uses the same function, so there is one
+# copy of the rule.
 
 
 # ---------------------------------------------------------------------------

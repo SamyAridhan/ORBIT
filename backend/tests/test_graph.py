@@ -741,6 +741,26 @@ def test_tc159_a_direction_needs_its_stretch(direction, stretches):
         get_eta(build_corridor_e_graph(), VIA_N24, 0, "cp", direction=direction, stretches=stretches)
 
 
+# R13, TC136 (property): the same for a call with a direction, with or without calls_at: queues
+# on the map change nothing, whether the answer is a time or None (Stage 4, 22 Dec 2026).
+@given(
+    variant=st.sampled_from(sorted(EXPECTED_PATHS)),
+    direction=st.sampled_from(DIRECTIONS),
+    data=st.data(),
+    queues=st.dictionaries(st.sampled_from(sorted({n for e in EXPECTED_EDGES for n in e})),
+                           st.integers(0, 500)),
+)
+def test_r13_eta_with_a_direction_never_depends_on_any_queue(variant, direction, data, queues):
+    path, stretches = EXPECTED_PATHS[variant], EXPECTED_STRETCHES[variant]
+    at = data.draw(st.integers(0, len(path) - 1), label="at")
+    target = data.draw(st.sampled_from(sorted(set(path))), label="target")
+    calls_at = data.draw(st.none() | st.frozensets(st.sampled_from(sorted(set(path)))), label="calls_at")
+    empty, busy = build_corridor_e_graph(), build_corridor_e_graph()
+    _put_queues_on(busy, queues)
+    ask = {"direction": direction, "stretches": stretches}
+    assert get_eta(busy, path, at, target, calls_at, **ask) == get_eta(empty, path, at, target, calls_at, **ask)
+
+
 # TC159 (property): with a direction the ETA is the time to the first visit of the target at
 # or after the bus and inside that direction's stretch; None if there is none. Directions
 # are keyword-only, so no caller can pass one in calls_at's place.

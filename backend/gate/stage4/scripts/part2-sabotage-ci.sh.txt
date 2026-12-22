@@ -1,0 +1,9 @@
+#!/bin/bash
+# With CI=true, a bug on 1 example in 150 that Hypothesis's fixed CI examples happen to miss: old gate, new gate.
+S=/tmp/claude-0/s/805934365459/scratchpad; cd $S/newgate/backend; export PYTHONDONTWRITEBYTECODE=1
+t(){ printf 'from hypothesis import given, strategies as st\n\n\n# no requirement: sabotage\n@given(st.integers(0, 10**9))\ndef test_rare(n):\n    assert n %% 150 != %s\n' $1; }
+for k in $(seq 11 60); do t $k > tests/test_zz.py; CI=true venv/bin/python -m pytest -q -p no:cacheprovider -p no:randomly tests/test_zz.py >/dev/null && break; done
+echo "remainder $k: passes with the fixed CI examples"; cp tests/test_zz.py $S/oldgate/backend/tests/
+(cd $S/oldgate/backend; CI=true venv/bin/python gate/run fast --base HEAD > $S/w/s3old.txt) & CI=true venv/bin/python gate/run fast --base HEAD > $S/w/s3new.txt; wait
+for x in old new; do echo "$x gate:"; grep -E "^[3-6] |RESULT|\] " $S/w/s3$x.txt | cut -c1-330; done
+rm $S/oldgate/backend/tests/test_zz.py tests/test_zz.py

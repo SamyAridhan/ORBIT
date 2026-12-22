@@ -16,7 +16,7 @@ The answer is a whole number of people, 0 or more, or ``None``. ``0`` means "nob
 here"; ``None`` means "ORBIT produces no number here", and the strange-count rule flags nothing
 against it. ``None`` comes back:
 
-- at CP and Jalan Amal (01 Stop Agent Rule 3; TC108): :func:`produces_expected`;
+- at CP and Jalan Amal (01 Stop Agent Rule 3; TC108): :func:`demand.expected_rule.produces_expected`;
 - when the direction is unknown (TC160), or names no direction;
 - for a stop and direction where nobody can board (T08 going outbound: the outbound stretch ends
   there; KDOJ going home), and for a route or stop the model has no numbers for.
@@ -61,6 +61,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from demand.expected_rule import produces_expected
 from route_map.campus_graph import (
     DIRECTIONS,
     ROUTES_FILE,
@@ -72,14 +73,6 @@ from route_map.timetable import WEEK, TimetableError, parse_time
 
 #: The class-schedule pattern (data, not code). Every number in it is a placeholder Samy sets.
 CLASS_SCHEDULE_FILE: Path = Path(__file__).resolve().parent.parent / "config" / "class_schedule.json"
-
-#: Stops for which no schedule-based ``expected`` number is produced (01 Stop Agent Rule 3;
-#: TC108). Seven routes pass through CP; with nobody using the app there ORBIT can't tell who
-#: wants which bus, so it doesn't guess. App signals at these stops count exactly like anywhere
-#: else (S6): this set silences nothing. It is NOT module 02's routing ``INTERCHANGE_NODES``
-#: list (which adds n24 and ktc): that is a routing fact and says nothing about demand. The
-#: Stop Agent uses :func:`produces_expected` too: one copy of the rule.
-NO_EXPECTED_STOP_IDS = frozenset({"cp", "jalan_amal"})
 
 #: The windows a direction may peak in.
 WINDOWS: tuple[str, ...] = ("before_lectures", "after_lectures")
@@ -94,15 +87,6 @@ _MINUTES: tuple[str, ...] = _SECTIONS[2:5]
 _SLOT_FIELDS: tuple[str, ...] = ("days", "at", "note")
 _DIRECTION_FIELDS: tuple[str, ...] = ("peaks", "stops", "note")
 _STOP_FIELDS: tuple[str, ...] = ("baseline", "peak_multiplier", "weekend", "note")
-
-
-def produces_expected(stop_id: str) -> bool:
-    """Whether a schedule-based ``expected`` number is produced for ``stop_id``.
-
-    Implements 01 Stop Agent Rule 3 (TC108). Keys off the canonical stop id,
-    case-insensitively, so the set stays in one place.
-    """
-    return stop_id.lower() not in NO_EXPECTED_STOP_IDS
 
 
 class ScheduleError(ValueError):
