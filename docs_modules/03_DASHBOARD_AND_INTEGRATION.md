@@ -90,7 +90,7 @@ async def receive_demand(signal: DemandSignal):
 {
   "type": "stop_state",
   "data": {
-    "stop_id": "kdoj", "corridor_id": "E",
+    "stop_id": "kdoj", "corridor_id": "E", "direction": "outbound",
     "waiting_app": 9, "left_behind": 0, "left_behind_by_departure": {},
     "expected": 22, "estimated_total": null, "app_share": null,
     "level": "MEDIUM", "flagged": false,
@@ -98,7 +98,7 @@ async def receive_demand(signal: DemandSignal):
   }
 }
 ```
-Published on `stops/{corridor_id}/{stop_id}/state`. `expected` is `null` at CP and Jalan Amal. `estimated_total` and `app_share` are `null` until the app share for that stop has been learned. `left_behind` is the sum of `left_behind_by_departure`, whose keys each identify one trip of one bus. `last_bus_visit_time` is `null` until a bus has visited; the dashboard works out "minutes since the last bus" from it.
+Published on `stops/{corridor_id}/{stop_id}/state`. **One state per direction** (since direction of travel, PR #16, 19 Dec 2026): `direction` is `outbound`, `return`, or `null` for people whose direction is unknown (`02` "Direction unknown"). The dashboard adds them up per stop, for example "CP: 12 waiting (1 direction unknown)". `expected` is `null` at CP and Jalan Amal, and in a direction-unknown state. `estimated_total` and `app_share` are `null` until the app share for that stop has been learned. `left_behind` is the sum of `left_behind_by_departure`, whose keys each identify one trip of one bus. `last_bus_visit_time` is `null` until a bus has visited; the dashboard works out "minutes since the last bus" from it.
 
 **Bus state**
 ```json

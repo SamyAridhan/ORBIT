@@ -139,6 +139,14 @@ On a full cycle a bus passes most stops twice: KLG, KDSE, CP, KTC and N24 / Jala
 
 Changes Block 1's book key, so it is a task of its own (`12` Block 2), after the timetable file and before Block 3.
 
+**Direction unknown — Samy, 19 Dec 2026.** A signal can arrive with no destination (for example from another app using `/api/demand`), or with a destination that lies ahead on no path of that route from this stop. ORBIT can't tell which way that person is going, so it doesn't guess. The person is counted at the stop as **direction unknown**: shown in the stop's total on the dashboard, but never recorded against a departure, never confirming an overflow, and given no `expected` number. If the person later sends a destination, they move into the right direction's count (one person, one count at a time). ORBIT's own app always asks for a destination, so this is rare. *Example:* "CP: 12 waiting (1 direction unknown)". (TC160)
+
+**Built (PR #16, 19 Dec 2026):** each path in `config/routes.json` has `"directions": {"outbound": [first, last], "return": [first, last]}` (both ends included); the timetable loader refuses a leg that crosses the turn. The departure facts and the stop state carry `direction`. Of the 90 Bus E stop pairs, none fits both directions.
+
+**T08 picks up going home — Samy, 19 Dec 2026.** After T08 the bus drives the one-way loop to T02 and leaves T02 for home. It **picks people up at T08** on the way, so T08 belongs to **both** stretches, as K9/10 does on the weekend path (weekday paths: outbound 0–7, return 7–14). *Example:* a student at T08 going to KDOJ is counted as going home, and the bus that has just arrived at T08 carries her round the loop. Before this, every T08 trip came out "direction unknown". **Built in PR #16 round 2** (`1143947`, `ec9106a`): the timetable loads unchanged, and no pair fits both directions. The **8 pairs still unknown** are trips no single Bus E bus makes: T02, T08 and Jalan Amal → K9/10; K9/10 → T02, T08 and Jalan Amal; and N24 ↔ Jalan Amal, both ways. N24 → K9/10 does have a direction, outbound, on the weekend path. Coddy's count; Chatty reproduced it.
+
+**Open, for Block 6 / 12 (Chatty's suggestion, not decided):** a destination is not carried to another stop or route. For a trip with a change of bus (K9/10 → KDOJ: Bus C to CP, then Bus E), the app should send each leg's own end, the change point, as that leg's destination (CP for the Bus C leg). Otherwise the first leg would be "direction unknown".
+
 **Removed:** the old edge-weight formula `base × (1 + 1/(queue + 1))`. It made a busy stop look closer, which is wrong for an arrival time, and its original purpose (choosing where a bus should go) doesn't exist in a no-rerouting system. `update_edge_weights()` was deleted in Block 2 task 2.
 
 ---
@@ -275,6 +283,10 @@ A left-behind person is one person. (The old "1.5× missed-bus weight" is retire
 Generates the real crowd per stop per tick from class-schedule patterns. Not random: it spikes 15–20 minutes before lectures, drops after a bus boards, varies by college size, and is flat and low on weekends.
 
 **The `expected` number is not the simulator's job.** ORBIT has its own schedule model for it (`backend/demand/`), from the class timetable at first and from ORBIT's own anonymous history later — it has to exist when the simulator is switched off. The two may read the same class-schedule patterns as data, but agent code never imports from `simulation/`. `expected` is used for the dashboard and the strange-count check — never as a trigger, and not produced for CP or Jalan Amal.
+
+**ORBIT's schedule model (Block 2 task 7, PR #17, on `main` since 22 Dec 2026):** the pattern is data, `config/class_schedule.json`, read by `demand/schedule_model.py`. Per stop, route and direction: a baseline, a peak multiplier and a weekend number. Going to the Cluster peaks in the 20 minutes before a lecture; going home peaks in the 20 minutes after one ends. *Example:* KDOJ outbound, Tuesday 7:45 → 3 × 6 = 18. Every number is a placeholder Samy sets.
+
+**Friday has its own lecture slots (Samy, 22 Dec 2026; placeholders):** 08, 09, 10, 11, 15, 16, 17 — nothing between about 12:00 and 15:00, because of Friday prayers. Checked against UTM's documents: the Johor Bahru staff break on Friday is 12:15–14:45 (Pekeliling Pentadbiran 50/2024), and the Friday classes with a stated time in two Faculty of Computing undergraduate timetables (Sem II 2025/2026) are 8–10 am and 10 am–12 pm. Some postgraduate classes are listed at 14:00–16:50, several online, so the 15:00 restart is a simplification.
 
 ```python
 LECTURE_SLOTS_HOURS = [8, 9, 10, 11, 12, 14, 15, 16, 17]
