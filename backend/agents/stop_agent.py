@@ -10,7 +10,8 @@ Block 1 state of this module:
             and merged here.) There is deliberately no "should I report?" gate.   TC101
   Task 3R — CP and Jalan Amal: app signals there count like anywhere else; the
             only special case is that no schedule-based `expected` number is
-            produced for them: NO_EXPECTED_STOP_IDS + produces_expected.          TC108
+            produced for them: produces_expected (Block 2 Task 7 moved it, with
+            NO_EXPECTED_STOP_IDS, to demand/schedule_model.py).                TC108
 
   Task 4  — the waiting count from app signals: one SignalRecord per token in a
             SignalBook (one book per stop + route). expire_signals,
@@ -66,6 +67,7 @@ from config.thresholds import (
     STRANGE_COUNT_MULTIPLIER,
 )
 from contracts.departure import DepartureFacts, DepartureSnapshot
+from demand.schedule_model import produces_expected
 from route_map.campus_graph import DIRECTIONS, DirectionLookup
 
 # ---------------------------------------------------------------------------
@@ -118,22 +120,9 @@ def classify_demand(queue_count: int) -> DemandLevel:
 # Task 3R — CP and Jalan Amal: counted like anywhere else, but no `expected`
 # ---------------------------------------------------------------------------
 
-#: Stops for which the Stop Agent does NOT produce a schedule-based ``expected``
-#: number (01 Stop Agent Rule 3; TC108). Seven routes pass through CP; with nobody
-#: using the app there ORBIT can't tell who wants which bus, so it doesn't guess.
-#: App signals at these stops count exactly like anywhere else (S6) — this set
-#: silences nothing. It is also NOT module 02's routing ``INTERCHANGE_NODES`` list
-#: (which adds n24 and ktc): that is a routing fact and says nothing about demand.
-NO_EXPECTED_STOP_IDS = frozenset({"cp", "jalan_amal"})
-
-
-def produces_expected(stop_id: str) -> bool:
-    """Whether a schedule-based ``expected`` number is produced for ``stop_id``.
-
-    Implements 01 Stop Agent Rule 3 (TC108). Keys off the canonical stop id,
-    case-insensitively, so the set stays in one place.
-    """
-    return stop_id.lower() not in NO_EXPECTED_STOP_IDS
+# The rule itself (NO_EXPECTED_STOP_IDS, produces_expected) lives with ORBIT's schedule
+# model, demand/schedule_model.py (Block 2 Task 7), which produces `expected`; the Stop Agent
+# uses the same function, so there is one copy of the rule.
 
 
 # ---------------------------------------------------------------------------

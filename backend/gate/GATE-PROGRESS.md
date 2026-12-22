@@ -4,8 +4,18 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 
 ## Now
 - **Stage:** 3, every task through the gate (from 8 Dec 2026).
-- **Task:** direction of travel (Block 2, before task 7; Chatty's brief, Samy's decisions of 17 and 19 Dec 2026). Branch `claude/vigilant-davinci-pzlic5` from `main` at `94accfc` (PR #15 merged, fetch-confirmed). Gate green locally on the 3rd try (9.51 min).
-- **Exact next action:** none. Round 2 (T08 in both stretches) is pushed to PR #16; Samy merges. E-13 in `exclusions.md` matches nothing now; it goes at Stage 4 (Chatty).
+- **Task:** Block 2 task 7, `backend/demand/` (ORBIT's own `expected` number), the last task of Block 2. Branch `claude/practical-cray-ofttpo` from `main` at `3f98d2b` (PR #16 merged, fetch-confirmed). Round 1 green locally on the 1st try (9.74 min); round 2 (Friday's own lecture slots) green on the 1st try (12.92 min).
+- **Exact next action:** none. Round 2 is pushed to PR #17; integrity is red by design (`gate/gate.toml` gates `demand/`); Samy bypasses and merges. The Block 2 Testing Session and Stage 4 wait for Chatty.
+
+## Block 2 task 7 checklist (20 Dec 2026)
+- [x] `config/class_schedule.json`: 02's sketch plus Coddy's placeholders (named in its notes); `demand/schedule_model.py` loader refuses mistakes, warns on missing numbers
+- [x] `produces_expected` / `NO_EXPECTED_STOP_IDS` moved to `demand/`; the Stop Agent imports it
+- [x] `test_layout.py` guards `demand/`
+- [x] `gate/gate.toml`: `demand` in lint, coverage and mutation (a gate file: integrity red by design)
+- [x] Gate: green on the 1st try (`--base e43a098`, the gate change alone)
+- [x] GATE-LOG row; pull request; report. Stopped.
+- [x] CI on PR #17: red on integrity only; the full gate it then ran was green on the rest (16.14 min)
+- [x] Round 2 (Chatty, 22 Dec 2026): lecture slots per day, Friday without 12:00 and 14:00; nothing peaks inside Friday 12:40-14:00; the no-service note corrected, still a proposal; wiring into the Stop Agent is Block 5 (Samy, 22 Dec 2026)
 
 ## Direction of travel checklist (18 Dec 2026)
 - [x] `routes.json` `directions`: each path's outbound / return stretch; `load_directions` checks them; `DIRECTIONS` now in `campus_graph.py` (timetable and contract import it)
