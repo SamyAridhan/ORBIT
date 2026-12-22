@@ -3,9 +3,18 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 4 (closing Block 2), part 2: the gate change. Samy approved all nine decisions (22 Dec 2026).
-- **Task:** built and proven, see `gate/stage4/PART2.md`. Integrity is red by design.
-- **Exact next action:** Samy reviews and merges the gate pull request. Then the small loader task (decision 8), before Block 3.
+- **Stage:** 4 is done. PR #18 (the report), PR #19 (the gate change) and PR #2 (docs v25) are merged; `main` is at `95272af` (fetch-confirmed 22 Dec 2026). The Stage 4 session has stopped and won't push again.
+- **Task:** the loaders refuse silent mistakes in the data files (Stage 4 decision 8), on `claude/magical-bell-upmopt`.
+- **Exact next action:** Samy reviews and merges the loader pull request. Then Block 3, on Samy's word.
+
+## Loader task checklist (22 Dec 2026)
+- [x] Docs v26 in their own commit; only `00`, `02`, `03`, `12`, `15` differ from v25
+- [x] `42ada01` cherry-picked from the Stage 4 session's branch
+- [x] One reader for the four data files, `route_map/data_file.py`: a name listed twice is refused
+- [x] Timetable: misspelt and missing names at every level, a run with no times; every problem listed with its place
+- [x] `routes.json`: one checked reader (`load_routes`) behind every function that reads it
+- [x] The shipped files load identically before and after (114 legs, 0 warnings, 6 buses, 13 patterns)
+- [ ] Gate, pull request, CI time, report
 
 ## Stage 4 part 1 checklist (22 Dec 2026)
 - [x] Docs v25 on `claude/docs-v13` (PR #2)
@@ -19,7 +28,7 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 - [x] Samy's decisions: all nine approved
 - [x] Part 2 built: same verdicts per file, full gate 9.76 min, sabotage red
 - [x] The flaky check shows a failing Hypothesis example again (Samy, 22 Dec 2026)
-- [ ] Part 2 pull request (PR #19) merged by Samy
+- [x] Part 2 pull request (PR #19) merged by Samy (`553d1dd` on `main`, fetch-confirmed 22 Dec 2026)
 
 ## Block 2 task 7 checklist (20 Dec 2026)
 - [x] `config/class_schedule.json`: 02's sketch plus Coddy's placeholders (named in its notes); `demand/schedule_model.py` loader refuses mistakes, warns on missing numbers
