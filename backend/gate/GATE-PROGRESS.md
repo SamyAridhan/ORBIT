@@ -14,7 +14,9 @@ Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every 
 - [x] Timetable: misspelt and missing names at every level, a run with no times; every problem listed with its place
 - [x] `routes.json`: one checked reader (`load_routes`) behind every function that reads it
 - [x] The shipped files load identically before and after (114 legs, 0 warnings, 6 buses, 13 patterns)
-- [ ] Gate, pull request, CI time, report
+- [x] Gate: green on the 1st try (8.74 min)
+- [x] Pull request
+- [ ] CI time in GATE-LOG, report
 
 ## Stage 4 part 1 checklist (22 Dec 2026)
 - [x] Docs v25 on `claude/docs-v13` (PR #2)
