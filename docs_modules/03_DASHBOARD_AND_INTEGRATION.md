@@ -38,7 +38,7 @@ Fleet dashboard  ←──────────── WebSocket ←───�
 | `POST /api/demand` | "I'm waiting for this bus." Carries the stop, route, destination, anonymous token and the phone's coordinates. The server checks the coordinates against the stop's geofence, then **throws them away**. Only the stop is stored. |
 | `POST /api/still-waiting` | "The bus passed and I'm still here." Marks the student as left behind. |
 | `POST /api/crowd-report` | Rider on board taps how full the bus is. |
-| `GET /api/eta/{stop_id}/{corridor_id}` | Next arrivals: minutes, `approximate` flag, hold left, how full, whether it is an extra bus. |
+| `GET /api/eta/{stop_id}/{corridor_id}` | Next arrivals: minutes, `approximate` flag, hold left, how full, whether it is an extra bus. **No arrival time when the student's direction is unknown** (Samy, 22 Dec 2026; `02`). |
 | `WS /ws/app/{stop_id}/{corridor_id}` | Live arrival time, load, hold notice, extra-bus notice, "did you get on?" prompt. |
 
 ```python
