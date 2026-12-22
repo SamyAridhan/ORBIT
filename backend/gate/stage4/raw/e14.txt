@@ -1,0 +1,11 @@
+E-14: 15360 calls; differ: {('ValueError', 'ValueError'): 3456}  (outcome with the guard, outcome with the mutant)
+   e.g. {'stop_id': 'kdse', 'corridor_id': 'E', 'waiting_app': 0, 'direction': 'outbound', 'estimated_total': -1, 'flagged': False} 
+      guard : ('ValueError', 'estimated_total must be non-negative, got -1') 
+      mutant: ('ValueError', 'queue_count must be non-negative, got -1')
+E-13: 15360 calls; differ: {('ValueError', 'ValueError'): 5376, ('ValueError', 'state'): 768}  (outcome with the guard, outcome with the mutant)
+   e.g. {'stop_id': 'kdse', 'corridor_id': 'E', 'waiting_app': -1, 'direction': 'outbound', 'flagged': False} 
+      guard : ('ValueError', 'waiting_app must be non-negative, got -1') 
+      mutant: ('ValueError', 'queue_count must be non-negative, got -1')
+   e.g. {'stop_id': 'kdse', 'corridor_id': 'E', 'waiting_app': -1, 'direction': 'outbound', 'estimated_total': 0, 'flagged': True} 
+      guard : ('ValueError', 'waiting_app must be non-negative, got -1') 
+      mutant: ('state', "{'stop_id': 'kdse', 'corridor_id': 'E', 'direction': 'outbound', 'waiting_app': -1, 'left_behind': 0, 'left_behind_by_departure': {}, 'expected': None, 'estimated_total': 0, 'app_share': None, 'level': 'LOW', 'flagged': True, 'last_bus_visit_time': None}")

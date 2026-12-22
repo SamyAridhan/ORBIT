@@ -1,0 +1,37 @@
+## class_schedule: 27 kinds of place; (place, wrong value) pairs: LISTED 193, CRASH 105, SILENT 18
+CRASH  lecture_days.[]: [] -> TypeError: unhashable type: 'list'; [[]] -> TypeError: unhashable type: 'list'; {} -> TypeError: unhashable type: 'dict'
+CRASH  lecture_days: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable; [[]] -> TypeError: unhashable type: 'list'
+CRASH  lecture_slots.[].at.[]: null -> TypeError: expected string or bytes-like object, got 'NoneType'; true -> TypeError: expected string or bytes-like object, got 'bool'; int 5 -> TypeError: expected string or bytes-like object, got 'int'; int -1 -> TypeError: expected string or bytes-like object, got 'int'; float 1.5 -> TypeError: expected string or bytes-like object, got 'float'; [] -> TypeError: expected string or bytes-like object, got 'list'; [[]] -> TypeError: expected string or bytes-like object, got 'list'; {} -> TypeError: expected string or bytes-like object, got 'dict'
+CRASH  lecture_slots.[].at: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable; [[]] -> TypeError: expected string or bytes-like object, got 'list'
+CRASH  lecture_slots.[].days: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable
+CRASH  lecture_slots.[]: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable; [[]] -> TypeError: unhashable type: 'list'
+CRASH  lecture_slots: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable
+CRASH  routes.*.outbound.stops.*: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable; [[]] -> TypeError: unhashable type: 'list'
+CRASH  routes.*.outbound.stops: null -> AttributeError: 'NoneType' object has no attribute 'items'; true -> AttributeError: 'bool' object has no attribute 'items'; int 5 -> AttributeError: 'int' object has no attribute 'items'; int -1 -> AttributeError: 'int' object has no attribute 'items'; float 1.5 -> AttributeError: 'float' object has no attribute 'items'; text 'x' -> AttributeError: 'str' object has no attribute 'items'; text '' -> AttributeError: 'str' object has no attribute 'items'; [] -> AttributeError: 'list' object has no attribute 'items'; [[]] -> AttributeError: 'list' object has no attribute 'items'
+CRASH  routes.*.outbound: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable; text 'x' -> AttributeError: 'str' object has no attribute 'get'; text '' -> AttributeError: 'str' object has no attribute 'get'; [] -> AttributeError: 'list' object has no attribute 'get'; [[]] -> TypeError: unhashable type: 'list'
+CRASH  routes.*.return.stops.*: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable; [[]] -> TypeError: unhashable type: 'list'
+CRASH  routes.*.return.stops: null -> AttributeError: 'NoneType' object has no attribute 'items'; true -> AttributeError: 'bool' object has no attribute 'items'; int 5 -> AttributeError: 'int' object has no attribute 'items'; int -1 -> AttributeError: 'int' object has no attribute 'items'; float 1.5 -> AttributeError: 'float' object has no attribute 'items'; text 'x' -> AttributeError: 'str' object has no attribute 'items'; text '' -> AttributeError: 'str' object has no attribute 'items'; [] -> AttributeError: 'list' object has no attribute 'items'; [[]] -> AttributeError: 'list' object has no attribute 'items'
+CRASH  routes.*.return: null -> TypeError: 'NoneType' object is not iterable; true -> TypeError: 'bool' object is not iterable; int 5 -> TypeError: 'int' object is not iterable; int -1 -> TypeError: 'int' object is not iterable; float 1.5 -> TypeError: 'float' object is not iterable; text 'x' -> AttributeError: 'str' object has no attribute 'get'; text '' -> AttributeError: 'str' object has no attribute 'get'; [] -> AttributeError: 'list' object has no attribute 'get'; [[]] -> TypeError: unhashable type: 'list'
+CRASH  routes.*: null -> AttributeError: 'NoneType' object has no attribute 'items'; true -> AttributeError: 'bool' object has no attribute 'items'; int 5 -> AttributeError: 'int' object has no attribute 'items'; int -1 -> AttributeError: 'int' object has no attribute 'items'; float 1.5 -> AttributeError: 'float' object has no attribute 'items'; text 'x' -> AttributeError: 'str' object has no attribute 'items'; text '' -> AttributeError: 'str' object has no attribute 'items'; [] -> AttributeError: 'list' object has no attribute 'items'; [[]] -> AttributeError: 'list' object has no attribute 'items'
+CRASH  routes: null -> AttributeError: 'NoneType' object has no attribute 'items'; true -> AttributeError: 'bool' object has no attribute 'items'; int 5 -> AttributeError: 'int' object has no attribute 'items'; int -1 -> AttributeError: 'int' object has no attribute 'items'; float 1.5 -> AttributeError: 'float' object has no attribute 'items'; text 'x' -> AttributeError: 'str' object has no attribute 'items'; text '' -> AttributeError: 'str' object has no attribute 'items'; [] -> AttributeError: 'list' object has no attribute 'items'; [[]] -> AttributeError: 'list' object has no attribute 'items'
+SILENT after_lecture_minutes: int 5
+SILENT before_lecture_minutes: int 5
+SILENT lecture_minutes: int 5
+SILENT routes.*.outbound.stops.*.baseline: int 5
+SILENT routes.*.outbound.stops.*.peak_multiplier: int 5
+SILENT routes.*.outbound.stops.*.weekend: int 5
+SILENT routes.*.outbound.stops.*: (key removed)
+SILENT routes.*.outbound.stops: {}
+SILENT routes.*.outbound: (key removed)
+SILENT routes.*.return.stops.*.baseline: int 5
+SILENT routes.*.return.stops.*.peak_multiplier: int 5
+SILENT routes.*.return.stops.*.weekend: int 5
+SILENT routes.*.return.stops.*: (key removed)
+SILENT routes.*.return.stops: {}
+SILENT routes.*.return: (key removed)
+SILENT routes.*: {}; (key removed)
+SILENT routes: {}
+
+real	0m1.493s
+user	0m1.224s
+sys	0m0.122s

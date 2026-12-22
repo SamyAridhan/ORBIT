@@ -1,0 +1,42 @@
+
+R0-today  options none (today): prepare + controls 52.3 s, mutants 654.3 s, mutation total 706.6 s
+   agents/stop_agent.py        killed 432 approved 15 new 0 hints 253 incompetent 0 |   1113 core-s, 2.49 s per mutant | every verdict the same (700 of 700)
+   contracts/departure.py      killed  21 approved  0 new 0 hints   0 incompetent 0 |     38 core-s, 1.80 s per mutant | every verdict the same (21 of 21)
+   demand/schedule_model.py    killed 248 approved  0 new 0 hints  22 incompetent 0 |    283 core-s, 1.14 s per mutant | every verdict the same (270 of 270)
+   route_map/campus_graph.py   killed 297 approved  0 new 0 hints 110 incompetent 0 |    469 core-s, 1.58 s per mutant | every verdict the same (407 of 407)
+   route_map/timetable.py      killed 358 approved  0 new 0 hints  44 incompetent 0 |    564 core-s, 1.57 s per mutant | every verdict the same (402 of 402)
+
+R1-B2  options B2: prepare + controls 65.2 s, mutants 630.8 s, mutation total 696.0 s
+   agents/stop_agent.py        killed 432 approved 15 new 0 hints 253 incompetent 0 |   1090 core-s, 2.44 s per mutant | every verdict the same (700 of 700)
+   contracts/departure.py      killed  21 approved  0 new 0 hints   0 incompetent 0 |     28 core-s, 1.36 s per mutant | every verdict the same (21 of 21)
+   demand/schedule_model.py    killed 248 approved  0 new 0 hints  22 incompetent 0 |    280 core-s, 1.13 s per mutant | every verdict the same (270 of 270)
+   route_map/campus_graph.py   killed 297 approved  0 new 0 hints 110 incompetent 0 |    406 core-s, 1.37 s per mutant | every verdict the same (407 of 407)
+   route_map/timetable.py      killed 358 approved  0 new 0 hints  44 incompetent 0 |    525 core-s, 1.47 s per mutant | every verdict the same (402 of 402)
+
+R2-B2D-stop  options B2,D: prepare + controls 13.6 s, mutants 225.2 s, mutation total 238.8 s
+   agents/stop_agent.py        killed 432 approved 15 new 0 hints 253 incompetent 0 |    845 core-s, 1.89 s per mutant | every verdict the same (700 of 700)
+
+R3-B2DH-stop  options B2,D,H: prepare + controls 12.9 s, mutants 204.5 s, mutation total 217.4 s
+   agents/stop_agent.py        killed 432 approved 15 new 0 hints 253 incompetent 0 |    773 core-s, 1.73 s per mutant | every verdict the same (700 of 700)
+
+R4-B2DEGH  options B2,D,E,G,H: prepare + controls 28.5 s, mutants 403.3 s, mutation total 431.8 s
+   agents/stop_agent.py        killed 432 approved 15 new 0 hints 253 incompetent 0 |    802 core-s, 1.79 s per mutant | every verdict the same (700 of 700)
+   contracts/departure.py      killed  21 approved  0 new 0 hints   0 incompetent 0 |     13 core-s, 0.63 s per mutant | every verdict the same (21 of 21)
+   demand/schedule_model.py    killed 248 approved  0 new 0 hints  22 incompetent 0 |    198 core-s, 0.80 s per mutant | every verdict the same (270 of 270)
+   route_map/campus_graph.py   killed 297 approved  0 new 0 hints 110 incompetent 0 |    283 core-s, 0.95 s per mutant | every verdict the same (407 of 407)
+   route_map/timetable.py      killed 358 approved  0 new 0 hints  44 incompetent 0 |    257 core-s, 0.72 s per mutant | every verdict the same (402 of 402)
+
+R5-all  options B2,C,D,E,G,H: prepare + controls 29.4 s, mutants 329.0 s, mutation total 358.4 s
+   agents/stop_agent.py        killed 432 approved 15 new 0 hints 253 incompetent 0 |    775 core-s, 1.73 s per mutant | every verdict the same (700 of 700)
+   contracts/departure.py      killed  21 approved  0 new 0 hints   0 incompetent 0 |     14 core-s, 0.66 s per mutant | every verdict the same (21 of 21)
+   demand/expected_rule.py     killed   0 approved  0 new 0 hints   0 incompetent 0 |      0 core-s, 0.00 s per mutant | every verdict the same (0 of 0)
+   demand/schedule_model.py    killed 248 approved  0 new 0 hints  22 incompetent 0 |    181 core-s, 0.73 s per mutant | every verdict the same (270 of 270)
+   route_map/campus_graph.py   killed 297 approved  0 new 0 hints 110 incompetent 0 |    278 core-s, 0.94 s per mutant | every verdict the same (407 of 407)
+
+R6-A  options A: prepare + controls 75.1 s, mutants 668.9 s, mutation total 744.0 s
+   agents/stop_agent.py        killed 432 approved 15 new 0 hints 253 incompetent 0 |   1196 core-s, 2.68 s per mutant | every verdict the same (700 of 700)
+   contracts/departure.py      killed  21 approved  0 new 0 hints   0 incompetent 0 |     35 core-s, 1.67 s per mutant | every verdict the same (21 of 21)
+   demand/expected_rule.py     killed   0 approved  0 new 0 hints   0 incompetent 0 |      0 core-s, 0.00 s per mutant | every verdict the same (0 of 0)
+   demand/schedule_model.py    killed 248 approved  0 new 0 hints  22 incompetent 0 |    281 core-s, 1.13 s per mutant | every verdict the same (270 of 270)
+   route_map/campus_graph.py   killed 297 approved  0 new 0 hints 110 incompetent 0 |    491 core-s, 1.65 s per mutant | every verdict the same (407 of 407)
+   route_map/timetable.py      killed 358 approved  0 new 0 hints  44 incompetent 0 |    576 core-s, 1.61 s per mutant | every verdict the same (402 of 402)

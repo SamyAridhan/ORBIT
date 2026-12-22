@@ -1,0 +1,23 @@
+one test file alone (1 run each, machine otherwise idle, 4 cores)
+tests/test_demand.py                                            0.83s exit 0
+tests/test_departure_contract.py                                0.46s exit 0
+tests/test_fleet.py                                             0.82s exit 0
+tests/test_graph.py                                             1.08s exit 0
+tests/test_layout.py                                            0.40s exit 0
+tests/test_stop_agent.py                                        6.98s exit 0
+tests/test_timetable.py                                         0.75s exit 0
+collect all                                                     1.15s exit 0
+test_stop_agent.py without its two state machines               1.21s exit 0
+python -c pass                                                  0.01s exit 0
+import pytest+hypothesis                                        0.33s exit 0
+whole suite, plain order                                        8.19s exit 0
+
+one mutant that the first own test kills (timetable parse_time * 60 -> * 61)
+today: all files listed, test_fleet, test_timetable first       0.89s exit 1
+only test_timetable.py                                          0.56s exit 1
+
+one stop_agent mutant that a state machine catches (moved person keeps the old record)
+machine 2 alone, with shrinking (today)                         2.52s exit 1
+machine 2 alone, no shrinking (H)                               1.06s exit 1
+test_stop_agent.py, today's order                               1.18s exit 1
+test_stop_agent.py, machines last (D)                           1.11s exit 1

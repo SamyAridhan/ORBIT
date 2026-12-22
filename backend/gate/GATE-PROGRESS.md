@@ -3,9 +3,21 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 3, every task through the gate (from 8 Dec 2026).
-- **Task:** Block 2 task 7, `backend/demand/` (ORBIT's own `expected` number), the last task of Block 2. Branch `claude/practical-cray-ofttpo` from `main` at `3f98d2b` (PR #16 merged, fetch-confirmed). Round 1 green locally on the 1st try (9.74 min); round 2 (Friday's own lecture slots) green on the 1st try (12.92 min).
-- **Exact next action:** none. Round 2 is pushed to PR #17; integrity is red by design (`gate/gate.toml` gates `demand/`); Samy bypasses and merges. The Block 2 Testing Session and Stage 4 wait for Chatty.
+- **Stage:** 4 (closing Block 2), part 1: measure and propose. Nothing in the gate changed.
+- **Task:** `gate/stage4/REPORT.md`. Branch `claude/busy-babbage-jz12k4` from `main` at `a82beec` (PR #17 merged).
+- **Exact next action:** Samy decides the nine lines at the top of `gate/stage4/REPORT.md`. Part 2 (the gate pull request) starts only after that; so does Block 3.
+
+## Stage 4 part 1 checklist (22 Dec 2026)
+- [x] Docs v25 on `claude/docs-v13` (PR #2)
+- [x] Full gate on `main`: green, 12.25 min
+- [x] Testing Session: R13 test, TC list, the loaders, `direction_of` / `get_eta`; findings reported, nothing fixed
+- [x] Proposed baseline: `gate/stage4/baseline-proposed.json` (not in force)
+- [x] Exclusions: every row re-checked; E-13 and E-14 proposed for removal
+- [x] Gate time: options A, B, C, D and three more measured on PR #17's change, every verdict compared
+- [x] `gate/stage4/LOG-SUMMARY.md`
+- [x] GATE-LOG rows; pull request; report. Stopped.
+- [ ] Samy's decisions
+- [ ] Part 2: the gate pull request
 
 ## Block 2 task 7 checklist (20 Dec 2026)
 - [x] `config/class_schedule.json`: 02's sketch plus Coddy's placeholders (named in its notes); `demand/schedule_model.py` loader refuses mistakes, warns on missing numbers

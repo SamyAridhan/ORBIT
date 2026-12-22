@@ -1,0 +1,5 @@
+E-14: one extra test, unmutated:
+1 passed, 217 deselected in 0.57s
+with the E-14 mutant:
+FAILED tests/test_stop_agent.py::test_negative_estimated_total_is_named - Ass...
+1 failed, 217 deselected in 0.65s

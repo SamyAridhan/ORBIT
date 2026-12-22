@@ -1,0 +1,16 @@
+"""D: state machines last within their file. H: no shrinking once a failure is found."""
+import os
+OPT = set(os.environ.get("OPT", "").split(","))
+if "H" in OPT:
+    from hypothesis import Phase, settings
+    settings.register_profile("mut", settings.get_profile("default"), phases=(Phase.explicit, Phase.reuse, Phase.generate, Phase.target))
+    settings.load_profile("mut")
+if "D" in OPT:
+    def pytest_collection_modifyitems(items):
+        from hypothesis.stateful import RuleBasedStateMachine
+        machine = lambda i: getattr(i, "cls", None) is not None and hasattr(i.cls, "settings") and i.cls.__qualname__.endswith("TestCase") or "TestTC150" in i.nodeid or "TestOnePersonOneBook" in i.nodeid
+        files = []
+        for i in items:
+            f = i.nodeid.split("::")[0]
+            if f not in files: files.append(f)
+        items.sort(key=lambda i: (files.index(i.nodeid.split("::")[0]), bool(machine(i))))

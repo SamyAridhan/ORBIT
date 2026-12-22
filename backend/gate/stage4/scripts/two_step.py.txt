@@ -1,0 +1,8 @@
+"""Option E: FIRST_FILE then the unchanged full command, only if the first file alone passes."""
+import subprocess, sys
+first, full = sys.argv[1], sys.argv[2:]
+cut = next(i for i, a in enumerate(full) if a.startswith("tests/"))
+r = subprocess.run(full[:cut] + [first])
+if r.returncode:
+    sys.exit(r.returncode)
+sys.exit(subprocess.run(full).returncode)

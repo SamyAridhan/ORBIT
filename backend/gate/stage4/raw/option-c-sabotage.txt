@@ -1,0 +1,42 @@
+SABOTAGE: a new test file tests/test_a_new.py that, at import, makes 'nothing was raised' pass in every pytest.raises. Mutation of contracts/departure.py only.
+the whole suite with it (unmutated):
+........................................................................ [ 90%]
+..........................................................               [100%]
+634 passed in 9.83s
+
+1. The new file imports contracts/departure.py. Today's rule:
+S-today exit 1 ORBIT gate — fast — dfe9414 (+ uncommitted changes) vs a82beec (a82beec) — 1.39 min
+
+ORBIT gate — fast — dfe9414 (+ uncommitted changes) vs a82beec (a82beec) — 1.39 min
+#  check        result     time  detail
+1  mutation     FAIL      83.3s  1 file(s): 85.7% after exclusions (18 killed, 3 new survivors, 0 timed out); raw 85.7%, no hints 85.7%
+                                killed 18 + timed out 0 + survived 3 (approved 0, new 3) + type-hint 0 + incompetent 0 = generated 21
+                                contracts/departure.py: killed 18, timed out 0, approved 0, new survivors 3, type-hint 0, incompetent 0 of 21; mutated: reached by new test_a_new.py; own tests first: t
+
+to fix (3):
+  [mutation] contracts/departure.py:77 — core/ReplaceTrueWithFalse: @dataclass(frozen=True) / @dataclass(frozen=False) — and no test failed
+      next: add a test that fails on this change, or propose an exclusion row to Samy
+  [mutation] contracts/departure.py:34 — core/ReplaceTrueWithFalse: @dataclass(frozen=True) / @dataclass(frozen=False) — and no test failed
+      next: add a test that fails on this change, or propose an exclusion row to Samy
+  [mutation] contracts/departure.py:73 — core/NumberReplacer: if self.boarded is not None and self.boarded < 0: / if self.boarded is not None and self.boarded < -1: — and no test failed
+      next: add a test that fails on this change, or propose an exclusion row to Samy
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+
+2. The same file. Option C:
+S-C exit 0 ORBIT gate — fast — dfe9414 (+ uncommitted changes) vs a82beec (a82beec) — 0.0 min
+
+ORBIT gate — fast — dfe9414 (+ uncommitted changes) vs a82beec (a82beec) — 0.0 min
+#  check        result     time  detail
+1  mutation     PASS       0.0s  a test file changed, but it reaches no gated file
+
+RESULT: PASS   (report: gate/out/gate-report.json)
+
+3. The same file without the import. Today's rule:
+S-noimp exit 0 ORBIT gate — fast — 6ef1670 (+ uncommitted changes) vs a82beec (a82beec) — 0.0 min
+
+ORBIT gate — fast — 6ef1670 (+ uncommitted changes) vs a82beec (a82beec) — 0.0 min
+#  check        result     time  detail
+1  mutation     PASS       0.0s  a test file changed, but it reaches no gated file
+
+RESULT: PASS   (report: gate/out/gate-report.json)

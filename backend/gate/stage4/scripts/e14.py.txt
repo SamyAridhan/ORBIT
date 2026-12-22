@@ -1,0 +1,28 @@
+"""Try to break E-14 (and E-13 for comparison): run build_stop_state and state_from_book with the guard as it is and with `< -1`,
+over every combination of awkward inputs, and list any call whose outcome differs."""
+import sys, pathlib, types, itertools, collections, math
+from datetime import datetime
+from fractions import Fraction
+from decimal import Decimal
+B=pathlib.Path(sys.argv[1]); sys.path.insert(0,str(B))
+src=(B/"agents/stop_agent.py").read_text()
+def load(old=None,new=None):
+    t=src
+    if old: assert t.count(old)==1; t=t.replace(old,new)
+    m=types.ModuleType("sa"+str(bool(old))); sys.modules[m.__name__]=m; exec(compile(t,"sa","exec"),m.__dict__); return m
+base=load()
+muts={"E-14":("if estimated_total is not None and estimated_total < 0:","if estimated_total is not None and estimated_total < -1:"),
+      "E-13":("if waiting_app < 0:","if waiting_app < -1:")}
+vals=[None,-3,-2,-1,-0.5,-1.0,-1e-9,0,-0.0,1,5,True,math.nan,-math.inf,Fraction(-1,2),Decimal("-0.5")]
+def out(m,kw):
+    try: r=m.build_stop_state(**kw); return ("state",repr(r.to_dict()))
+    except Exception as e: return (type(e).__name__,str(e))
+for name,(a,b) in muts.items():
+    m=load(a,b); n=0; kinds=collections.Counter(); ex={}
+    for est,w,fl,exp,d,share,lb,stop in itertools.product(vals,[0,3,-1,-0.5,40],[False,True],[None,0,1,-1],["outbound",None],[None,0.5],[None,{"d":1},{"d":-1}],["kdse","cp"]):
+        kw=dict(stop_id=stop,corridor_id="E",waiting_app=w,direction=d,left_behind_by_departure=lb,expected=exp,estimated_total=est,app_share=share,flagged=fl)
+        x,y=out(base,kw),out(m,kw); n+=1
+        if x!=y:
+            k=(x[0],y[0]); kinds[k]+=1; ex.setdefault(k,(kw,x,y))
+    print(f"{name}: {n} calls; differ: {dict(kinds) or 0}  (outcome with the guard, outcome with the mutant)")
+    for k,(kw,x,y) in ex.items(): print("   e.g.",{q:v for q,v in kw.items() if v is not None},"\n      guard :",x,"\n      mutant:",y)

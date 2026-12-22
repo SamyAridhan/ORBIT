@@ -1,0 +1,17 @@
+ORBIT gate — full — 3f98d2b vs origin/main (3f98d2b) — 13.4 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      14.2s  505 passed, 0 failed, 0 skipped
+4  flaky        PASS      59.2s  10 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.1s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS     728.0s  5 file(s): 100.0% after exclusions (1289 killed, 0 new survivors, 0 timed out); raw 75.3%, no hints 98.8%
+                                killed 1289 + timed out 0 + survived 15 (approved 15, new 0) + type-hint 407 + incompetent 0 = generated 1711
+                                agents/stop_agent.py: killed 432, timed out 0, approved 15, new survivors 0, type-hint 253, incompetent 0 of 700; mutated: full gate: every gated file; own tests first: test_stop_agent.py
+                                contracts/departure.py: killed 21, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 21; mutated: full gate: every gated file; own tests first: test_departure_contract.py, test_stop_agent.py
+                                route_map/campus_graph.py: killed 297, timed out 0, approved 0, new survivors 0, type-hint 110, incompetent 0 of 407; mutated: full gate: every gated file; own tests first: test_fleet.py, test_graph.py, test_stop_agent.py, test_timetable.py, test_departure_contract.py
+                                route_map/fleet.py: killed 181, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 181; mutated: full gate: every gated file; own tests first: test_fleet.py
+                                route_map/timetable.py: killed 358, timed out 0, approved 0, new survivors 0, type-hint 44, incompetent 0 of 402; mutated: full gate: every gated file; own tests first: test_fleet.py, test_timetable.py
+7  requirement  PASS       2.3s  0 new tests, 0 without an ID; 173/286 name an ID; 3 say 'no requirement'
+
+RESULT: PASS   (report: gate/out/gate-report.json)
