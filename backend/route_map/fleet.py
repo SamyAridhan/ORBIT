@@ -14,7 +14,8 @@ is **wrong** refuses the file (:class:`FleetError`, listing every problem, nothi
 data that is only **missing or a guess** loads, and ``Fleet.warnings`` says so.
 
 Refused: an unknown or misspelt section of the file (keys starting with ``_`` are for people),
-or a file with no ``buses``; an unknown or missing field in a bus record, a peak period or a
+or a file with no ``buses``; a name listed twice in one place (reported on its own, before the
+rest is checked); an unknown or missing field in a bus record, a peak period or a
 waiting spot; an unknown role, route, stop or peak period; a duplicate ``bus_id``; seats that
 are not a whole number of at least 1; ``has_door_counter`` that is not true or false; a
 negative drive time; a scheduled bus with spare fields or a spare with a ``corridor_id``; a
@@ -31,12 +32,12 @@ Nothing here imports from ``simulation/``: the agents and the simulator both rea
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from route_map.campus_graph import ROUTES_FILE, load_paths
+from route_map.campus_graph import ROUTES_FILE, load_paths, load_routes
+from route_map.data_file import missing_names, read_data_file, whole
 from route_map.timetable import (
     TIMETABLE_FILE,
     WEEK,
@@ -121,33 +122,22 @@ class Fleet:
         return [b for b in self.buses if b.role == role]
 
 
-def _whole(value: object, least: int) -> bool:
-    """``value`` is a whole number (not true / false) of at least ``least``."""
-    return isinstance(value, int) and not isinstance(value, bool) and value >= least
-
-
 def _unknown(record: dict, known: tuple[str, ...], kind: str = "field") -> list[str]:
     """A line for each key of ``record`` that is not in ``known``, naming the known ones."""
     return [f"{key!r} is not a {kind} ({', '.join(known)})" for key in sorted(set(record) - set(known))]
 
 
-def _missing(record: dict, required: tuple[str, ...]) -> list[str]:
-    """A line for each of ``required`` that ``record`` does not have."""
-    return [f"no {key!r}" for key in required if key not in record]
-
-
 def _route_stops(routes_file: Path) -> dict[str, frozenset[str]]:
     """Each route (corridor) in the routes file, with every stop on its paths."""
-    names = [name for name in json.loads(routes_file.read_text()) if not name.startswith("_")]
     return {name: frozenset(s for path in load_paths(name, routes_file).values() for s in path)
-            for name in names}
+            for name in load_routes(routes_file)}
 
 
 def _peak_periods(data: dict, problems: list[str]) -> dict[str, PeakPeriod]:
     peaks = {}
     for name, peak in data.get("peak_periods", {}).items():
         where = f"peak_periods {name}"
-        missing = _missing(peak, _PEAK_FIELDS[:3])
+        missing = missing_names(peak, _PEAK_FIELDS[:3])
         problems += [f"{where}: {why}" for why in _unknown(peak, _PEAK_FIELDS) + missing]
         if missing:
             continue
@@ -188,7 +178,7 @@ def _spare_fields(entry: dict, routes: dict[str, frozenset[str]], stops: frozens
               for r in entry.get("serves", []) if r not in routes]
     seen: set[str] = set()
     for k, spot in enumerate(entry.get("waiting_spots", []), 1):
-        bad = _unknown(spot, _SPOT_FIELDS) + _missing(spot, _SPOT_FIELDS)
+        bad = _unknown(spot, _SPOT_FIELDS) + missing_names(spot, _SPOT_FIELDS)
         found += [f"waiting spot {k}: {why}" for why in bad]
         if bad:
             continue
@@ -209,8 +199,8 @@ def _bus_problems(entry: dict, routes: dict[str, frozenset[str]], stops: frozens
                   peaks: dict[str, PeakPeriod], seats: object) -> list[str]:
     """What is wrong with one bus record; empty if nothing is."""
     found = [f"{f!r} is not a bus field" for f in sorted(set(entry) - _BUS_FIELDS)]
-    found += _missing(entry, ("bus_id",))
-    if not _whole(seats, 1):
+    found += missing_names(entry, ("bus_id",))
+    if not whole(seats, 1):
         found.append(f"seats {seats!r} is not a whole number of at least 1")
     if not isinstance(entry.get("has_door_counter"), bool):
         found.append("has_door_counter is not true or false")
@@ -265,7 +255,7 @@ def _drive_minutes(data: dict, stops: frozenset[str], problems: list[str]) -> di
             where = f"drive_minutes {spot} -> {start}"
             problems += [f"{where}: {s!r} is not a stop in the routes file"
                          for s in dict.fromkeys((spot, start)) if s not in stops]
-            if not _whole(minutes, 0):
+            if not whole(minutes, 0):
                 problems.append(f"{where}: {minutes!r} is not a whole number of minutes, 0 or more")
     return table
 
@@ -313,13 +303,13 @@ def load_fleet(fleet_file: Path = FLEET_FILE, routes_file: Path = ROUTES_FILE,
     the fleet loads and ``Fleet.warnings`` lists it. A bad timetable or routes file raises
     its own error first (``TimetableError``).
     """
-    data = json.loads(fleet_file.read_text())
+    data = read_data_file(fleet_file, FleetError)
     legs = load_timetable(timetable_file, routes_file).departures
     routes = _route_stops(routes_file)
     stops = frozenset().union(*routes.values())
     sections = {key: value for key, value in data.items() if not key.startswith("_")}
     problems = [f"fleet file: {why}"
-                for why in _unknown(sections, _SECTIONS, "section") + _missing(data, ("buses",))]
+                for why in _unknown(sections, _SECTIONS, "section") + missing_names(data, ("buses",))]
     warnings: list[str] = []
     entries = data.get("buses", [])
     peaks = _peak_periods(data, problems)
