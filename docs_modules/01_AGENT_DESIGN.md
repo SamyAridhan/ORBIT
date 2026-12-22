@@ -268,6 +268,7 @@ Every time a bus leaves a stop, these facts exist. Tests on any one agent fake t
 |---|---|---|
 | `departure_id` | Bus Agent | Built in `backend/contracts/departure.py` (`DepartureFacts`, `TurnedAway`, `DepartureSnapshot`). Identifies one trip of one bus. Must also work for a spare's extra trip, which has no timetable slot. Format settled in Block 3; treated as an opaque string until then. |
 | `bus_id`, `corridor_id`, `stop_id`, `departed_at` | Bus Agent | |
+| `direction` | Bus Agent | `outbound` or `return`, from the leg the bus is on (the timetable's words). Added with direction of travel (`02`, 19 Dec 2026): a departure is recorded only in the count for its own direction |
 | `left_full` | Bus Agent | Door counter at the seat count, or the driver tapped "full" |
 | `boarded` | Bus Agent | From the door counter; `None` when the bus has none |
 | `turned_people_away` | Bus Agent | `"yes"` / `"no"` / `"not_sure"` / `None`. `"no"` and unknown (`"not_sure"`, `None`) must stay distinguishable |
@@ -453,7 +454,7 @@ Coddy may change names at build time; tell Chatty so this table stays true.
 
 | Topic | Publisher | Subscriber | Main fields |
 |---|---|---|---|
-| `stops/{corridor_id}/{stop_id}/state` | Stop Agent | Coordinator, dashboard | stop_id, corridor_id, waiting_app, left_behind, left_behind_by_departure, expected, estimated_total, app_share, level, flagged |
+| `stops/{corridor_id}/{stop_id}/state` | Stop Agent | Coordinator, dashboard | stop_id, corridor_id, direction (outbound / return / null = unknown; one state per direction), waiting_app, left_behind, left_behind_by_departure, expected, estimated_total, app_share, level, flagged |
 | `buses/{bus_id}/position` | GPS feed / driver device / injector | Bus Agent | lat, lng, timestamp, source |
 | `buses/{bus_id}/load` | Door counter / driver tap / rider taps (via the API) | Bus Agent | load or level, source, boarded / alighted per stop, turned_people_away (yes / no / not_sure) |
 | `buses/{bus_id}/state` | Bus Agent | Coordinator, dashboard, app backend, other Bus Agents on the route | bus_id, role, corridor_id, position, position_source, load, load_source, status, hold_remaining_s, left_full, turned_people_away |
@@ -555,6 +556,14 @@ requirement in module 14. Wording can be sharpened as each block is built.
 | TC154 | The 7:30 leaves full; a student who started waiting at 7:35 taps "still waiting" | Not recorded against the 7:30 | R5 |
 | TC155 | Driver answers "No"; 5 students tap "still waiting" after a full departure | Confirmed with 5; the disagreement is logged | R5 |
 | TC156 | A student waiting for Bus B at a stop picks a new destination served by Bus E from the same stop | Moved: out of Bus B's count, one person in Bus E's; never in both | S4 |
+
+### Added 19 Dec 2026 — direction of travel (`02` "Direction of travel")
+| TC | Input | Expected | Req |
+|---|---|---|---|
+| TC157 | At CP, Aina picks Cluster T02 and Ben picks KDOJ, both on Bus E | Aina is counted going outbound, Ben going home; never in the same count | S4, R1 |
+| TC158 | An E2 going home leaves CP full; Aina (outbound) and Ben (going home) both tap "still waiting" | Ben is recorded against that departure; Aina is not | R5 |
+| TC159 | An E2 is on its way home; a student at KLG is going to the Cluster | That bus gives no arrival time for her (`None`): its next KLG visit is going home | R13 |
+| TC160 | An "I'm waiting" signal with no destination, or with a destination that lies ahead on no path of that route from this stop | Counted at the stop as **direction unknown**; never recorded against a departure; never confirms an overflow; no `expected` number (Samy, 19 Dec 2026) | R1, R5 |
 
 ### What happened to TC01–TC17
 

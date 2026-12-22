@@ -51,6 +51,10 @@ G_STOPS = ["ktr", "ktho", "ktdi", "n24", "fkt_n29", "p19", "cp"]
 INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 ```
 
+**E5 and E6 — assumption set by Samy (16 Dec 2026).** The Oct 2026 sheets show E5 and E6 as KDOJ-only (`07`). Samy's assumption: they drive the same road past KLG and KDSE **without stopping**. So a path needs two lists: the road the bus drives (for arrival times) and the stops it calls at (for "which bus can I take" and for setting waiting people against its seats in the whole-route count, Block 4). Built in Block 2 task 5 (PR #9): variants `via_n24_kdoj_only` and `via_jalan_amal_kdoj_only` drive the same 15-stop cycle and carry a `calls_at` set without KLG and KDSE (both ways); `get_eta(..., calls_at)` gives `None` for a stop the bus drives past, and the timetable loader refuses a start at a stop the bus doesn't call at.
+
+**Weekend (task 5):** E1 runs KDOJ / KLG / KDSE → K9/10 via CP – N24 – KTC (`07`), path `weekend_k9_10_via_n24` (13 stops) with the new place `kolej_9_10`. KTC ↔ K9/10 = 4 min each way — a **placeholder Samy sets**. Cycle 46 min.
+
 **Bus D is not modelled yet.** The older reference had D as KDOJ – KLG – KDSE – PKU – CP – Jln Amal. The Oct 2026 D1 sheet shows CP → N24 → FKT (N29) → P19 → CP. The other D sheets are missing. PKU is not a Bus E stop either way.
 
 **"Interchange node" is a routing word.** It means a stop that sits on more than one route's path. It says nothing about demand. The old rule that CP and Jalan Amal "never signal" is gone (`01_AGENT_DESIGN.md`); do not reuse this list for anything about counting people.
@@ -72,9 +76,10 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 | Cluster T02 → T08 | 3 | both |
 
 - Via N24: 3+3+6+4+3+4 = **23 min** to T02, **26 min** to T08. This is what Block 0 built.
-- Via Jalan Amal: 3+3+6+4+4+4 = 24 min to T02 (placeholder; not yet in the graph).
+- Via Jalan Amal: 3+3+6+4+4+4 = **24 min** to T02, **27 min** to T08. In the graph since Block 2 task 3 (PR #7): 9 stops, 9 edges, outbound.
 - Timetable check: each Bus E leaves KDOJ and leaves Cluster T02 30 minutes later. 23–26 minutes of driving plus a few minutes' wait fits. The placeholders look right.
-- **Return leg (Cluster → KDOJ) is not in the graph.** Each bus runs a 60-minute cycle, so the simulator needs it. Until Samy supplies the stop order, assume the outbound path in reverse with the same times.
+- **Return leg (Cluster → KDOJ) — built in Block 2 task 4 (PR #8):** each path in `config/routes.json` is one full cycle, KDOJ to KDOJ (15 stops; the return leaves from the second T02, index 8); 18 segments. Cycle: 52 min via N24, 54 via Jalan Amal. Each bus runs a 60-minute cycle, so the simulator needs it. **Assumption set by Samy (16 Dec 2026), until the real stop order is known:** the outbound path in reverse with the same times — **except at the Cluster**, where the loop is one-way (T02 → T08): the bus closes the loop T08 → T02 (placeholder, 3 min), leaves T02 for the return, then KTC → its own variant (N24 or Jalan Amal) → CP → KDSE → KLG → KDOJ. T02 is visited twice in one cycle.
+- **Travel times are data** since task 4: `config/routes.json` → `E.edges` (`{"from", "to", "minutes"}`, optional `note`), read by `load_edges("E")`. Every placeholder now lives in `config/`.
 - `cluster_t06` is left out (T02 → T08 direct).
 
 **Bus B:**
@@ -103,16 +108,46 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 2. Otherwise: sum the base travel times from the bus's position to the stop along its path, and add `hold_remaining`.
 3. If the position is only a timetable estimate, label the result "approximate".
 
-```python
-def get_eta(G: nx.DiGraph, source: str, target: str) -> float:
-    """Minutes of plain travel time. Uses base_time, never a queue-adjusted weight."""
-    try:
-        return nx.dijkstra_path_length(G, source, target, weight="base_time")
-    except (nx.NetworkXNoPath, nx.NodeNotFound):
-        return float("inf")
-```
+**"Along its path" means the bus's own stop list, never a shortest path across the shared graph.** A bus drives its route (no rerouting), so its arrival time follows the stops its `path_variant` lists. A shortest path can pick the other variant. *Example:* CP → KTC is 4 + 3 = 7 min via N24 and 4 + 4 = 8 min via Jalan Amal. A shortest-path ETA for an E2 bus (via Jalan Amal) would say 7 min and skip the stop it really calls at. On one path the two agree; from Block 2 task 3 (TC137) they don't.
 
-**Removed:** the old edge-weight formula `base × (1 + 1/(queue + 1))`. It made a busy stop look closer, which is wrong for an arrival time, and its original purpose (choosing where a bus should go) doesn't exist in a no-rerouting system. The code from Block 0 still has `update_edge_weights()`; it must not feed arrival times (Block 2 in `12_BUILD_MILESTONES.md`).
+**Built (Block 2 task 3, PR #7, 15 Dec 2026):**
+
+- The stop lists are data, in `backend/config/routes.json`:
+  ```json
+  {"E": {"paths": {
+      "via_n24":        ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"],
+      "via_jalan_amal": ["kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc", "cluster_t02", "cluster_t08"]}}}
+  ```
+  `load_paths("E")` reads them. A bus's `path_variant` (timetable file, task 5) names one.
+- `get_eta(g, path, at, target)` — `path` is the bus's stop list, `at` its position on it (the index of the stop it is at). It sums `base_time` from there to the **next** visit of `target` and reads nothing else, so a path that visits a stop twice (the return leg) is timed to the visit still ahead.
+- **No ETA is `None`** (sent as JSON `null` by the API) when `target` is not on this path or only behind the bus. A position off the path raises `IndexError`; two stops on the path that the map doesn't join raise `ValueError`.
+- Any hold is added by the caller (the Bus Agent).
+- **Open for Block 3:** `at` is a stop. A bus between two stops needs a rule (for example, the next stop ahead plus what's left of the current segment). Settled with the position sources (`12` Block 3).
+
+The earlier sketch here used `inf` and a stop name for the position; Coddy chose `None` (valid JSON) and an index (handles repeat visits). Chatty agreed in the review.
+
+### Direction of travel — Samy chose (b), 17 Dec 2026
+
+**Decision:** one stop ID per place; the direction comes from the destination the student picked. Built as its own task after Block 2 task 6 (`12`). The background and both options, kept for the record:
+
+On a full cycle a bus passes most stops twice: KLG, KDSE, CP, KTC and N24 / Jalan Amal once going to the Cluster and once going home. Found by Coddy in task 4.
+
+*Example:* Aina is at CP going to the Cluster; Ben is at CP going home to KDOJ. Today both are in the same count (`cp`, Bus E). An E2 going **home** leaves CP full — ORBIT would think Aina was left behind by a bus that wasn't even going her way. The arrival time has the same problem: for an E2 on its way home, "next visit to KLG" is the homebound visit, but a student at KLG going to the Cluster wants the next outbound one.
+
+- **(a) Two stop IDs per place** (`cp_out`, `cp_in`). Simple keys, nothing else changes. But the phone's GPS can't reliably tell which side of the road someone is on (it is often off by 10–20 m), so the stop check can't separate the two; and at CP, shared by seven routes, "out" means something different on each.
+- **(b) One ID per place; direction from the destination** — *chosen.* The student already picks a destination. On the route's stop list it lies ahead in only one direction (CP → KTC is outbound; CP → KDOJ is homebound), so the server works out the direction. The Stop Agent's book key becomes `(stop_id, corridor_id, direction)`; a departure is recorded in the book for the bus's direction; the arrival time looks for the target within the bus's own direction. Where the homebound stop really is a different place (a shelter across a wide road), it can still get its own stop ID — a fact about the map, not a rule.
+
+Changes Block 1's book key, so it is a task of its own (`12` Block 2), after the timetable file and before Block 3.
+
+**Direction unknown — Samy, 19 Dec 2026.** A signal can arrive with no destination (for example from another app using `/api/demand`), or with a destination that lies ahead on no path of that route from this stop. ORBIT can't tell which way that person is going, so it doesn't guess. The person is counted at the stop as **direction unknown**: shown in the stop's total on the dashboard, but never recorded against a departure, never confirming an overflow, and given no `expected` number. If the person later sends a destination, they move into the right direction's count (one person, one count at a time). ORBIT's own app always asks for a destination, so this is rare. *Example:* "CP: 12 waiting (1 direction unknown)". (TC160)
+
+**Built (PR #16, 19 Dec 2026):** each path in `config/routes.json` has `"directions": {"outbound": [first, last], "return": [first, last]}` (both ends included); the timetable loader refuses a leg that crosses the turn. The departure facts and the stop state carry `direction`. Of the 90 Bus E stop pairs, none fits both directions.
+
+**T08 picks up going home — Samy, 19 Dec 2026.** After T08 the bus drives the one-way loop to T02 and leaves T02 for home. It **picks people up at T08** on the way, so T08 belongs to **both** stretches, as K9/10 does on the weekend path (weekday paths: outbound 0–7, return 7–14). *Example:* a student at T08 going to KDOJ is counted as going home, and the bus that has just arrived at T08 carries her round the loop. Before this, every T08 trip came out "direction unknown". **Built in PR #16 round 2** (`1143947`, `ec9106a`): the timetable loads unchanged, and no pair fits both directions. The **8 pairs still unknown** are trips no single Bus E bus makes: T02, T08 and Jalan Amal → K9/10; K9/10 → T02, T08 and Jalan Amal; and N24 ↔ Jalan Amal, both ways. N24 → K9/10 does have a direction, outbound, on the weekend path. Coddy's count; Chatty reproduced it.
+
+**Open, for Block 6 / 12 (Chatty's suggestion, not decided):** a destination is not carried to another stop or route. For a trip with a change of bus (K9/10 → KDOJ: Bus C to CP, then Bus E), the app should send each leg's own end, the change point, as that leg's destination (CP for the Bus C leg). Otherwise the first leg would be "direction unknown".
+
+**Removed:** the old edge-weight formula `base × (1 + 1/(queue + 1))`. It made a busy stop look closer, which is wrong for an arrival time, and its original purpose (choosing where a bus should go) doesn't exist in a no-rerouting system. `update_edge_weights()` was deleted in Block 2 task 2.
 
 ---
 
@@ -151,6 +186,12 @@ Adding a bus is adding a record. Changing the timetable for a new semester is sw
 }
 ```
 Every number in these examples is a placeholder. The real timetable pattern is in `07_UTM_BUS_ROUTES_REFERENCE.md`.
+
+**The default fleet (Samy, 17 Dec 2026):** the Bus E buses are **scheduled**, as today's timetable runs them — **E1–E5**, since E6 doesn't run this semester — plus **one separate spare** (S1). Pool size, waiting spots and drive times are placeholders. Re-designating E5 as a spare is a simulator scenario (compare the same demand with E5/E6 on fixed trips and as spares), not the default.
+
+**Built (Block 2 task 5, PR #9):** `backend/config/timetable.json` and `backend/route_map/timetable.py`. A departure is a time plus a start position on the bus's cycle (KDOJ = index 0, the Cluster return = 8, CP going home = 11), and drives from there to the end of the cycle. The loader refuses the whole file, listing every problem, if a variant is unknown, a start isn't a stop the bus calls at, times are out of order, **a bus would leave before its own earlier trip that day is back**, or a departure falls in a no-service window. Gaps in the Oct 2026 sheets are left as gaps and listed in the file's `notes` (`12` Block 2, task 5). Not yet modelled: timing points — when a bus is scheduled to *leave* KDOJ and Cluster T02 (`12` Block 3).
+
+**Rebuilt from the official sheets (PR #12, 17 Dec 2026):** 114 legs from `07`'s tables (E1–E5, weekend E1 and E2). **When the guessed travel times don't fit the official timetable, the timetable wins** (Samy, 17 Dec): it still loads and the loader warns, naming the travel time that doesn't fit. Only real mistakes in the file refuse it. With today's placeholders every E2 / E4 pair fits with 0 minutes to spare and every N24 pair with 1. A Friday trip is cancelled when it **starts** in 12:40–14:00. Every column on a UTM Fleet sheet is one **leg** — "leaves KDOJ" runs KDOJ → T08, "leaves Cluster T02" runs T02 → KDOJ — so a departure gets an end as well as a start. On a Friday one leg can run without the other, and the evening starts at the Cluster. A bus can't start a leg before its previous leg has ended plus the drive from there (the T08 → T02 loop, or an empty run along the path). E6 is out (not running this semester), and the old "E6 night" times were F2's (`07`).
 
 **Operating limits are data too:** number of buses, driver hours, the Friday prayer gap, route paths.
 
@@ -242,6 +283,10 @@ A left-behind person is one person. (The old "1.5× missed-bus weight" is retire
 Generates the real crowd per stop per tick from class-schedule patterns. Not random: it spikes 15–20 minutes before lectures, drops after a bus boards, varies by college size, and is flat and low on weekends.
 
 **The `expected` number is not the simulator's job.** ORBIT has its own schedule model for it (`backend/demand/`), from the class timetable at first and from ORBIT's own anonymous history later — it has to exist when the simulator is switched off. The two may read the same class-schedule patterns as data, but agent code never imports from `simulation/`. `expected` is used for the dashboard and the strange-count check — never as a trigger, and not produced for CP or Jalan Amal.
+
+**ORBIT's schedule model (Block 2 task 7, PR #17, on `main` since 22 Dec 2026):** the pattern is data, `config/class_schedule.json`, read by `demand/schedule_model.py`. Per stop, route and direction: a baseline, a peak multiplier and a weekend number. Going to the Cluster peaks in the 20 minutes before a lecture; going home peaks in the 20 minutes after one ends. *Example:* KDOJ outbound, Tuesday 7:45 → 3 × 6 = 18. Every number is a placeholder Samy sets.
+
+**Friday has its own lecture slots (Samy, 22 Dec 2026; placeholders):** 08, 09, 10, 11, 15, 16, 17 — nothing between about 12:00 and 15:00, because of Friday prayers. Checked against UTM's documents: the Johor Bahru staff break on Friday is 12:15–14:45 (Pekeliling Pentadbiran 50/2024), and the Friday classes with a stated time in two Faculty of Computing undergraduate timetables (Sem II 2025/2026) are 8–10 am and 10 am–12 pm. Some postgraduate classes are listed at 14:00–16:50, several online, so the 15:00 restart is a simplification.
 
 ```python
 LECTURE_SLOTS_HOURS = [8, 9, 10, 11, 12, 14, 15, 16, 17]
