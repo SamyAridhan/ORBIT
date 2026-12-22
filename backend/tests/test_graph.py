@@ -35,6 +35,7 @@ from route_map.campus_graph import (
     load_edges,
     load_paths,
     minutes_along,
+    read_data_file,
 )
 
 EXPECTED_EDGES = {
@@ -445,6 +446,53 @@ def test_r15_calls_at_must_match_a_path(tmp_path, calls_at, message):
     routes.write_text(json.dumps({"E": {"paths": {"x": ["a", "b"]}, "calls_at": calls_at}}))
     with pytest.raises(ValueError, match=message):
         load_calls_at("E", routes)
+
+
+# R15, S2: a misspelt section in a route is refused by every loader that reads it. Before, a
+# misspelt calls_at loaded, and an E5 got an arrival time at KLG, where it never stops. Names
+# starting with _ are for people.
+@pytest.mark.parametrize("load", [load_edges, load_paths, load_calls_at, load_directions])
+def test_r15_a_misspelt_section_in_a_route_is_refused(tmp_path, load):
+    data = json.loads(ROUTES_FILE_TEXT)
+    data["E"]["_note"] = "for people"
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps(data))
+    assert load("E", routes) == load("E")
+    data["E"]["call_at"] = data["E"].pop("calls_at")
+    data["E"]["Paths"] = {}
+    routes.write_text(json.dumps(data))
+    with pytest.raises(ValueError) as caught:
+        load("E", routes)
+    known = "(edges, paths, calls_at, directions)"
+    assert str(caught.value).splitlines() == [
+        f"routes.json, route E: 'Paths' is not a section {known}",
+        f"routes.json, route E: 'call_at' is not a section {known}"]
+
+
+# R13, R15: a travel time is a whole number of minutes, 0 or more. Before, -3 loaded and gave
+# an arrival time of -3 min. Every bad one is listed; 0 is allowed.
+def test_r13_a_travel_time_is_a_whole_number_0_or_more(tmp_path):
+    minutes = [0, 1, -1, 3.0, "3", None, True]
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps({"E": {"edges": [
+        {"from": "a", "to": f"b{i}", "minutes": m} for i, m in enumerate(minutes)]}}))
+    with pytest.raises(ValueError) as caught:
+        load_edges("E", routes)
+    assert str(caught.value).splitlines() == [
+        f"a -> b{i}: minutes {minutes[i]!r} is not a whole number, 0 or more" for i in range(2, 7)]
+    routes.write_text(json.dumps({"E": {"edges": [{"from": "a", "to": "b", "minutes": 0}]}}))
+    assert load_edges("E", routes) == [("a", "b", 0)]
+
+
+# R15: a name given twice in one place is refused, naming each; the same name in two different
+# places is fine.
+def test_r15_a_name_given_twice_in_a_data_file_is_refused(tmp_path):
+    path = tmp_path / "routes.json"
+    path.write_text('{"E": {"x": 1}, "B": {"x": 2}}')
+    assert read_data_file(path) == {"E": {"x": 1}, "B": {"x": 2}}
+    path.write_text('{"E": {"y": 1, "x": 1, "y": 2, "x": 3, "z": 4}}')
+    with pytest.raises(ValueError, match="^routes.json: x, y given more than once in the same place$"):
+        read_data_file(path)
 
 
 # R15: E1's weekend path is KDOJ / KLG / KDSE -> K9/10 via CP - N24 - KTC (07) and back by

@@ -600,6 +600,32 @@ def test_r15_a_time_that_is_not_hh_mm_is_refused(tmp_path, text):
         load_timetable(_write(tmp_path, [_run([text])]))
 
 
+# --- Mistakes that used to load without a word (Stage 4 Testing Session, 22 Dec 2026) ---
+
+# R15: a misspelt section is refused. Before, a misspelt no_service dropped the Friday
+# no-service window, and a 12:45 Friday leg was accepted. Every bad name is listed; names
+# starting with _ are for people.
+def test_r15_a_misspelt_section_is_refused(tmp_path):
+    data = json.loads(TIMETABLE_FILE.read_text())
+    data["no_servce"] = data.pop("no_service")
+    data["Buses"] = {}
+    path = tmp_path / "timetable.json"
+    path.write_text(json.dumps(data))
+    known = "(effective_from, service_days, no_service, buses, notes)"
+    assert _problems(path) == [f"timetable.json: 'Buses' is not a section {known}",
+                               f"timetable.json: 'no_servce' is not a section {known}"]
+
+
+# R15: a bus listed twice is refused. Before, the last list won: here E1 would lose its leg.
+def test_r15_a_bus_listed_twice_is_refused(tmp_path):
+    path = _write(tmp_path, [_run(["07:00"])])
+    once = path.read_text()
+    twice = once.replace('"buses": {', '"buses": {"E1": {"corridor_id": "E", "runs": []}, ')
+    assert twice != once
+    path.write_text(twice)
+    assert _problems(path) == ["timetable.json: E1 given more than once in the same place"]
+
+
 # --- The loaded values can't be changed by accident ---
 
 # no requirement: kills `frozen=True -> False` on the dataclasses; a loaded timetable is read-only

@@ -23,6 +23,9 @@ Shape (the file's own ``_about`` says the same):
 
 The loader refuses a file with a real mistake in it, listing every problem it finds:
 
+- every section is one it knows (a misspelt ``no_service`` would drop the Friday rule) and no
+  name is given twice in one place (a bus listed twice would lose the first list). These two
+  are reported on their own, before the rest is checked;
 - every ``path_variant`` is a path of the bus's corridor in the routes file, ``start`` and
   ``end`` are real positions on it with ``start`` before ``end``, the stop names match the
   positions, the bus calls at both (an E5 can't start at KLG), ``direction`` is
@@ -47,7 +50,6 @@ Nothing here imports from ``simulation/``: the Bus Agent and the simulator both 
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from itertools import combinations, pairwise
@@ -65,6 +67,8 @@ from route_map.campus_graph import (
     load_directions,
     load_paths,
     minutes_along,
+    read_data_file,
+    unknown_sections,
 )
 
 #: The current semester's timetable (data, not code). Swap the file to change it.
@@ -72,6 +76,8 @@ TIMETABLE_FILE: Path = Path(__file__).resolve().parent.parent / "config" / "time
 
 #: The days a service-day set or a no-service window may name.
 WEEK: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+_SECTIONS: tuple[str, ...] = ("effective_from", "service_days", "no_service", "buses", "notes")
 
 _TIME = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 
@@ -310,8 +316,13 @@ def load_timetable(timetable_file: Path = TIMETABLE_FILE,
     bus can't make in time is not a mistake: the file loads, and the returned
     ``Timetable.warnings`` lists it.
     """
-    data = json.loads(timetable_file.read_text())
-    problems: list[str] = []
+    try:
+        data = read_data_file(timetable_file)
+    except ValueError as e:
+        raise TimetableError(str(e)) from e
+    problems = [f"{timetable_file.name}: {why}" for why in unknown_sections(data, _SECTIONS)]
+    if problems:
+        raise TimetableError("\n".join(problems))
     service_days = {name: _day_set(days, f"service_days {name}", problems)
                     for name, days in data["service_days"].items()}
     windows = _no_service(data, problems)
