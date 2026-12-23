@@ -157,10 +157,10 @@ def test_d3_real_records_are_accepted(s1):
     ({"position": "cp", "position_source": "door_counter"},
      "position_source 'door_counter' is not one of paj_gps, driver_device, timetable"),
     ({"hold_remaining_s": -1}, "hold_remaining_s must be non-negative, got -1"),
-    ({"on_break_since": T10},
-     "on_break_since 2026-12-23 10:00:00 with status OFFLINE: set while on a break, and only then"),
-    ({"status": BusStatus.ON_BREAK},
-     "on_break_since None with status ON_BREAK: set while on a break, and only then"),
+    ({"on_break_since": T10}, "on_break_since is set, but the bus is not on a break"),
+    ({"status": BusStatus.ON_BREAK}, "on a break, but on_break_since is not set"),
+    ({"status": BusStatus.ON_BREAK, "on_break_since": T10, "hold_remaining_s": -1},
+     "hold_remaining_s must be non-negative, got -1"),
 ])
 def test_r2_r3_r9_d3_an_impossible_record_is_refused(e1, bad, why):
     with pytest.raises(ValueError) as caught:

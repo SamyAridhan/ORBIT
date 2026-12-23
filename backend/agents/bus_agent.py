@@ -124,9 +124,12 @@ class BusState:
 
 def _source_problem(what: str, value: object, source: str | None, sources: tuple[str, ...]) -> str | None:
     """A value and its source come together, and the source is a known one."""
-    if (value is None) != (source is None):
-        return f"{what} {value!r} with {what}_source {source!r}: both or neither"
-    if source is not None and source not in sources:
+    match value, source:
+        case None, None:
+            return None
+        case (None, _) | (_, None):
+            return f"{what} {value!r} with {what}_source {source!r}: both or neither"
+    if source not in sources:
         return f"{what}_source {source!r} is not one of {', '.join(sources)}"
     return None
 
@@ -134,21 +137,25 @@ def _source_problem(what: str, value: object, source: str | None, sources: tuple
 def _problem(s: BusState) -> str | None:
     """The first thing that can't be true about a record, or ``None``. A load above capacity
     is possible, so it is not here."""
-    on_break = s.status is BusStatus.ON_BREAK
     if s.role not in ROLES:
         return f"role {s.role!r} is not one of {', '.join(ROLES)}"
-    if s.role == "scheduled" and s.corridor_id is None:
-        return "a scheduled bus has a route"
-    if s.role == "scheduled" and s.status is BusStatus.STANDBY:
-        return "only a spare is on standby"
-    if s.role == "scheduled" and s.current_job_id is not None:
-        return "only a spare has an extra trip"
+    match s:
+        case BusState(role="scheduled", corridor_id=None):
+            return "a scheduled bus has a route"
+        case BusState(role="scheduled", status=BusStatus.STANDBY):
+            return "only a spare is on standby"
+        case BusState(role="scheduled", current_job_id=str()):
+            return "only a spare has an extra trip"
+        case BusState(status=BusStatus.ON_BREAK, on_break_since=None):
+            return "on a break, but on_break_since is not set"
+        case BusState(status=BusStatus.ON_BREAK):
+            pass
+        case BusState(on_break_since=datetime()):
+            return "on_break_since is set, but the bus is not on a break"
     if s.load is not None and s.load < 0:
         return f"load must be non-negative, got {s.load}"
     if s.hold_remaining_s < 0:
         return f"hold_remaining_s must be non-negative, got {s.hold_remaining_s}"
-    if on_break != (s.on_break_since is not None):
-        return f"on_break_since {s.on_break_since} with status {s.status.name}: set while on a break, and only then"
     return (_source_problem("position", s.position, s.position_source, POSITION_SOURCES)
             or _source_problem("load", s.load, s.load_source, LOAD_SOURCES))
 

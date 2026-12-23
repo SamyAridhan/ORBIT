@@ -208,11 +208,12 @@ def _bus_problems(entry: dict, routes: dict[str, frozenset[str]], stops: frozens
     found += missing_names(entry, ("bus_id",))
     if "bus_id" in entry and not bus_id_ok(entry["bus_id"]):
         found.append("bus_id has something other than letters, digits and hyphens in it")
-    if not whole(seats, 1):
+    seats_ok, capacity_ok = whole(seats, 1), whole(capacity, 1)
+    if not seats_ok:
         found.append(f"seats {seats!r} is not a whole number of at least 1")
-    if not whole(capacity, 1):
+    if not capacity_ok:
         found.append(f"capacity {capacity!r} is not a whole number of at least 1")
-    elif whole(seats, 1) and capacity < seats:
+    if seats_ok and capacity_ok and capacity < seats:
         found.append(f"capacity {capacity} is below its {seats} seats")
     if not isinstance(entry.get("has_door_counter"), bool):
         found.append("has_door_counter is not true or false")
