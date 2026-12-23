@@ -1,0 +1,270 @@
+Each break is made alone in a fresh clone of the branch, then `python gate/run full --base HEAD` runs there.
+The clones' gate.toml is cut down (no mutation, 1 random order), committed first so it is not part of the break.
+The per-requirement list is left out below except in the control. Breaks 4, 5, 6 and 9 change module 16, now protected, so integrity is red too.
+
+====================================================================================================
+0. control: nothing broken
+====================================================================================================
+ORBIT gate — full — 8b6cbf5 vs HEAD (8b6cbf5) — 1.21 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      52.5s  933 passed, 0 failed, 0 skipped
+4  flaky        PASS      19.2s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.4s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  PASS       0.3s  0 new tests, 0 without an ID; 352/463 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 3: 7 of 20 test cases named; 0 to fix
+
+requirements (docs_modules/16):
+  S1  partly covered  walkthrough; Block 12 to close
+  S2  partly covered  missing TC166; walkthrough; Block 12 to close
+  S3  not started     missing TC178; walkthrough; Block 12 to close
+  S4  partly covered  Block 6 to close
+  S5  partly covered  walkthrough; Block 12 to close
+  S6  partly covered  walkthrough; Block 12 to close
+  S7  not started     missing TC179; walkthrough; Block 12 to close
+  S8  not started     missing TC180; walkthrough; Block 12 to close
+  S9  not started     missing TC104; Block 6 to close
+  D1  partly covered  missing TC146, TC161, TC167, TC169, TC170; walkthrough; Block 12 to close
+  D2  not started     missing TC181; walkthrough; Block 12 to close
+  D3  partly covered  missing TC128, TC129, TC168, TC171; walkthrough; Block 12 to close
+  D4  not started     missing TC127; Block 9 to close
+  D5  not started     missing TC182; Block 8 to close
+  M1  not started     missing TC183; walkthrough; Block 13 to close
+  M2  not started     missing TC162; walkthrough; Block 13 to close
+  M3  not started     missing TC120; walkthrough; Block 13 to close
+  M4  not started     missing TC120, TC121, TC122, TC123; walkthrough; Block 13 to close
+  M5  not started     missing TC133; walkthrough; Block 13 to close
+  M6  not started     missing TC184; walkthrough; Block 13 to close
+  M7  not started     missing TC185; walkthrough; Block 13 to close
+  M8  not started     missing TC138, TC165; walkthrough; Block 13 to close
+  R1  partly covered  Block 5 to close
+  R2  partly covered  missing TC130, TC161, TC163; Block 3 to close
+  R3  partly covered  missing TC166; Block 3 to close
+  R4  partly covered  missing TC111; Block 4 to close
+  R5  partly covered  missing TC112, TC113, TC144, TC155, TC162, TC167; Block 9 to close
+  R6  partly covered  missing TC112, TC115, TC116; Block 9 to close
+  R7  not started     missing TC117; Block 9 to close
+  R8  not started     missing TC118, TC119; Block 9 to close
+  R9  partly covered  missing TC131, TC132, TC149; Block 10 to close
+  R10 partly covered  missing TC106; Block 11 to close
+  R11 not started     missing TC124, TC140, TC164; Block 8 to close
+  R12 not started     missing TC186; Block 8 to close
+  R13 partly covered  missing TC131; Block 10 to close
+  R14 not started     missing TC139; Block 6 to close
+  R15 partly covered  missing TC126; Block 4 to close
+  R16 not started     missing TC187; Block 7 to close
+  N1  not started     missing TC115, TC125; Block 9 to close
+  N2  not started     missing TC133; Block 9 to close
+  N3  not started     missing TC188; Block 13 to close
+  N4  partly covered  missing TC145; Block 4 to close
+  N5  not started     missing TC111, TC114; Block 4 to close
+  N6  not started     missing TC128, TC129; Block 3 to close
+  N7  not started     missing TC147, TC148; Block 4 to close
+  N8  not started     missing TC135; Block 5 to close
+  N9  not started     missing TC189; Block 11 to close
+
+RESULT: PASS   (report: gate/out/gate-report.json)
+exit 0
+
+====================================================================================================
+1. a new test whose only ID is `"S1"` as a bus in its body (A)
+====================================================================================================
+ORBIT gate — full — 8b6cbf5 (+ uncommitted changes) vs HEAD (8b6cbf5) — 1.21 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      51.9s  934 passed, 0 failed, 0 skipped
+4  flaky        PASS      20.1s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.4s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.3s  1 new tests, 1 without an ID; 352/464 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 3: 7 of 20 test cases named; 1 to fix
+
+to fix (1):
+  [requirement] tests/test_scratch.py:1 — new test names no TC or requirement ID: tests/test_scratch.py::test_the_spare_bus_is_kept_apart (S1 inside the test doesn't count)
+      next: start the comment above it with the ID and a colon (`# TC141, R2: ...`), or name it `test_tc141_...`, or write `# no requirement: <why>`
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1
+
+====================================================================================================
+2. a new test named test_tc199_... (A)
+====================================================================================================
+ORBIT gate — full — bdfcfa0 (+ uncommitted changes) vs HEAD (bdfcfa0) — 1.26 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      53.1s  934 passed, 0 failed, 0 skipped
+4  flaky        PASS      21.7s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.4s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.4s  1 new tests, 0 without an ID; 352/464 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 3: 7 of 20 test cases named; 1 to fix
+
+to fix (1):
+  [requirement] tests/test_scratch.py:1 — tests/test_scratch.py::test_tc199_a_new_rule names TC199, which is in neither `01` nor `14`
+      next: name the real ID; if it is a bus or a stop, move it behind the colon or further into the name
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1
+
+====================================================================================================
+3. a new requirement R17 in 14, no row in 16 (B)
+====================================================================================================
+ORBIT gate — full — 251080c (+ uncommitted changes) vs HEAD (251080c) — 1.0 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      44.0s  933 passed, 0 failed, 0 skipped
+4  flaky        PASS      15.2s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.4s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.3s  0 new tests, 0 without an ID; 352/463 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 3: 7 of 20 test cases named; 1 to fix
+
+to fix (1):
+  [requirement] ../docs_modules/16_VERIFICATION_VALIDATION.md — R17 is in `14` but has no row in `Requirements`
+      next: add its row: how it is checked, its test cases, its block. Chatty updates `16` (report it, don't edit it)
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1
+
+====================================================================================================
+4. TC135 removed from 16's block table (B)
+====================================================================================================
+ORBIT gate — full — cdc1d0e (+ uncommitted changes) vs HEAD (cdc1d0e) — 1.04 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 1, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      43.4s  933 passed, 0 failed, 0 skipped
+4  flaky        PASS      18.5s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.3s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.2s  0 new tests, 0 without an ID; 352/463 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 3: 7 of 20 test cases named; 1 to fix
+
+to fix (2):
+  [integrity] ../docs_modules/16_VERIFICATION_VALIDATION.md — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+  [requirement] ../docs_modules/16_VERIFICATION_VALIDATION.md — TC135 in `01` but in no block of `Test cases by block`
+      next: put each in the block it is due in. Chatty updates `16` (report it, don't edit it)
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1
+
+====================================================================================================
+5. current block set to 4, no sign-off for Block 3 (C)
+====================================================================================================
+ORBIT gate — full — ac8cecb (+ uncommitted changes) vs HEAD (ac8cecb) — 1.17 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 1, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      52.4s  933 passed, 0 failed, 0 skipped
+4  flaky        PASS      17.0s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.3s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.2s  0 new tests, 0 without an ID; 352/463 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 4: 1 of 13 test cases named; 2 to fix
+
+to fix (3):
+  [integrity] ../docs_modules/16_VERIFICATION_VALIDATION.md — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+  [requirement] ../docs_modules/16_VERIFICATION_VALIDATION.md — the current block is 4, but Block 3 has no sign-off
+      next: Samy signs a block off before the next one starts; Chatty writes the row
+  [requirement] ../docs_modules/16_VERIFICATION_VALIDATION.md — Block 3 is behind the current block, but no test names TC128, TC129, TC130, TC133, TC146, TC161, TC163, TC166, TC167, TC168, TC169, TC170, TC171
+      next: add or fix the test, or keep the block open
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1
+
+====================================================================================================
+6. Block 3 signed off, TC146 named by no test; stand-in tests name Block 3's other 19 (C)
+====================================================================================================
+ORBIT gate — full — 251080c (+ uncommitted changes) vs HEAD (251080c) — 1.04 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 1, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      45.4s  952 passed, 0 failed, 0 skipped
+4  flaky        PASS      16.6s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.3s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.2s  19 new tests, 0 without an ID; 371/482 name an ID; 3 say 'no requirement'
+                                requirements: 3 finished, 18 started, 26 not started; Block 3: 19 of 20 test cases named; 1 to fix
+
+to fix (2):
+  [integrity] ../docs_modules/16_VERIFICATION_VALIDATION.md — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+  [requirement] ../docs_modules/16_VERIFICATION_VALIDATION.md — Block 3 is closed, but no test names TC146
+      next: add or fix the test, or keep the block open
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1
+
+====================================================================================================
+7. every test naming TC136 deleted: 3 tests, see REPORT.md (C)
+====================================================================================================
+ORBIT gate — full — 0bf1234 (+ uncommitted changes) vs HEAD (0bf1234) — 1.07 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      44.3s  930 passed, 0 failed, 0 skipped
+4  flaky        PASS      18.9s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.4s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.3s  0 new tests, 0 without an ID; 349/460 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 3: 7 of 20 test cases named; 1 to fix
+
+to fix (1):
+  [requirement] ../docs_modules/16_VERIFICATION_VALIDATION.md — Block 2 is closed, but no test names TC136
+      next: add or fix the test, or keep the block open
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1
+
+====================================================================================================
+8. a new test naming TC112, Block 9 (C)
+====================================================================================================
+ORBIT gate — full — ef0374f (+ uncommitted changes) vs HEAD (ef0374f) — 0.95 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      40.6s  934 passed, 0 failed, 0 skipped
+4  flaky        PASS      16.0s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.3s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.2s  1 new tests, 0 without an ID; 353/464 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 3: 7 of 20 test cases named; 1 to fix
+
+to fix (1):
+  [requirement] tests/test_scratch.py:2 — new test tests/test_scratch.py::test_a_spare_is_sent names TC112, due in Block 9; the current block is 3
+      next: leave that work until its block starts, or name the requirement if that is what it checks
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1
+
+====================================================================================================
+9. 16 deleted (E)
+====================================================================================================
+ORBIT gate — full — bdfcfa0 (+ uncommitted changes) vs HEAD (bdfcfa0) — 1.21 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 1, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      50.2s  933 passed, 0 failed, 0 skipped
+4  flaky        PASS      22.0s  1 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.4s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS       0.0s  full gate: every gated file
+7  requirement  FAIL       0.2s  0 new tests, 0 without an ID; 352/463 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 0 started, 0 not started; Block None: 0 of 0 test cases named; 1 to fix
+
+requirements (docs_modules/16):
+
+to fix (2):
+  [integrity] ../docs_modules/16_VERIFICATION_VALIDATION.md — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+  [requirement] ../docs_modules/16_VERIFICATION_VALIDATION.md — missing, or it can't be read: without it no requirement or block can be checked
+      next: restore docs_modules/16_VERIFICATION_VALIDATION.md
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+exit 1

@@ -3,9 +3,17 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 4 is done, and so is the loader task: PR #20 is merged, `main` is at `9df1261` (fetch-confirmed 23 Dec 2026).
-- **Task:** Block 3 task 1, the bus's record and the trip ID, on `claude/b3-bus-record`. The fast gate is green locally on the 2nd try.
-- **Exact next action:** CI, then Samy reviews and merges the pull request. Then Block 3 task 2, on Samy's word.
+- **Stage:** 4 is done. `main` is at `38b384b` (PR #22, Block 3 task 2, merged; fetch-confirmed 23 Dec 2026).
+- **Task:** requirement coverage and block sign-off in the gate (`docs_modules/16`), on `claude/festive-newton-jjo9d3`.
+- **Exact next action:** Samy reviews and merges with his bypass (integrity is red by design). Then Block 3 task 3, on Samy's word.
+
+## Requirement coverage and sign-off checklist (23 Dec 2026)
+- [x] Docs v30 and PR #22's CI row in their own commit
+- [x] The rules in `gate/requirement_rules.py`; that file and `16` protected
+- [x] Nine breaks red, the control green (`gate/vv/sabotage-runs.txt`)
+- [x] Full gate before and after: the other six checks identical (`gate/vv/before-after.txt`)
+- [x] `backend/CLAUDE.md`: naming IDs, no work ahead of a sign-off, who writes sign-off rows
+- [ ] CI row in GATE-LOG
 
 ## Loader task checklist (22 Dec 2026)
 - [x] Docs v26 in their own commit; only `00`, `02`, `03`, `12`, `15` differ from v25
