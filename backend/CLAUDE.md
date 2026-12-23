@@ -3,7 +3,8 @@
 For the complete brief (architecture, process, reporting protocol), read `AGENTS_BACKEND.md`
 at the repo root. This file contains the essential rules that must be in context for every
 backend session. **Design locked 11 Nov 2026; modules in `docs_modules/` dated 13 Nov 2026 win
-over anything older.** Full agent spec: `docs_modules/01_AGENT_DESIGN.md`. Requirement IDs
+over anything older; Samy's Block 3 decisions of 23 Dec 2026 (tracker 3.19 to 3.25) are in them.**
+Full agent spec: `docs_modules/01_AGENT_DESIGN.md`. Requirement IDs
 (S1…, D1…, M1…, R1…, N1…): `docs_modules/14_SYSTEM_REQUIREMENTS.md`.
 
 ## What you're building
@@ -26,7 +27,11 @@ Simulation scope: Bus B, E, F. Bus E is built first (reference implementation).
 | **Never take a departure away** (N1) | No scheduled departure is removed or made later by an overflow response. The only early move is a pull-forward, and only when a spare covers the original time and the spare's driver accepted first. |
 | **No rerouting** (N2) | Buses never change routes or stops. A spare on an extra trip drives the route's normal path. |
 | **Arrival compression is forbidden** (N3) | Removed design error. Do not implement, reference, or create anything named `*compression*` or `ARRIVAL_COMPRESSION*`. See `05_GROUNDING_CHECKLIST.md` Trap 11. |
-| **Confirmed overflow only** (R5, N4, N5) | Act when a bus really left full AND people are really still waiting. "Still waiting" is known three ways, each recorded against the departure that left them: the app count against door-counter boardings; students' `still_waiting` taps (a late tap always counts, as one person — any tap from a person ORBIT has lost track of puts them back); the driver's "Yes" to the question the screen asks when the bus is full. A tap attaches to the last **full** departure after the person started waiting (never to a bus that had room; never to a bus that left before they arrived). Per departure take the **largest** source, never the sum; a driver's "No" does not cancel student taps (logged). Nothing can confirm it → send nothing, log `LEFT_FULL_UNCONFIRMED`. No spare once a later bus with room has passed — the overflow is closed (Coordinator). Never on a prediction, never on a demand level, never on a flagged unconfirmed count. |
+| **Confirmed overflow only** (R5, N4, N5) | Act when a bus really left full AND people are really still waiting. "Still waiting" is known three ways, each recorded against the departure that left them: the app count against door-counter boardings; students' `still_waiting` taps (a late tap always counts, as one person — any tap from a person ORBIT has lost track of puts them back); the driver's "Yes" (or "Full, left people behind" on the card). A student's "yes, the bus was full" only alerts the manager; it never confirms. A tap attaches to the last **full** departure after the person started waiting (never to a bus that had room; never to a bus that left before they arrived). Per departure take the **largest** source, never the sum; a driver's "No" does not cancel student taps (logged). Nothing can confirm it → send nothing, log `LEFT_FULL_UNCONFIRMED`. No spare once a later bus with room has passed — the overflow is closed (Coordinator). Never on a prediction, never on a demand level, never on a flagged unconfirmed count. |
+| **"Full" means capacity** (R2, 3.23) | Seats **plus standing room**: nobody else fits. Not 28 seats taken. Used for "left full", the room left on a coming bus and "will I fit". `seats` stays its own number. A load above capacity is kept as it came. |
+| **Load: best source first** (R2, 3.19) | Door counter, then driver tap, then rider taps; the source goes with the number. Counters are required on every bus for the full system, optional to start; the driver is the backup. A counter that goes silent or gives impossible numbers is broken: ask the driver, tell the manager. |
+| **"Don't know" is a real answer** (3.19) | Kept and reported as its own answer, per stop, route and time slot, never per driver. Never dropped, never read as "no", "had room" or 0. |
+| **The timetable never counts as "the bus left"** (R3, 3.20) | No live position → no departure recorded, nobody removed as boarded. The app says live tracking is off and gives the timetable time. |
 | **Levels are colours** (R1) | LOW / MEDIUM / HIGH / CRITICAL are display only. They trigger nothing. Stops report on every tick at every level. |
 | **CP and Jalan Amal count** (S6) | App signals at those stops count like anywhere else. The only special case: no schedule-based `expected` number is produced for them. "Interchange node" is a routing word in module 02 — never reuse that list for anything about demand. |
 | **One person, one book at a time** (S4, S6) | A token is in at most one stop-and-route book at any moment. A signal for a different stop or route **moves** the person in one step (change of bus at CP; change of mind at the same stop): out of the old book (its departure history is kept), one `WAITING` record in the new one with both times = now. Enforced above a single book by `apply_signal_anywhere`. Open: delayed / out-of-order signals (Block 5). |
@@ -34,7 +39,9 @@ Simulation scope: Bus B, E, F. Bus E is built first (reference implementation).
 | **One job, one response** (R8) | One spare gets at most one job at a time; each overflow gets at most one response. (Replaces the old claim-lock.) |
 | **Three cases, in order** (R6) | Spare nearby → leaves between the full bus and the next scheduled bus. Spare further and next bus at terminus → spare accepts first, then next bus leaves early and the spare covers its time. Neither → nothing moves; alert the manager; log `NO_SPARE_AVAILABLE`. |
 | **Holding is for spacing only** (R9) | Hold 1–2 min at a control point, at peak, when too close behind the bus ahead — and only when both buses' positions come from GPS (never on a timetable estimate). Never for a queue. |
-| **Driver is asked, never expected to remember** (D1–D4, N6) | When the bus is full the screen asks "Did you have to turn people away?" Yes / No / Not sure — there is no optional "left people behind" button. "Not sure" or no answer is unknown, never "nobody was left". Instructions only while stopped, never on a break. No answer to an instruction = "Can't"; "Can't" is final. |
+| **Driver is asked, never expected to remember** (D1–D4, N6) | **Working door counter:** when the bus is full the screen asks "Did you have to turn people away?" Yes / No / Not sure. **No working counter** (3.21): one card instead, Has room / Full / Full, left people behind; "Full" alone = full, unknown whether anyone was left. The card keeps its own stop, time and trip, so a late tap counts for that stop. Shown only while stopped at a bus stop and only with a reason; missed, it comes back once at the next stop, then "don't know". "Not sure" or no answer is unknown, never "nobody was left". |
+| **Instructions** (D2–D4, N6, 3.24) | Only while stopped, never on a break. "OK, going" or "Can't"; no answer within 1 minute of it being on his screen = "Can't". "Can't" is final for that instruction; a driver who misses one stays free for the next. |
+| **Breaks** (D3, 3.25) | Start when he taps "On break"; end when he taps "Back" or the bus drives off. Still parked after 30 minutes: a silent "Still on break?"; no answer = still on break. The manager sees since when. |
 | **Manager controls are timing-only** (M5) | hold / release / cancel extra trip / return to schedule. A route change is rejected and logged `OVERRIDE_REJECTED`. |
 | **ETA is plain travel time plus any hold** (R13) | `get_eta` uses `base_time`. Queue-adjusted edge weights must never feed arrival times. A busy stop never gets a shorter time. |
 | **Only one AI/ML component** (N9) | Isolation Forest to flag strange counts. It never deletes, never decides. No other ML/AI in the decision path. |
@@ -47,7 +54,7 @@ Simulation scope: Bus B, E, F. Bus E is built first (reference implementation).
 Agent hierarchy, 85% capacity lock, 12-min protected window, 15-min headway gap, 8-min early cap,
 5-min min headway, 0.6 utility score, 30% adoption threshold, `app_count / adoption`, 1.5×
 missed-bus weight, `NO_INTERVENTION_AVAILABLE`, `new_route_vector`, claim-lock, keepalive
-broadcasts, "CP and Jalan Amal never signal", test cases TC01–TC17 (now TC101–TC141 in `01`).
+broadcasts, "CP and Jalan Amal never signal", test cases TC01–TC17 (now TC101 onward in `01`).
 
 ## Placeholder constants
 
@@ -57,9 +64,13 @@ placeholders, never presented as settled:
 | Value | Placeholder | Status |
 |---|---|---|
 | Seats per bus | 28 | Not finalized |
+| Capacity per bus (seats plus standing room) | 45 | Placeholder, not measured; `config/fleet.json` |
 | Demand level cut-offs | 5 / 16 / 31 | Display colours only |
 | Hold: "too close" gap and longest hold | 1–2 min idea | Not set |
 | Manager answer timeout | N minutes | Not set |
+| Driver's answer limit; when the sound repeats | 1 min; 30 s | Set by Samy (3.24); a setting |
+| Break length before "Still on break?" | 30 min | Set by Samy (3.25); a setting |
+| Undo for a wrong tap on the card | a few seconds | Not set |
 | Left-behind people that justify an extra trip | 1 | Placeholder; a driver's "Yes" always meets it |
 | Signal expiry; token rate window | 30 min | Starting value |
 | Strange-count rule | > 3× `expected` **and** ≥ 10 people | Starting values; no `expected` → never flagged |
@@ -83,4 +94,4 @@ placeholders, never presented as settled:
   report so the module is updated.
 - **Git (`13_GIT_PERSISTENCE_PROTOCOL.md`):** `git fetch origin --prune` first; push before the
   session ends; every report says "committed as `<hash>` on `<branch>`, pushed: yes/no".
-  Working branch: `claude/funny-knuth-w6dibj`.
+  Every task gets its own branch from a fresh `origin/main`; Samy merges.
