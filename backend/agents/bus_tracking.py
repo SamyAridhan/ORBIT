@@ -128,10 +128,9 @@ def _replaces(new: Fix, old: Fix) -> bool:
     was fast and has been put right: its new messages look older than its last wrong one, so once
     that one is no longer live they count again.
     """
-    if new.sent_at == old.sent_at:
-        return False
-    return (new.sent_at > old.sent_at
-            or (new.as_of > old.as_of and not _is_live(old, campus_time(new.received_at))))
+    if _is_live(old, campus_time(new.received_at)):
+        return new.sent_at > old.sent_at
+    return new.sent_at != old.sent_at and new.as_of > old.as_of
 
 
 def _is_live(fix: Fix, now: datetime) -> bool:

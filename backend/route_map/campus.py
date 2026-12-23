@@ -59,7 +59,7 @@ class Road:
     def closest_visit(self, stop: str, index: int) -> int:
         """The visit of ``stop`` closest to ``index``; of two equally far, the one ahead: T02
         after T08 is the visit after the loop, not the one before it."""
-        return min(self.visits(stop), key=lambda k: (abs(k - index), -k))
+        return min(reversed(self.visits(stop)), key=lambda k: abs(k - index))
 
     def place_after(self, before: str | None, stop: str) -> int | None:
         """The place of a bus at ``stop`` that came from ``before``, with nothing else known.
@@ -67,16 +67,18 @@ class Road:
 
         A stop the path reaches once a cycle settles it alone. Otherwise it is the visit with
         the shortest way from ``before`` to it: KTC then N24 is going home, KTC then T02 is
-        going out. ``None`` when that does not settle it: no ``before``, the same stop, or two
-        visits equally far on.
+        going out. ``None`` when that does not settle it: no ``before``, the same stop, two visits
+        equally far on, or a stop that is not on this path.
         """
         places = {self.place(k) for k in self.visits(stop)}
         if len(places) > 1:
-            if before is None or before == stop:
+            if before is None:
                 return None
-            ways = [(self.place(k - b), k) for b in self.visits(before) for k in places]
-            shortest = min(ways)[0]
-            places = {k for way, k in ways if way == shortest}
+            ways: dict[int, set[int]] = {}      # how far round -> the places that far on
+            for b in self.visits(before):
+                for k in places:
+                    ways.setdefault(self.place(k - b), set()).add(k)
+            places = ways[min(ways)]
         return places.pop() if len(places) == 1 else None
 
     def direction(self, index: int) -> str:

@@ -53,16 +53,16 @@ def test_r15_the_files_can_be_swapped(tmp_path):
 # TC177, R15: a path that does not come back to where it starts is refused: its end is not index 0.
 def test_tc177_a_path_that_is_not_a_cycle_is_refused(tmp_path):
     data = json.loads(ROUTES_FILE.read_text())
-    for variant in ("via_n24", "via_jalan_amal"):
-        data["E"]["paths"][variant].pop()
-        data["E"]["directions"][variant]["return"] = [7, 13]
+    for variant, last in (("via_n24", 13), ("via_jalan_amal", 11)):
+        del data["E"]["paths"][variant][last + 1 :]
+        data["E"]["directions"][variant]["return"] = [7, last]
     routes = tmp_path / "routes.json"
     routes.write_text(json.dumps(data))
     with pytest.raises(ValueError) as caught:
         load_campus(routes_file=routes)
     assert str(caught.value).splitlines() == [
         "routes.json: route E: via_n24 starts at kdoj but ends at klg",
-        "routes.json: route E: via_jalan_amal starts at kdoj but ends at klg"]
+        "routes.json: route E: via_jalan_amal starts at kdoj but ends at cp"]
 
 
 # R15: neither changes in place.
@@ -77,6 +77,7 @@ def test_r15_frozen():
 def test_tc177_the_end_of_the_cycle_is_index_0():
     assert [N24.place(k) for k in (0, 1, 13, 14)] == [0, 1, 13, 0]
     assert [WEEKEND.place(k) for k in (11, 12)] == [11, 0]
+    assert [made_up("kabk").place(k) for k in (2, 3)] == [2, 0]
 
 
 # TC174: the closest visit; of two equally far, the one ahead (T02 after T08).
@@ -92,7 +93,8 @@ def test_tc174_the_closest_visit(stop, index, visit):
 @pytest.mark.parametrize(("before", "stop", "index"), [
     ("ktc", "n24", 10), ("ktc", "cluster_t02", 6), ("cluster_t02", "ktc", 9), ("n24", "ktc", 5),
     ("kdse", "klg", 13), ("klg", "kdse", 2), ("n24", "cluster_t02", 6), ("cp", "klg", 13),
-    (None, "ktc", None), ("ktc", "ktc", None),
+    (None, "ktc", None), ("ktc", "ktc", None), ("ktc", "".join(["k", "tc"]), None),
+    (None, "jalan_amal", None), ("ktc", "jalan_amal", None),
     (None, "cluster_t08", 7), ("ktc", "cluster_t08", 7), ("cluster_t08", "cluster_t08", 7),
     (None, "kdoj", 0), ("klg", "kdoj", 0),
 ])

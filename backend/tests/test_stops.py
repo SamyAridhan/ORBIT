@@ -118,7 +118,7 @@ def test_tc172_on_campus():
 # R3: distances in metres. A degree of latitude is 111.2 km everywhere; one of longitude is half
 # that at 60 degrees north.
 def test_r3_distance():
-    assert distance_m(0, 0, 1, 0) == pytest.approx(111_195, abs=1)
+    assert distance_m(0, 0, 1, 0) == pytest.approx(111_194.9266, abs=0.001)
     assert distance_m(60, 10, 60, 10.01) == pytest.approx(555.97, abs=0.1)
     assert distance_m(1.55, 103.63, 1.55, 103.63) == 0
     stops = load_stops()

@@ -76,9 +76,10 @@ def _stop_problems(entry: dict) -> list[str]:
         if not (_is_number(lat) and _is_number(lng) and on_campus(lat, lng)):
             found.append(f"lat {lat!r}, lng {lng!r} is not on campus (lat {CAMPUS_LAT[0]} to "
                          f"{CAMPUS_LAT[1]}, lng {CAMPUS_LNG[0]} to {CAMPUS_LNG[1]})")
-    radius = entry.get("geofence_radius_m", 1)
-    if not (_is_number(radius) and 0 < radius < math.inf):
-        found.append(f"geofence_radius_m {radius!r} is not a number above 0")
+    if "geofence_radius_m" in entry:
+        radius = entry["geofence_radius_m"]
+        if not (_is_number(radius) and math.isfinite(radius) and radius > 0):
+            found.append(f"geofence_radius_m {radius!r} is not a number above 0")
     return found
 
 

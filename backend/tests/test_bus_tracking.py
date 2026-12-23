@@ -196,6 +196,15 @@ def test_tc172_a_fast_clock_is_put_right():
     assert ride.at("klg").state.position == "klg"
 
 
+# TC172: the same, to the second: a position from the moment the last one came in is not newer.
+def test_tc172_a_position_as_old_as_the_last_one_is_not_newer():
+    ride = Ride().send("kdoj", sent=T10 + timedelta(hours=2))
+    wrong, came_in = ride.tracking.fixes[PAJ], ride.now
+    ride.wait(POSITION_LIVE_FOR).send("klg", sent=came_in)
+    assert ride.tracking.fixes[PAJ] is wrong
+    assert ride.send("klg", sent=came_in + SECOND).tracking.fixes[PAJ] is not wrong
+
+
 # TC172: a delayed message is not used even when the newer one is no longer live.
 def test_tc172_out_of_order_after_a_gap():
     ride = Ride().at("kdoj")
@@ -319,6 +328,24 @@ def test_tc174_a_stop_needs_readings_in_a_row():
     assert ride.send(middle).state.at_stop is False
     assert ride.state.position == "klg"
     assert ride.at("klg").state.at_stop is True
+
+
+# TC174: how the counting starts, and that it counts readings, more than enough included.
+def test_tc174_the_count():
+    road = CAMPUS.road("E", "via_n24")
+    assert Place() == Place(stop=None, index=None, at_stop=False, matched=None, in_a_row=0, away=0, odd_stop=None)
+    place, counts = Place(), []
+    for _ in range(4):
+        place = next_place(place, road, "".join(["k", "dse"]))      # a new string every time
+        counts.append((place.in_a_row, place.away))
+    assert [n for n, _ in counts] == [1, 2, 3, 4]
+    assert counts[-1][1] == 0
+    back = next_place(next_place(place, road, None), road, "".join(["k", "dse"]))
+    assert (back.in_a_row, back.away, back.at_stop) == (1, 0, True)
+    more_than_enough = Place(matched="kdse", in_a_row=STOP_READINGS)
+    assert next_place(more_than_enough, road, "kdse").stop == "kdse"
+    long_away = Place("kdse", 2, at_stop=True, away=STOP_READINGS)
+    assert next_place(long_away, road, None).at_stop is False
 
 
 # TC174: at KDSE going to the Cluster, noise puts the bus at KLG: one reading, then enough to count,
@@ -502,7 +529,8 @@ def test_tc173_the_arrival_time_only_goes_down(shares, index):
     ride.tracking = Tracking(path=("E", "via_n24"), place=Place(here, index, at_stop=False, away=9))
     etas = [ride.send(between(here, target, share)).eta(target) for share in shares]
     assert all(later <= before + 1e-9 for before, later in pairwise(etas))
-    assert 0 <= etas[-1] <= etas[0] <= CAMPUS.road("E", "via_n24").minutes(index)
+    minutes = CAMPUS.road("E", "via_n24").minutes(index)
+    assert etas == pytest.approx([(1 - share) * minutes for share in shares], abs=0.01)
 
 
 # --- Heard from ---
