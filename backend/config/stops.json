@@ -1,0 +1,13 @@
+{
+  "_about": "Where each stop is (Block 3 task 2; R3, R15). EVERY NUMBER HERE IS A PLACEHOLDER SAMY SETS: the coordinates are module 03's 'Map settings', not checked against a map, and the radii are module 08's (80 m; 100 m at CP). 'geofence_radius_m' is how close, in metres, a position must be to count as at the stop. With today's placeholders some circles overlap (KDOJ and KLG are 157 m apart, KLG and KDSE 142 m, T02 and T08 157 m), so a position goes to the nearest stop. Only the 10 Bus E stops: every stop in config/routes.json must be here and no other, so Bus B's and F's stops come with their routes. Which route uses which stop is in routes.json, not here. Read by route_map/stops.py, which refuses the file if anything in it is wrong.",
+  "kdoj": {"name": "KDOJ", "lat": 1.5548, "lng": 103.6285, "geofence_radius_m": 80},
+  "klg": {"name": "KLG", "lat": 1.5538, "lng": 103.6295, "geofence_radius_m": 80},
+  "kdse": {"name": "KDSE", "lat": 1.5530, "lng": 103.6305, "geofence_radius_m": 80},
+  "cp": {"name": "CP", "lat": 1.5590, "lng": 103.6370, "geofence_radius_m": 100},
+  "n24": {"name": "N24", "lat": 1.5600, "lng": 103.6395, "geofence_radius_m": 80},
+  "jalan_amal": {"name": "Jalan Amal", "lat": 1.5575, "lng": 103.6400, "geofence_radius_m": 80},
+  "ktc": {"name": "KTC", "lat": 1.5612, "lng": 103.6408, "geofence_radius_m": 80},
+  "cluster_t02": {"name": "Cluster T02", "lat": 1.5625, "lng": 103.6420, "geofence_radius_m": 80},
+  "cluster_t08": {"name": "Cluster T08", "lat": 1.5635, "lng": 103.6430, "geofence_radius_m": 80},
+  "kolej_9_10": {"name": "K9/10", "lat": 1.5570, "lng": 103.6280, "geofence_radius_m": 80}
+}

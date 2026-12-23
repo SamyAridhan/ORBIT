@@ -19,3 +19,25 @@ STRANGE_COUNT_MULTIPLIER: int = 3
 #: ...AND at least this many people. Without a floor the multiplier is noise at
 #: small numbers ("expected 1, counted 4" is not strange). PLACEHOLDER.
 STRANGE_COUNT_MINIMUM: int = 10
+
+#: How old a GPS position may be and still count as live (Block 3 task 2; TC172). The GTFS
+#: Realtime best practices use the same limit for vehicle positions
+#: (https://gtfs.org/documentation/realtime/). Also how long a source may be silent before it
+#: is "not heard from" (TC176). PLACEHOLDER.
+POSITION_LIVE_FOR: timedelta = timedelta(seconds=90)
+
+#: How many readings in a row a bus needs at a stop before the stop counts, and away from it
+#: before the bus has left (Block 3 task 2; TC174). PLACEHOLDER.
+STOP_READINGS: int = 2
+
+#: How long a bus's place on its path is kept with no reading; after that ORBIT starts again,
+#: as for a bus just heard from (Block 3 task 2). It must stay below the shortest drive between
+#: two visits to one stop (6 min today: T02 round the loop to T02), or a bus could come back to
+#: a stop unnoticed; a test works that out from config/routes.json. PLACEHOLDER.
+PLACE_KEPT_FOR: timedelta = timedelta(minutes=5)
+
+#: A box around the campus, (lowest, highest) degrees. A stop outside it is a mistake in
+#: config/stops.json (lat and lng swapped, say); a GPS position outside it is not used.
+#: PLACEHOLDER.
+CAMPUS_LAT: tuple[float, float] = (1.53, 1.58)
+CAMPUS_LNG: tuple[float, float] = (103.61, 103.66)

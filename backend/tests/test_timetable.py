@@ -8,7 +8,7 @@ are exercised on small files written to a temporary folder.
 
 import json
 import re
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
@@ -780,3 +780,27 @@ def test_loaded_values_are_frozen():
         with pytest.raises(FrozenInstanceError):
             setattr(obj, field, None)
     assert isinstance(t, Timetable)
+
+
+# R3, R15: the timetable gives a bus's path for the day: one per bus, on every day of today's file.
+def test_r3_the_path_a_bus_runs_on_a_day():
+    timetable = load_timetable()
+    for bus in ("E1", "E2", "E3", "E4", "E5"):
+        for day in WEEK:
+            assert timetable.path_variant(bus, day) in {
+                None, "via_n24", "via_jalan_amal", "via_n24_kdoj_only", "weekend_k9_10_via_n24"}
+    assert timetable.path_variant("E2", "mon") == "via_jalan_amal"
+    assert timetable.path_variant("E5", "mon") == "via_n24_kdoj_only"
+    assert timetable.path_variant("E1", "sat") == "weekend_k9_10_via_n24"
+    assert timetable.path_variant("E5", "sat") is None
+    assert timetable.path_variant("S1", "mon") is None
+
+
+# R3: two paths in one day are never picked between silently.
+def test_r3_two_paths_in_a_day_are_refused():
+    timetable = load_timetable()
+    legs = [d for d in timetable.on("mon") if d.bus_id == "E1"]
+    mixed = replace(timetable, departures=(*legs, replace(legs[0], path_variant="via_jalan_amal")))
+    with pytest.raises(ValueError) as caught:
+        mixed.path_variant("E1", "mon")
+    assert str(caught.value) == "E1 runs more than one path on mon: via_jalan_amal, via_n24"
