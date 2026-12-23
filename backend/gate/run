@@ -37,7 +37,11 @@ the full gate runs them all:
                  run at all) are reported apart and left out of the totals; on CI
                  (GITHUB_ACTIONS=true) more of them than the baseline turns mutation red, on a
                  local run they are shown and do not fail
-  7 requirement  every new test names a TC or requirement ID, or says `no requirement: why`
+  7 requirement  (gate/requirement_rules.py; docs_modules/16, Samy, 23 Dec 2026) a test names real
+                 TC / requirement IDs, in the comment above it or in its name; every new test names
+                 one or says `no requirement: why`; `01`, `14` and `16` agree; a closed block has
+                 Samy's sign-off, a passing test for each of its test cases, and its walkthroughs;
+                 no new test names a test case of a later block. A `16` that can't be read is red
 
 "Changed" means: differs between the merge base of --base and the working tree (committed,
 staged, unstaged and untracked files all count). A renamed file counts as deleted and added.
@@ -67,6 +71,8 @@ import time
 import tomllib
 import xml.etree.ElementTree as ET
 
+import requirement_rules as rules
+
 BACKEND = pathlib.Path(__file__).resolve().parent.parent
 GATE = BACKEND / "gate"
 OUT = GATE / "out"
@@ -95,11 +101,9 @@ UTF8 = ["-X", "utf8"]  # for `python -I`, which ignores PYTHON* variables
 REPO = pathlib.Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=BACKEND, capture_output=True,
                                    encoding="utf-8", errors="replace", check=False).stdout.strip() or BACKEND.parent)
 
-ID_RE = re.compile(r"\b(TC1\d\d|S[1-9]|D[1-5]|M[1-8]|R1[0-6]|R[1-9]|N[1-9])\b")
 # How Hypothesis starts a failing example: "Failing test case" in the version we use, "Falsifying
 # example" in older ones (Samy, 22 Dec 2026).
 HYP_EXAMPLE_RE = re.compile(r"Failing test case|Falsifying example")
-NO_REQ_RE = re.compile(r"no requirement:\s*\S")
 BYPASS_RE = re.compile(
     r"pytest\.mark\.(skip|skipif|xfail|flaky)|pytest\.(skip|xfail|importorskip)\(|unittest\.skip"
     r"|pragma:\s*no\s*(cover|mutate)|#\s*noqa|@reruns|reruns\s*=|@seed\(|derandomize\s*=\s*True"
@@ -739,58 +743,23 @@ def check_mutation(cfg, ch, to_fix, baseline, speed):
 # ---------------------------------------------------------------------------
 # Requirement link
 # ---------------------------------------------------------------------------
-def test_units(src: str) -> dict[str, str]:
-    """name -> the text that may name an ID: comments just above, the name, any pytest alias, the body."""
-    tree = ast.parse(src)
-    lines = src.splitlines()
-    units = {}
-    for node in tree.body:
-        is_test = isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
-        is_machine = isinstance(node, ast.ClassDef) and any(getattr(b, "id", "") == "RuleBasedStateMachine"
-                                                            for b in node.bases)
-        if not (is_test or is_machine):
+def check_requirements(cfg, ch, to_fix, state):
+    tests = cfg["paths"]["tests"]
+    units = []
+    for f in sorted((BACKEND / tests).rglob("*.py")):
+        rel = f.relative_to(BACKEND).as_posix()
+        if not _is_test_file(rel, tests):
             continue
-        first = min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", [])])
-        above, i = [], first - 2
-        while i >= 0 and lines[i].lstrip().startswith("#"):
-            above.insert(0, lines[i])
-            i -= 1
-        aliases = [t.id for a in tree.body if isinstance(a, ast.Assign) and isinstance(a.value, ast.Attribute)
-                   and a.value.attr == "TestCase" and getattr(a.value.value, "id", "") == node.name
-                   for t in a.targets if isinstance(t, ast.Name)] if is_machine else []
-        alias_ids = " ".join(m for a in aliases for m in re.findall(r"TC1\d\d", a))
-        units[node.name] = "\n".join(above) + "\n" + node.name + "\n" + alias_ids + "\n" + ast.get_source_segment(src, node)
-    return units
-
-
-def check_requirements(cfg, ch, to_fix):
-    tests_dir = BACKEND / cfg["paths"]["tests"]
-    total = with_id = 0
-    no_req, new_bad, new_units = [], [], []
-    for f in sorted(tests_dir.glob("test_*.py")):
-        rel = str(f.relative_to(BACKEND)).replace(os.sep, "/")
-        now = test_units(f.read_text(encoding="utf-8"))
         old_src = ch.base_text(rel)
-        old = set(test_units(old_src)) if old_src else set()
-        for name, text in now.items():
-            total += 1
-            has_id = bool(ID_RE.search(text))
-            says_none = bool(NO_REQ_RE.search(text))
-            with_id += has_id
-            if says_none:
-                line = next(l for l in text.splitlines() if "no requirement:" in l)
-                no_req.append({"test": f"{rel}::{name}", "reason": line.split("no requirement:", 1)[1].strip()})
-            if name not in old:
-                new_units.append(f"{rel}::{name}")
-                if not (has_id or says_none):
-                    new_bad.append(f"{rel}::{name}")
-    for t in new_bad:
-        to_fix.append({"check": "requirement", "file": t.split("::")[0], "line": None,
-                       "what": f"new test names no TC or requirement ID: {t}",
-                       "next": "name the TC / requirement it checks, or add a comment `no requirement: <why>`"})
-    return {"name": "requirement", "result": "fail" if new_bad else "pass", "test_units": total,
-            "with_id": with_id, "new_tests": len(new_units), "new_without_id": new_bad,
-            "no_requirement": no_req}
+        old = {u.name for u in rules.test_units(old_src, rel)} if old_src else set()
+        for u in rules.test_units(f.read_text(encoding="utf-8"), rel):
+            u.new = u.name not in old
+            units.append(u)
+    outcomes = {name: outcome for name, (outcome, _) in state.get("fixed_order", {}).items()}
+    docs = [_read(BACKEND / d) for d in (rules.CASES, rules.REQUIREMENTS, rules.VV)]
+    res, problems = rules.check(*docs, units, outcomes)
+    to_fix += problems
+    return {"name": "requirement", "result": "fail" if problems else "pass", **res}
 
 
 # ---------------------------------------------------------------------------
@@ -816,7 +785,7 @@ def main() -> int:
         ("flaky", lambda: check_flaky(cfg, ch, to_fix, state, args.speed)),
         ("coverage", lambda: check_coverage(cfg, ch, to_fix, baseline)),
         ("mutation", lambda: check_mutation(cfg, ch, to_fix, baseline, args.speed)),
-        ("requirement", lambda: check_requirements(cfg, ch, to_fix)),
+        ("requirement", lambda: check_requirements(cfg, ch, to_fix, state)),
     ]
     stop = False
     for name, fn in plan:
@@ -871,8 +840,7 @@ def main() -> int:
                     + f"); raw {c.get('score_raw_pct')}%, no hints {c.get('score_no_hints_pct')}%"
                     + (f"\n{'':<32}{c['formula']}" if c.get("formula") else ""))
         if n == "requirement":
-            return (f"{c.get('new_tests')} new tests, {len(c.get('new_without_id', []))} without an ID; "
-                    f"{c.get('with_id')}/{c.get('test_units')} name an ID; {len(c.get('no_requirement', []))} say 'no requirement'")
+            return rules.summary(c).replace("\n", f"\n{'':<32}")
         return c.get("detail", "")
 
     print(f"\nORBIT gate — {args.speed} — {report['commit']}{' (+ uncommitted changes)' if report['dirty'] else ''} "
@@ -888,6 +856,11 @@ def main() -> int:
                   f"new survivors {f['to_review']}, type-hint {f['type_hint']}, incompetent {f['incompetent']} "
                   f"of {f['generated']}; mutated: {'; '.join(f.get('mutated_because', []))}; "
                   f"own tests first: {', '.join(t.rsplit('/', 1)[-1] for t in f['own_tests'])}")
+    for c in checks:
+        if c["name"] == "requirement" and "requirements" in c:
+            print("\nrequirements (docs_modules/16):")
+            for line in rules.requirement_lines(c):
+                print(f"  {line}")
     if to_fix:
         print(f"\nto fix ({len(to_fix)}):")
         for f in to_fix[:15]:

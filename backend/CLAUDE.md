@@ -81,6 +81,27 @@ placeholders, never presented as settled:
 | The box around the campus | lat 1.53–1.58, lng 103.61–103.66 | Starting value (`CAMPUS_LAT`, `CAMPUS_LNG`) |
 | All travel times (`02`), spare pool size and waiting spots | — | Estimates / data files |
 
+## Tests, requirements and closing a block
+
+Rules and tables: `docs_modules/16_VERIFICATION_VALIDATION.md` (Samy, 23 Dec 2026). The gate's requirement
+check enforces them; its rules are in `gate/requirement_rules.py`, their own tests in `gate/tests/`
+(`python -m pytest gate/tests`, run by hand; the gate doesn't run them).
+
+- **How a test names its ID:** at the start of the comment directly above it, before the first colon
+  (`# TC141, R2: a new bus ...`), or right after `test_` in its name (`test_tc141_r2_...`). A state machine
+  can carry it in its alias (`TestTC150... = ....TestCase`). An ID in the body doesn't count.
+- **Only real IDs:** one that is in neither `01` nor `14` is red, even beside a real one. A bus or a stop
+  that looks like an ID (S1, N24) goes behind the colon, or further into the name.
+- A new test that checks no requirement says why: `# no requirement: <reason>`.
+- **Name a test case only if the test checks it.** The gate sees the name, not the check. If a test covers
+  half of TC146, say which half behind the colon, or name the requirement instead.
+- **No work on a block's test cases before the block before it is signed off.** A new test that names a test
+  case due after the current block in `16` is red.
+- **Never write a sign-off or walkthrough row unless Chatty's message contains Samy's yes.** Never change
+  `16`'s tables to get green; if a row looks wrong, report it.
+- **At the end of each block,** the report lists every test case due in it (`16`, "Test cases by block") beside
+  the test that covers it, with the input and the expected result that test uses. Chatty compares them with `01`.
+
 ## Code expectations
 
 - Python 3.11+, type hints on signatures (tests pass on 3.11; a 3.12 venv is also fine)
