@@ -96,7 +96,7 @@ A web app cannot check location while it is closed. If the app is closed during 
 - **Arrival time:** plain travel time plus any hold. If the bus's position is only a timetable estimate, show "approximate".
 - **How full:** from the best source — door counter, driver tap, rider taps. Shown as a simple level (plenty of room / fairly full / full). When the source is weak, say so lightly ("reported by riders").
 - **Last seen at:** the last stop the bus passed. Not a moving dot.
-- **Freshness:** no update for 5 minutes → "Bus position unavailable — showing timetable".
+- **Freshness:** no update for 5 minutes, or no GPS at all → **"No live tracking. Due about 7:30 (timetable)."** Say it plainly and never present the timetable as live (Samy, 23 Dec 2026; the wording can still change).
 - **Colour level** of the stop (green / yellow / orange / red) is information only.
 
 ### 4. Notices
@@ -108,7 +108,7 @@ A web app cannot check location while it is closed. If the app is closed during 
 ### 5. Did you get on?
 - Shown when the student has the app open, or opens it, after their bus has left the stop. A web push notification is a bonus where the phone allows it, not something to rely on.
 - **[I'm on]** — removed from the count. Optionally: "How full is it?" (plenty of room / fairly full / full).
-- **[Still waiting]** — stays in the count and is marked as left behind by the bus that just went.
+- **[Still waiting]** — stays in the count and is marked as left behind by the bus that just went. Then one follow-up: **"Was the bus full?" Yes / No** (Samy, 23 Dec 2026). It backs up a driver who didn't answer: it alerts the manager and never sends a bus by itself (`01`).
   - **A late tap always counts.** Ali taps at 7:25 and pockets his phone. The 7:30 leaves full; ORBIT assumes he boarded. At 7:35 he taps "Still waiting" — ORBIT puts him back, as one person, left behind by the 7:30.
   - If that bus left with empty seats, he simply missed it: he stays in the count and no spare is sent.
   - **If ORBIT has forgotten him, the tap still counts.** ORBIT keeps a tap for 30 minutes. If Ali's record has run out, or he taps "I'm waiting" again when he meant "Still waiting", he is put back as one person. The tap still has to pass the at-the-stop check.
@@ -124,7 +124,7 @@ A web app cannot check location while it is closed. If the app is closed during 
 
 ## Driver mode
 
-A screen inside the same web app — not a separate app. The driver's phone or a tablet in the bus opens the same link in driver mode.
+A screen inside the same web app — not a separate app. In the full system it runs on a tablet fixed in the bus and locked to ORBIT (Samy, 23 Dec 2026; tracker 3.22). It opens the same link in driver mode.
 
 ```
 ┌─────────────────────────────┐
@@ -147,6 +147,14 @@ A screen inside the same web app — not a separate app. The driver's phone or a
 - The driver doesn't have to remember to report it, and it asks only what a driver knows for certain — he can't tell who at a stop is waiting for which bus, but he knows when he closed the doors on people.
 - "Not sure" or no answer means "unknown", never "nobody was left".
 - Why asked and not a button: where this depends on a driver remembering to press something, it gets under-used (Calgary Transit; `ORBIT_REAL_WORLD_PRECEDENTS.md` section 6).
+
+- On a bus with no working door counter, one card replaces that question (Samy, 23 Dec 2026; full rules in `01`):
+  ```
+  KLG, 7:33
+  [ Has room ]  [ Full ]  [ Full, left people behind ]
+  ```
+  It sits at the bottom of the screen, can be ignored, and shows only while stopped at a bus stop. If missed, it comes back once at the next stop with a sound. No answer means "don't know". A wrong tap can be undone for a few seconds.
+- **After an answer:** a short thanks, naming the result only when it really happened ("Thanks. Extra bus sent to KLG"). Drivers as a group are shown what their reports changed. No scores and no ranking.
 
 **What the driver receives:**
 - One big instruction with an alert sound (like a Grab job ping): extra trip, leave early, hold, or carry on as scheduled.

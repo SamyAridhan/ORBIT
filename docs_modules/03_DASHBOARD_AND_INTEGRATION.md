@@ -107,7 +107,7 @@ Published on `stops/{corridor_id}/{stop_id}/state`. **One state per direction** 
   "data": {
     "bus_id": "E4", "role": "scheduled", "corridor_id": "E", "path_variant": "via_jalan_amal",
     "position": "kdse", "position_source": "driver_device", "next_stop": "cp",
-    "load": 28, "seats": 28, "load_source": "door_counter", "left_full": true,
+    "load": 45, "seats": 28, "capacity": 45, "load_source": "door_counter", "left_full": true,
     "status": "COMMUTING", "hold_remaining_s": 0,
     "scheduled_departure": "07:30:00"
   }

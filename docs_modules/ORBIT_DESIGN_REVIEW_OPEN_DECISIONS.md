@@ -232,6 +232,66 @@ Raised by Coddy's sync report (a late "still waiting" tap would have been droppe
 - Pass marks are Samy's, picked from the Stage 0 numbers. GitHub settings at Stage 2 are his too.
 - Chatty's design review of each report continues alongside the gate.
 
+### 3.19 Door counters — DECIDED (Samy, 23 Dec 2026)
+- **Required for the full ORBIT system; optional to start.** The demo runs with a counter on every bus. UTM can start on Bus E with the app, arrival times and driver taps, and add counters once ORBIT has shown it is useful.
+- **The fallback must be strengthened, "so it's not blind optimism"** (Samy). It covers the early stage and a broken counter.
+- Why: without counters ORBIT leans on drivers tapping, its weakest part, and the planning reports need real passenger numbers.
+- Still assumed, not built; the simulator plays them. A counter can't see who is still outside, so the app and the "turned people away?" question stay.
+- Evidence: Ohio State University's campus buses (about 30) have counters (https://www.transportation.gov/utc/campus-transit-laboratory-infrastructure-research-education-and-outreach). A Caltrans report gives US$2,500–10,000 per bus, more with tracking and software (https://dot.ca.gov/-/media/dot-media/programs/research-innovation-system-information/documents/final-reports/final-report-working-group-to-address-apc-problem-w-003-a11y.pdf). US prices, read as search extracts; re-open before citing.
+- **How the fallback is strengthened — DECIDED (Samy, 23 Dec 2026: "OK with all four"):**
+  1. While the bus is full, the screen asks "Still full?" at each next stop, **with a proper notification sound** (Samy). No answer = "don't know"; ORBIT doesn't guess. *(Same day: the question became the one-tap card in 3.21.)*
+  2. A student who taps "still waiting" is asked "Was the bus full?". If the driver said nothing, a student's "yes" alerts the manager. Students' taps alone never send a bus.
+  3. ORBIT notices a broken counter (silent, or impossible numbers), switches to asking the driver, and tells the manager.
+  4. The simulator runs with no counters and drivers who ignore the screen, and reports how many full buses ORBIT missed.
+- **"Don't know" is recorded and used as information (Samy).** It is never dropped and never turned into "no". Chatty's reading, details to settle at build time: every report shows how many departures were "don't know" beside the known ones, per stop, route and time slot, never per driver (D5).
+
+### 3.20 No GPS: be honest, don't assume — DECIDED (Samy, 23 Dec 2026)
+- With no live position, ORBIT never records "the bus left" from the timetable. The timetable says when a bus *should* leave, not that it did.
+- The app says plainly that live tracking is off and gives the timetable time. Chatty's wording, can be changed: **"No live tracking. Due about 7:30 (timetable)."**
+- Accepted cost: students who did board stay in the count until they tap "I'm on" or their tap expires (30 minutes).
+- **Evidence for 3.19 and 3.20** (read as search extracts, 23 Dec 2026; re-open before citing):
+  - GTFS Realtime, the data format Google Maps and many bus apps read, has its own `NO_DATA` value, and its notes say a missing update does not mean the trip is on schedule. https://docs.rs/crate/kactus-gtfs-rt/0.1.0/source/gtfs-realtime.proto , https://developers.google.com/transit/gtfs-realtime/reference.html
+  - Transit app greys out times that are only scheduled. https://help.transitapp.com/article/445-how-to-track-departures-on-your-transit-line
+  - OneBusAway (San Diego MTS) puts an asterisk on arrivals with no real-time update. https://sdmts.com/oba
+  - Google Maps asks riders how crowded it was, and shows no crowding when too few have answered. https://www.popsci.com/diy/google-maps-transit-tips/ , https://support.google.com/transitpartners/answer/9551309?hl=en
+  - Grab's published GPS dataset keeps an accuracy level with each position. https://engineering.grab.com/grab-posisi
+  - Not found: anyone publishing "don't know" counts in reports the way 3.19 does. Treat that part as ORBIT's own.
+  - Lost GPS in ride-hailing: Gett detects a disrupted driver, tells him and lets him set his location (https://medium.com/gett-engineering/disrupting-the-disruptions-how-we-engineered-through-gps-chaos-d45986a4de29); a taxi company's tablet shows "GPS Signal Lost" and corrects the fare later (https://blackandwhitecabs.com.au/docs/Fact_Sheet_12_Tablet_and_Payment_Terminal_Lost_Connections.pdf). Nothing found from Grab on how it treats missing data internally.
+
+### 3.21 The driver's question is one card, one tap — DECIDED (Samy, 23 Dec 2026)
+- **Bus without a working counter:** one card, "KLG, 7:33", three buttons: **Has room / Full / Full, left people behind**. It replaces both "Still full?" and "turn people away?" on those buses. "Full" alone means full, and *don't know* whether anyone was left.
+- **Bus with a counter:** ORBIT knows it is full, so the screen asks only the "turned people away?" question (Yes / No / Not sure).
+- **Which stop:** stop, time and trip are fixed on the card when it is created. A late tap counts for that stop, not for where the bus is now.
+- **When it shows:** only stopped at a bus stop, never while moving or at traffic lights. Bottom of the screen, can be ignored; instructions come first.
+- **Missed:** it comes back once at the next stop, with the sound; then "don't know".
+- **Asked only with a reason:** peak time at a busy stop; the bus was just full; the app shows a crowd there; or a student says the bus was full. The driver can still tap how full at any stop.
+- **Wrong tap:** undo for a few seconds (length is a placeholder).
+- **Making it worth it:** say thanks and name the result only when it really happened ("Extra bus sent to KLG"); show drivers as a group what their reports changed; no scores, no ranking, no punishment for skipping (D5).
+- Evidence: bus terminals that allow messages only while stationary (https://www.masstransitmag.com/safety-security/article/12308676/april-may-best-practices-operator-safety); Baltimore's boards showing drivers what was done with their feedback (https://transitcenter.org/?p=7276); Calgary's under-used button (precedents file, section 6). Search extracts; re-open before citing.
+
+### 3.25 A driver who forgets to end his break — DECIDED (Samy, 23 Dec 2026)
+- The break ends when he taps "Back", or by itself when the bus drives off.
+- Still parked after **30 minutes** (a setting): the tablet shows "Still on break?" with no sound. No answer = still on break; ORBIT doesn't guess.
+- The manager sees "S1 on break since 10:00".
+- If he forgot to tap "On break", he may get an instruction while resting: "Can't" or no answer, with no blame.
+
+### 3.24 How long a driver has to answer an instruction — DECIDED (Samy, 23 Dec 2026)
+- **1 minute** (a setting). Sound at once and again after 30 seconds; then it counts as "Can't" and ORBIT tries the next spare or tells the manager.
+- The clock starts when the message is on his screen, so never while the bus is moving. No blame for missing it; he stays free for the next one.
+
+### 3.23 "Full" means nobody else fits — DECIDED (Samy, 23 Dec 2026)
+- Fact from Samy: students stand until the bus is packed and nobody else can get through the door.
+- So **full = seats plus standing room (the bus's capacity)**, not 28 seats taken. Used for "left full", the room left on a coming bus, and "will I fit".
+- **45 people is Chatty's placeholder**, not a measured number. The observation months should correct it from the highest loads the door counters really see.
+- Seats (28) stay as their own number. The planning report's "riders per hour ÷ seats" is unchanged for now; settle it with the reports (Block 8).
+
+### 3.22 The driver's screen is a tablet fixed in the bus — DECIDED (Samy, 23 Dec 2026)
+- **Required for the full system:** a tablet that belongs to the bus, locked so only ORBIT opens, on the bus's power, screen always on. The driver keeps his own phone for everything else. Samy: probably the part ORBIT depends on most.
+- Assumed, not built: in the demo the driver screen runs in a browser.
+- **Starting without it (Chatty's pick, Samy has not objected or confirmed):** the driver's own phone in a holder. A web app can't stop him switching apps, which can stop GPS and sound.
+- **When the screen goes quiet, tablet or phone (Chatty's pick, same status):** without another live position source the bus shows "no live tracking" (3.20); the dashboard shows the driver screen as offline; it reconnects by itself; an instruction that can't be delivered counts as "Can't", so ORBIT tries another spare or tells the manager; the bus runs its timetable (N8).
+- Where a bus has a PAJ tracker, its position doesn't depend on this screen. PAJ Phase 1 covers only KP–CP, not Bus E.
+
 ---
 
 ## 4. Still open or deferred
@@ -275,8 +335,8 @@ Raised by Coddy's sync report (a late "still waiting" tap would have been droppe
 No outside consultation is planned. These are treated as stated assumptions in the design and played by the simulator.
 - A shared spare pool exists (existing supplementary buses re-designated), and a spare can wait at or near a busy terminus at peak.
 - Any driver can drive any route; standby time is separate from breaks.
-- Buses have door counters, or drivers give a quick "how full / left people behind" tap.
-- Drivers can receive instructions on a screen in the bus.
+- Every bus has a door counter (required for the full system, optional to start; 3.19). The fallback is the driver's "how full" tap.
+- Every bus has a fixed tablet for the driver, locked to ORBIT (required for the full system; 3.22).
 - Seats per bus: 28 (placeholder).
 - Travel times and terminus waiting times in `02` are estimates.
 

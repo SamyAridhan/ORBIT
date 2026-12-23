@@ -387,4 +387,4 @@ Pass marks are placeholders to set at build time.
 | With door counters | Infrared door counters on buses | Real load per trip; app share can be learned properly |
 | Mature | History replaces the class-schedule model | Reports and the spare's waiting spots come from real patterns |
 
-Door counters are the one piece of hardware worth having: cheap, privacy-safe, nothing to install at stops.
+Door counters are the one piece of hardware the full system requires (Samy, 23 Dec 2026: required for the full system, optional to start): privacy-safe, nothing to install at stops. The demo runs with a counter on every bus, plus runs without them to show how the fallback does.
