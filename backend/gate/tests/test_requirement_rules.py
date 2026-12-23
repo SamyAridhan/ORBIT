@@ -239,6 +239,8 @@ def test_a_sign_off_ahead_of_the_current_block():
 
 def test_a_closed_block_needs_its_test_cases():
     only(run(vv=WALKED)[1], "C", "Block 3 is closed, but no test names TC103")
+    vv = swap(swap(CLOSED_3, SIGN_3 + "\n", ""), "|---|\n| 3 |", "|---|\n| 4 |")
+    assert "C: Block 3 is behind the current block, but no test names TC103" in run(vv=vv)[1]
     only(run("def test_tc102_b(): pass")[1], "C", "Block 1 is closed, but no test names TC101")  # not excused
 
 

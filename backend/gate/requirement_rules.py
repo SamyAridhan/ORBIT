@@ -389,14 +389,15 @@ def _rule_c(plan, units, covered, p):
               f"{plan.current}", "close the blocks in order")
     named = {i for u in units for i in u.ids}
     for b in sorted(plan.signed | set(range(plan.current))):
+        closed = f"Block {b} is {'closed' if b in plan.signed else 'behind the current block'}, but"
         due = {c for c, d in plan.due.items() if d == b} - covered
         for group, why in ((due - named, "no test names"), (due & named, "no test that ran and passed names")):
             if group:
-                p.add("C", VV, None, f"Block {b} is closed, but {why} {_join(group)}",
+                p.add("C", VV, None, f"{closed} {why} {_join(group)}",
                       "add or fix the test, or keep the block open")
         walks = {r for r, (_, how, _, d) in plan.requirements.items() if d == b and how == WALK} - plan.walked
         if walks and b not in EXCUSED_FROM_SIGN_OFF:
-            p.add("C", VV, None, f"Block {b} is closed, but {_join(walks)} has no walkthrough row",
+            p.add("C", VV, None, f"{closed} {_join(walks)} has no walkthrough row",
                   "someone uses the screen and Chatty records what happened, or the block stays open")
     for u in units:
         later = {i for i in u.ids if plan.due.get(i, 0) > plan.current}
