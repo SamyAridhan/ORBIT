@@ -138,6 +138,18 @@ class Timetable:
         """The legs that run on ``day`` (``"mon"`` … ``"sun"``), in time order."""
         return [d for d in self.departures if day in d.days]
 
+    def path_variant(self, bus_id: str, day: str) -> str | None:
+        """The path ``bus_id`` runs on ``day``; ``None`` when it has no legs that day. Block 3
+        Task 2: the only thing the timetable says about where a bus is; the rest is GPS.
+
+        Raises ``ValueError`` when its legs that day are on more than one path: that is never
+        picked silently. No bus's are in today's file.
+        """
+        variants = {d.path_variant for d in self.on(day) if d.bus_id == bus_id}
+        if len(variants) > 1:
+            raise ValueError(f"{bus_id} runs more than one path on {day}: {', '.join(sorted(variants))}")
+        return next(iter(variants), None)
+
 
 class _Corridor(NamedTuple):
     """One corridor's road, read from the routes file once per load."""
