@@ -35,7 +35,8 @@ The loader keeps the fleet and timetable loaders' rule: data that is **wrong** r
 **missing** loads, and ``ScheduleModel.warnings`` says so.
 
 Refused: an unknown or misspelt section (keys starting with ``_`` are for people) or a missing
-one; an unknown day; an unknown or missing field in a list of lecture slots; a lecture slot that
+one; a name listed twice in one place (reported on its own, before the rest is checked); an
+unknown day; an unknown or missing field in a list of lecture slots; a lecture slot that
 is not a time; a lecture day with no list of slots or an empty one, a day with two lists, or a list for a day that is
 not in ``lecture_days``; a window length that is not a whole
 number of minutes, 0 or more; an unknown route, direction or window; an unknown or missing field
@@ -55,7 +56,6 @@ never the other way round.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -68,7 +68,9 @@ from route_map.campus_graph import (
     directions_between,
     load_directions,
     load_paths,
+    load_routes,
 )
+from route_map.data_file import read_data_file, whole
 from route_map.timetable import WEEK, TimetableError, parse_time
 
 #: The class-schedule pattern (data, not code). Every number in it is a placeholder Samy sets.
@@ -138,11 +140,6 @@ class ScheduleModel:
         return pattern.baseline
 
 
-def _whole(value: object, least: int) -> bool:
-    """``value`` is a whole number (not true / false) of at least ``least``."""
-    return isinstance(value, int) and not isinstance(value, bool) and value >= least
-
-
 def _fields(record: dict, known: tuple[str, ...], kind: str = "field") -> list[str]:
     """A line for each key of ``record`` that is not in ``known``, and for each of ``known``
     but the last (``note`` or ``notes``, which are optional) that ``record`` does not have."""
@@ -155,9 +152,8 @@ def boarding_stops(routes_file: Path = ROUTES_FILE) -> dict[str, dict[str, froze
     that way: a stop from which some destination lies ahead inside that direction's stretch
     on a path of the route (the route map's direction rule). CP and Jalan Amal are in it:
     people board there; they just get no ``expected``."""
-    names = [name for name in json.loads(routes_file.read_text()) if not name.startswith("_")]
     found = {}
-    for name in names:
+    for name in load_routes(routes_file):
         paths, stretches = load_paths(name, routes_file), load_directions(name, routes_file)
         stops = {stop for path in paths.values() for stop in path}
         found[name] = {d: frozenset(a for a in stops for b in stops
@@ -202,7 +198,7 @@ def _slots(data: dict, problems: list[str]) -> dict[str, list[int]]:
 def _windows(data: dict, problems: list[str]) -> dict[str, dict[str, tuple[tuple[int, int], ...]]]:
     """Each peak window by name, then by lecture day, as (start, end) minutes, one per slot."""
     slots = _slots(data, problems)
-    wrong = [key for key in _MINUTES if not _whole(data.get(key), 0)]
+    wrong = [key for key in _MINUTES if not whole(data.get(key), 0)]
     problems += [f"{key}: {data[key]!r} is not a whole number of minutes, 0 or more"
                  for key in wrong if key in data]   # a missing one is listed as a missing section
     if wrong:
@@ -226,8 +222,8 @@ def _stop_problems(stop: str, numbers: dict, corridor: str, direction: str,
         return [f"nobody boards Bus {corridor} at {stop} going {direction}"]
     found = _fields(numbers, _STOP_FIELDS)
     found += [f"{key} {numbers[key]!r} is not a whole number, 0 or more"
-              for key in ("baseline", "weekend") if key in numbers and not _whole(numbers[key], 0)]
-    if "peak_multiplier" in numbers and not _whole(numbers["peak_multiplier"], 1):
+              for key in ("baseline", "weekend") if key in numbers and not whole(numbers[key], 0)]
+    if "peak_multiplier" in numbers and not whole(numbers["peak_multiplier"], 1):
         found.append(f"peak_multiplier {numbers['peak_multiplier']!r} is not a whole number of at least 1")
     return found
 
@@ -271,7 +267,7 @@ def load_schedule_model(schedule_file: Path = CLASS_SCHEDULE_FILE,
     the module docstring); nothing is half-loaded. Missing numbers are not a mistake: the model
     loads and ``ScheduleModel.warnings`` lists them. A bad routes file raises its own error.
     """
-    data = json.loads(schedule_file.read_text())
+    data = read_data_file(schedule_file, ScheduleError)
     boards = boarding_stops(routes_file)
     sections = {key: value for key, value in data.items() if not key.startswith("_")}
     problems = [f"class schedule: {why}" for why in _fields(sections, _SECTIONS, "section")]

@@ -23,13 +23,19 @@ Shape (the file's own ``_about`` says the same):
 
 The loader refuses a file with a real mistake in it, listing every problem it finds:
 
+- no name is listed twice in one place (a bus listed twice would lose the first list). This is
+  reported on its own, before the rest is checked;
+- every name is one it knows, in the file, a bus, a run and a no-service window, and none it
+  needs is missing (a misspelt ``no_service`` would drop the Friday rule). Names starting with
+  ``_`` are for people, and so is ``note``;
+- every bus is on a route of the routes file, and every run has at least one time;
 - every ``path_variant`` is a path of the bus's corridor in the routes file, ``start`` and
   ``end`` are real positions on it with ``start`` before ``end``, the stop names match the
   positions, the bus calls at both (an E5 can't start at KLG), ``direction`` is
   ``outbound`` or ``return``, and the leg's start and end both lie inside that direction's
   stretch of the path (the routes file's ``directions``): a leg that crosses the turn is a
   real mistake;
-- each run's times are in time order, and a bus never has two legs starting at once (the
+- every time is ``HH:MM``, each run's times are in time order, and a bus never has two legs starting at once (the
   same bus, the same day, the same minute: a typo, not a travel-time question);
 - a bus can get, along its path, from where one leg ends to where its next leg starts;
 - no leg starts inside a no-service window on a day it runs.
@@ -47,7 +53,6 @@ Nothing here imports from ``simulation/``: the Bus Agent and the simulator both 
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from itertools import combinations, pairwise
@@ -64,14 +69,23 @@ from route_map.campus_graph import (
     load_calls_at,
     load_directions,
     load_paths,
+    load_routes,
     minutes_along,
 )
+from route_map.data_file import missing_names, read_data_file, unknown_names
 
 #: The current semester's timetable (data, not code). Swap the file to change it.
 TIMETABLE_FILE: Path = Path(__file__).resolve().parent.parent / "config" / "timetable.json"
 
 #: The days a service-day set or a no-service window may name.
 WEEK: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+# The names each part of the file may have: the ones it needs, then the optional ones.
+_SECTIONS: tuple[str, ...] = ("effective_from", "service_days", "buses", "no_service", "notes")
+_BUS_FIELDS: tuple[str, ...] = ("corridor_id", "runs", "note")
+_RUN_FIELDS: tuple[str, ...] = ("days", "path_variant", "direction", "start", "start_stop", "end",
+                                "end_stop", "at", "note")
+_WINDOW_FIELDS: tuple[str, ...] = ("days", "from", "to", "note")
 
 _TIME = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 
@@ -177,61 +191,99 @@ def _day_set(days: list[str], where: str, problems: list[str]) -> frozenset[str]
     return frozenset(days)
 
 
+def _times(texts: list[str], where: str, problems: list[str]) -> list[int]:
+    """The times in ``texts``, minutes after midnight; a line on ``problems`` for each that is
+    not one."""
+    times = []
+    for text in texts:
+        try:
+            times.append(parse_time(text))
+        except TimetableError as wrong:
+            problems.append(f"{where}: {wrong}")
+    return times
+
+
 def _no_service(data: dict, problems: list[str]) -> tuple[NoService, ...]:
     windows = []
-    for window in data.get("no_service", []):
-        where = f"no_service {window['from']}-{window['to']}"
-        days = _day_set(window["days"], where, problems)
-        start, end = parse_time(window["from"]), parse_time(window["to"])
-        if start >= end:
-            problems.append(f"{where}: 'from' is not before 'to'")
-        windows.append(NoService(days, start, end))
+    for k, window in enumerate(data.get("no_service", []), 1):
+        where = f"no_service window {k}"
+        missing = missing_names(window, _WINDOW_FIELDS[:3])
+        problems += [f"{where}: {why}" for why in unknown_names(window, _WINDOW_FIELDS) + missing]
+        days = _day_set(window.get("days", []), where, problems)
+        times = _times([window[name] for name in ("from", "to") if name in window], where, problems)
+        for start, end in pairwise(times):   # one pair, or none when a time is missing or bad
+            if start >= end:
+                problems.append(f"{where}: 'from' is not before 'to'")
+            windows.append(NoService(days, start, end))
     return tuple(windows)
 
 
-def _run_problem(run: dict, corridor_id: str, road: _Corridor,
-                 service_days: dict[str, frozenset[str]]) -> str | None:
-    """What is wrong with a run's days, path, positions, stops or direction (a name the
-    timetable knows, and a leg inside that direction's stretch); ``None`` if nothing is."""
-    variant, start, end = run["path_variant"], run["start"], run["end"]
-    if run["days"] not in service_days:
-        return f"days {run['days']!r} is not in service_days"
+def _leg_problems(run: dict, corridor_id: str, road: _Corridor) -> list[str]:
+    """What is wrong with a run's path, positions and stops, and whether the leg lies inside
+    its direction's stretch; empty if nothing is."""
+    variant, start, end, direction = run["path_variant"], run["start"], run["end"], run["direction"]
     if variant not in road.paths:
-        return f"{variant} is not a Bus {corridor_id} path in the routes file"
+        return [f"{variant} is not a Bus {corridor_id} path in the routes file"]
     path = road.paths[variant]
     if not 0 <= start < end < len(path):
-        return f"positions {start} -> {end} are not a stretch of road on a path of {len(path)} stops"
+        return [f"positions {start} -> {end} are not a stretch of road on a path of {len(path)} stops"]
+    found = []
     for where, stop in ((start, run["start_stop"]), (end, run["end_stop"])):
         if path[where] != stop:
-            return f"position {where} is {path[where]}, not {stop}"
-        if stop not in road.calls[variant]:
-            return f"the bus does not call at {stop}"
-    direction = run["direction"]
-    if direction not in DIRECTIONS:
-        return f"direction {direction!r} is not one of {', '.join(DIRECTIONS)}"
+            found.append(f"position {where} is {path[where]}, not {stop}")
+        elif stop not in road.calls[variant]:
+            found.append(f"the bus does not call at {stop}")
     stretch = road.stretches[variant].get(direction)
     if stretch is None:
-        return f"{variant} never runs {direction}"
-    if start < stretch[0] or end > stretch[1]:
-        return (f"the leg crosses the turn: {variant} runs {direction} only from position "
-                f"{stretch[0]} to {stretch[1]}")
-    return None
+        if direction in DIRECTIONS:   # any other word is listed by _run_problems
+            found.append(f"{variant} never runs {direction}")
+    elif start < stretch[0] or end > stretch[1]:
+        found.append(f"the leg crosses the turn: {variant} runs {direction} only from position "
+                     f"{stretch[0]} to {stretch[1]}")
+    return found
 
 
-def _bus_legs(bus_id: str, bus: dict, road: _Corridor,
-              service_days: dict[str, frozenset[str]], problems: list[str]) -> list[Departure]:
-    corridor = bus["corridor_id"]
+def _run_problems(run: dict, corridor_id: str | None, road: _Corridor | None,
+                  service_days: dict[str, frozenset[str]] | None) -> list[str]:
+    """What is wrong with a run, its times apart; empty if nothing is. ``road`` is ``None`` when
+    the bus has no route, and ``service_days`` when the file has none: the check that needs it
+    is skipped (what is missing is listed already)."""
+    missing = missing_names(run, _RUN_FIELDS[:-1])
+    found = unknown_names(run, _RUN_FIELDS) + missing
+    if service_days is not None and "days" in run and run["days"] not in service_days:
+        found.append(f"days {run['days']!r} is not in service_days")
+    if "direction" in run and run["direction"] not in DIRECTIONS:
+        found.append(f"direction {run['direction']!r} is not one of {', '.join(DIRECTIONS)}")
+    if "at" in run and not run["at"]:
+        found.append("no times ('at' is empty)")
+    if road is not None and not missing:
+        found += _leg_problems(run, corridor_id, road)
+    return found
+
+
+def _bus_legs(bus_id: str, bus: dict, roads: dict[str, _Corridor],
+              service_days: dict[str, frozenset[str]] | None, problems: list[str]) -> list[Departure]:
+    """One bus's legs, from its runs with nothing wrong in them; what is wrong goes on
+    ``problems``."""
+    corridor = bus.get("corridor_id")
+    road = roads.get(corridor)
+    problems += [f"{bus_id}: {why}"
+                 for why in unknown_names(bus, _BUS_FIELDS) + missing_names(bus, _BUS_FIELDS[:2])]
+    if road is None and "corridor_id" in bus:
+        problems.append(f"{bus_id}: corridor_id {corridor!r} is not a route in the routes file")
     legs = []
-    for run in bus["runs"]:
-        variant, start, end = run["path_variant"], run["start"], run["end"]
-        where = f"{bus_id} {variant} {start}->{end}"
-        problem = _run_problem(run, corridor, road, service_days)
-        if problem:
-            problems.append(f"{where}: {problem}")
-            continue
-        times = [parse_time(t) for t in run["at"]]
+    for k, run in enumerate(bus.get("runs", []), 1):
+        where = f"{bus_id} run {k}"
+        if "path_variant" in run and "start" in run and "end" in run:
+            where += f" ({run['path_variant']} {run['start']}->{run['end']})"
+        found = _run_problems(run, corridor, road, service_days)
+        problems += [f"{where}: {why}" for why in found]
+        times = _times(run.get("at") or [], where, problems)
         if any(a >= b for a, b in pairwise(times)):
             problems.append(f"{where}: times are not in time order: {run['at']}")
+        if found or road is None or service_days is None:
+            continue
+        variant, start, end = run["path_variant"], run["start"], run["end"]
         path = road.paths[variant]
         drive = minutes_along(road.graph, path, start, end)
         legs += [Departure(bus_id, corridor, variant, run["direction"], start, path[start],
@@ -306,22 +358,24 @@ def load_timetable(timetable_file: Path = TIMETABLE_FILE,
     """Read and check a timetable file against the routes file. Block 2 Tasks 5 and 5b; R15.
 
     Raises :class:`TimetableError` listing every problem when the file has a real mistake
-    (see the module docstring); nothing is half-loaded. A leg ORBIT's travel times say the
+    (see the module docstring); nothing is half-loaded. A bad routes file raises its own error
+    (``ValueError``). A leg ORBIT's travel times say the
     bus can't make in time is not a mistake: the file loads, and the returned
     ``Timetable.warnings`` lists it.
     """
-    data = json.loads(timetable_file.read_text())
-    problems: list[str] = []
-    service_days = {name: _day_set(days, f"service_days {name}", problems)
-                    for name, days in data["service_days"].items()}
+    data = read_data_file(timetable_file, TimetableError)
+    problems = unknown_names(data, _SECTIONS, "section") + missing_names(data, _SECTIONS[:3])
+    service_days = None
+    if "service_days" in data:
+        service_days = {name: _day_set(days, f"service_days {name}", problems)
+                        for name, days in data["service_days"].items()}
     windows = _no_service(data, problems)
-    roads = {bus["corridor_id"]: _corridor(bus["corridor_id"], routes_file)
-             for bus in data["buses"].values()}
-    legs = [leg for bus_id, bus in data["buses"].items()
-            for leg in _bus_legs(bus_id, bus, roads[bus["corridor_id"]], service_days, problems)]
+    roads = {route: _corridor(route, routes_file) for route in load_routes(routes_file)}
+    legs = [leg for bus_id, bus in data.get("buses", {}).items()
+            for leg in _bus_legs(bus_id, bus, roads, service_days, problems)]
     clashes, warnings = _bus_days(legs, roads)
     problems += clashes + _in_no_service(legs, windows)
     if problems:
-        raise TimetableError("\n".join(problems))
+        raise TimetableError("\n".join(f"{timetable_file.name}: {why}" for why in problems))
     return Timetable(data["effective_from"],
                      tuple(sorted(legs, key=lambda d: (d.at, d.bus_id))), windows, tuple(warnings))

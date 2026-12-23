@@ -96,9 +96,13 @@ def _write(tmp_path, runs, no_service=None, buses=None):
 
 
 def _problems(path, routes=None):
+    """The problems the loader lists, one a line; every line starts with the file's name, left
+    out here."""
     with pytest.raises(TimetableError) as caught:
         load_timetable(path, routes) if routes else load_timetable(path)
-    return str(caught.value).splitlines()
+    lines = str(caught.value).splitlines()
+    assert all(line.startswith(f"{path.name}: ") for line in lines)
+    return [line.removeprefix(f"{path.name}: ") for line in lines]
 
 
 # --- The shipped file: UTM Fleet's sheets of 5 Oct 2026 (07) ---
@@ -311,7 +315,7 @@ def test_direction_a_leg_that_crosses_the_turn_is_refused(tmp_path, variant, dir
     stops = load_paths("E")[variant]
     leg = dict(direction=direction, start=start, start_stop=stops[start], end=end, end_stop=stops[end])
     assert _problems(_write(tmp_path, [_run(["07:00"], leg, variant=variant)])) == [
-        f"E1 {variant} {start}->{end}: the leg crosses the turn: {variant} runs {direction} "
+        f"E1 run 1 ({variant} {start}->{end}): the leg crosses the turn: {variant} runs {direction} "
         f"only from position {stretch}"]
 
 
@@ -335,7 +339,7 @@ def test_direction_a_leg_on_a_path_that_never_runs_that_way_is_refused(tmp_path)
     routes = _four_stop_routes(tmp_path)
     leg = dict(direction="return", start=0, start_stop="a", end=3, end_stop="d")
     assert _problems(_write(tmp_path, [_run(["07:00"], leg, variant="p")]), routes) == [
-        "E1 p 0->3: p never runs return"]
+        "E1 run 1 (p 0->3): p never runs return"]
 
 
 # TC158: the timetable's words and the route map's are one tuple (a departure carries one of them).
@@ -347,7 +351,7 @@ def test_direction_the_timetable_uses_the_route_maps_words():
 # R15: every path_variant must be a path in the routes file.
 def test_r15_an_unknown_path_variant_is_refused(tmp_path):
     assert _problems(_write(tmp_path, [_run(["07:00"], variant="via_moon")])) == [
-        "E1 via_moon 0->7: via_moon is not a Bus E path in the routes file"]
+        "E1 run 1 (via_moon 0->7): via_moon is not a Bus E path in the routes file"]
 
 
 # R15: start and end must be real positions on the path, start before end: 0 -> 7 and
@@ -369,7 +373,7 @@ def test_r15_start_and_end_must_be_a_stretch_of_road(tmp_path, start, end, ok):
         assert (d.start, d.end) == (start, end)
     else:
         assert _problems(path) == [
-            f"E1 via_n24 {start}->{end}: positions {start} -> {end} are not a stretch of road "
+            f"E1 run 1 (via_n24 {start}->{end}): positions {start} -> {end} are not a stretch of road "
             f"on a path of 15 stops"]
 
 
@@ -380,32 +384,32 @@ def test_r15_start_and_end_must_be_a_stretch_of_road(tmp_path, start, end, ok):
 ])
 def test_r15_stop_names_must_match_the_positions(tmp_path, changes, problem):
     assert _problems(_write(tmp_path, [_run(["07:00"], BACK, **changes)])) == [
-        f"E1 via_n24 8->14: {problem}"]
+        f"E1 run 1 (via_n24 8->14): {problem}"]
 
 
 # S2: a bus can't start or end where it doesn't stop: an E5 (KDOJ-only) leg from KLG, or one
 # ending at KDSE, is refused.
 @pytest.mark.parametrize(("leg", "stop"), [
     (dict(start=1, start_stop="klg", end=7, end_stop="cluster_t08"), "klg"),
-    (dict(start=8, start_stop="cluster_t02", end=12, end_stop="kdse"), "kdse"),
+    (dict(direction="return", start=8, start_stop="cluster_t02", end=12, end_stop="kdse"), "kdse"),
 ])
 def test_s2_a_kdoj_only_bus_cannot_start_or_end_where_it_does_not_stop(tmp_path, leg, stop):
     path = _write(tmp_path, [_run(["07:00"], dict(OUT, **leg), variant="via_n24_kdoj_only")])
     assert _problems(path) == [
-        f"E1 via_n24_kdoj_only {leg['start']}->{leg['end']}: the bus does not call at {stop}"]
+        f"E1 run 1 (via_n24_kdoj_only {leg['start']}->{leg['end']}): the bus does not call at {stop}"]
 
 
 # R15: a leg runs outbound or return; anything else is refused.
 def test_r15_direction_must_be_outbound_or_return(tmp_path):
     assert DIRECTIONS == ("outbound", "return")
     assert _problems(_write(tmp_path, [_run(["07:00"], direction="inbound")])) == [
-        "E1 via_n24 0->7: direction 'inbound' is not one of outbound, return"]
+        "E1 run 1 (via_n24 0->7): direction 'inbound' is not one of outbound, return"]
 
 
 # R15: a run's times are in time order; a repeat or a step back is refused.
 @pytest.mark.parametrize("times", [["08:00", "07:00"], ["07:00", "07:00"]])
 def test_r15_times_must_be_in_time_order(tmp_path, times):
-    assert f"E1 via_n24 0->7: times are not in time order: {times}" in _problems(
+    assert f"E1 run 1 (via_n24 0->7): times are not in time order: {times}" in _problems(
         _write(tmp_path, [_run(times)]))
 
 
@@ -543,7 +547,7 @@ def test_r15_no_leg_starts_inside_a_no_service_window(tmp_path, at, days, ok):
 def test_r15_a_no_service_window_must_end_after_it_starts(tmp_path, to):
     window = [{"days": ["fri"], "from": "12:40", "to": to}]
     assert _problems(_write(tmp_path, [], no_service=window)) == [
-        f"no_service 12:40-{to}: 'from' is not before 'to'"]
+        "no_service window 1: 'from' is not before 'to'"]
 
 
 # R15: days are named mon ... sun, in service_days and in no-service windows; a run names
@@ -557,8 +561,8 @@ def test_r15_days_must_be_real_days(tmp_path):
     week = "mon, tue, wed, thu, fri, sat, sun"
     assert _problems(path) == [
         f"service_days weekend: ['sunday'] are not days ({week})",
-        f"no_service 12:40-14:00: ['friday'] are not days ({week})",
-        "E1 via_n24 0->7: days 'holidays' is not in service_days",
+        f"no_service window 1: ['friday'] are not days ({week})",
+        "E1 run 1 (via_n24 0->7): days 'holidays' is not in service_days",
     ]
 
 
@@ -569,13 +573,13 @@ def test_r15_every_problem_is_listed(tmp_path):
             _run(["07:00"], dict(OUT, start=1, start_stop="klg"), variant="via_n24_kdoj_only"),
             _run(["07:00"], direction="up"), _run(["08:00", "07:10"]), _run(["07:10"], BACK)]
     assert _problems(_write(tmp_path, runs)) == [
-        "E1 via_n24 0->7: days 'holidays' is not in service_days",
-        "E1 via_moon 0->7: via_moon is not a Bus E path in the routes file",
-        "E1 via_n24 0->15: positions 0 -> 15 are not a stretch of road on a path of 15 stops",
-        "E1 via_n24 8->14: position 8 is cluster_t02, not cp",
-        "E1 via_n24_kdoj_only 1->7: the bus does not call at klg",
-        "E1 via_n24 0->7: direction 'up' is not one of outbound, return",
-        "E1 via_n24 0->7: times are not in time order: ['08:00', '07:10']",
+        "E1 run 1 (via_n24 0->7): days 'holidays' is not in service_days",
+        "E1 run 2 (via_moon 0->7): via_moon is not a Bus E path in the routes file",
+        "E1 run 3 (via_n24 0->15): positions 0 -> 15 are not a stretch of road on a path of 15 stops",
+        "E1 run 4 (via_n24 8->14): position 8 is cluster_t02, not cp",
+        "E1 run 5 (via_n24_kdoj_only 1->7): the bus does not call at klg",
+        "E1 run 6 (via_n24 0->7): direction 'up' is not one of outbound, return",
+        "E1 run 7 (via_n24 0->7): times are not in time order: ['08:00', '07:10']",
         "E1 has two legs starting at 07:10: from kdoj and from cluster_t02 (mon, tue, wed, thu, fri)",
     ]
 
@@ -598,6 +602,171 @@ def test_r15_a_time_that_is_not_hh_mm_is_refused(tmp_path, text):
         parse_time(text)
     with pytest.raises(TimetableError, match="is not a time"):
         load_timetable(_write(tmp_path, [_run([text])]))
+
+
+# --- Mistakes that used to load without a word (Stage 4, decision 8; Samy, 22 Dec 2026) ---
+
+SECTIONS = "effective_from, service_days, buses, no_service, notes"
+RUN_FIELDS = "days, path_variant, direction, start, start_stop, end, end_stop, at, note"
+
+
+def _shipped():
+    return json.loads(TIMETABLE_FILE.read_text())
+
+
+def _save(tmp_path, data):
+    path = tmp_path / "timetable.json"
+    path.write_text(json.dumps(data))
+    return path
+
+
+# R15: Stage 4's own case. E1 leaves KDOJ at 12:45 every weekday, Friday included. Spelt right,
+# no_service refuses it; misspelt, the file used to load and the Friday rule was gone.
+def test_r15_a_misspelt_no_service_does_not_drop_the_friday_rule(tmp_path):
+    data = _shipped()
+    data["buses"]["E1"]["runs"][0]["at"] = ["07:00", "12:45"]
+    assert _problems(_save(tmp_path, data)) == [
+        "E1 leaves kdoj at 12:45 on ['fri'], inside the no-service window 12:40-14:00"]
+    data["no_servce"] = data.pop("no_service")
+    assert _problems(_save(tmp_path, data)) == [f"'no_servce' is not a section ({SECTIONS})"]
+
+
+# R15: a misspelt name is refused in every part of the file: the file itself, a bus, a run and
+# a no-service window. Each line says where.
+def test_r15_a_misspelt_name_is_refused_wherever_it_is(tmp_path):
+    data = _shipped()
+    data["Notes"] = data.pop("notes")
+    data["buses"]["E2"]["color"] = "blue"
+    data["buses"]["E3"]["runs"][1]["nte"] = data["buses"]["E3"]["runs"][1].pop("note")
+    data["no_service"][0]["Note"] = "Friday"
+    assert _problems(_save(tmp_path, data)) == [
+        f"'Notes' is not a section ({SECTIONS})",
+        "no_service window 1: 'Note' is not a field (days, from, to, note)",
+        "E2: 'color' is not a field (corridor_id, runs, note)",
+        f"E3 run 2 (via_n24 0->7): 'nte' is not a field ({RUN_FIELDS})"]
+
+
+# R15: names starting with _ are for people and 'note' is allowed, in every part of the file;
+# they change nothing.
+def test_r15_notes_and_names_for_people_are_allowed(tmp_path):
+    data = _shipped()
+    for part in (data["buses"]["E1"], data["buses"]["E1"]["runs"][0], data["no_service"][0]):
+        part["note"] = part["_todo"] = "for people"
+    data["_todo"] = "for people"
+    assert load_timetable(_save(tmp_path, data)) == load_timetable()
+
+
+# R15: a name the file needs and does not have is listed, not a crash, and nothing that
+# follows from it is listed as well (no "weekday is not in service_days" for every run).
+@pytest.mark.parametrize("section", ["effective_from", "service_days", "buses"])
+def test_r15_a_missing_section_is_listed(tmp_path, section):
+    data = _shipped()
+    del data[section]
+    assert _problems(_save(tmp_path, data)) == [f"no '{section}'"]
+
+
+# R15: the same inside a bus and a run. The rest of the bus and of the run is still checked.
+def test_r15_a_missing_field_is_listed_and_the_rest_still_checked(tmp_path):
+    runs = [_run(["7:00"], days="holidays", direction="up"), _run(["07:00"]), _run(["07:00"])]
+    del runs[0]["start"]
+    del runs[1]["days"], runs[1]["at"]
+    del runs[2]["direction"]
+    buses = {"E1": {"corridor_id": "E", "runs": runs}, "E2": {"runs": [_run(["8:00"])]},
+             "E3": {"corridor_id": "E"}}
+    assert _problems(_write(tmp_path, [], buses=buses)) == [
+        "E1 run 1: no 'start'",
+        "E1 run 1: days 'holidays' is not in service_days",
+        "E1 run 1: direction 'up' is not one of outbound, return",
+        "E1 run 1: '7:00' is not a time (HH:MM, 00:00 to 23:59)",
+        "E1 run 2 (via_n24 0->7): no 'days'",
+        "E1 run 2 (via_n24 0->7): no 'at'",
+        "E1 run 3 (via_n24 0->7): no 'direction'",
+        "E2: no 'corridor_id'",
+        "E2 run 1 (via_n24 0->7): '8:00' is not a time (HH:MM, 00:00 to 23:59)",
+        "E3: no 'runs'"]
+
+
+# R15: the run is named by its place in the list even when what it runs can't be shown.
+@pytest.mark.parametrize("field", ["path_variant", "start", "end"])
+def test_r15_a_run_without_its_path_or_positions_is_named_by_number(tmp_path, field):
+    runs = [_run(["07:00"]), _run(["08:00"], BACK)]
+    del runs[1][field]
+    assert _problems(_write(tmp_path, runs)) == [f"E1 run 2: no '{field}'"]
+
+
+# R15: a no-service window with a missing or misspelt field is refused; what it does have is
+# still checked, and windows are counted from 1.
+def test_r15_a_no_service_window_needs_its_fields(tmp_path):
+    windows = [{"days": ["fri"], "from": "12:40", "to": "14:00"},
+               {"dayz": ["fri"], "from": "12:40", "to": "14:0"}, {"days": ["friday"], "to": "2pm"},
+               {"days": ["fri"], "from": "12:40"}]
+    assert _problems(_write(tmp_path, [_run(["07:00"])], no_service=windows)) == [
+        "no_service window 2: 'dayz' is not a field (days, from, to, note)",
+        "no_service window 2: no 'days'",
+        "no_service window 2: '14:0' is not a time (HH:MM, 00:00 to 23:59)",
+        "no_service window 3: no 'from'",
+        "no_service window 3: ['friday'] are not days (mon, tue, wed, thu, fri, sat, sun)",
+        "no_service window 3: '2pm' is not a time (HH:MM, 00:00 to 23:59)",
+        "no_service window 4: no 'to'"]
+
+
+# R15: a bus on a route the routes file does not have is listed with everything else.
+def test_r15_a_bus_on_an_unknown_route_is_refused(tmp_path):
+    data = _shipped()
+    data["buses"]["E1"]["corridor_id"] = "F"
+    data["buses"]["E2"]["runs"][0]["at"] = ["7:10"]
+    assert _problems(_save(tmp_path, data)) == [
+        "E1: corridor_id 'F' is not a route in the routes file",
+        "E2 run 1 (via_jalan_amal 0->7): '7:10' is not a time (HH:MM, 00:00 to 23:59)"]
+
+
+# R15: a bus listed twice is refused. Before, the last list won: here E1 would lose its leg.
+def test_r15_a_bus_listed_twice_is_refused(tmp_path):
+    path = _write(tmp_path, [_run(["07:00"])])
+    once = path.read_text()
+    twice = once.replace('"buses": {', '"buses": {"E1": {"corridor_id": "E", "runs": []}, ')
+    assert twice != once
+    path.write_text(twice)
+    assert _problems(path) == ["buses 'E1' is listed more than once"]
+
+
+# R15: a run with no times is refused. Before, its trips just vanished (106 legs, not 114).
+@pytest.mark.parametrize("times", [[], None])
+def test_r15_a_run_with_no_times_is_refused(tmp_path, times):
+    data = _shipped()
+    data["buses"]["E1"]["runs"][0]["at"] = times
+    assert _problems(_save(tmp_path, data)) == ["E1 run 1 (via_n24 0->7): no times ('at' is empty)"]
+
+
+# R15: Stage 4's own case: two mistakes in one file give two lines, each saying where. Before,
+# the bad time stopped the check and did not say which bus it was on.
+def test_r15_two_mistakes_give_two_lines(tmp_path):
+    data = _shipped()
+    data["buses"]["E1"]["runs"][0]["at"][0] = "7:00"
+    data["buses"]["E2"]["runs"][0]["direction"] = "outbond"
+    assert _problems(_save(tmp_path, data)) == [
+        "E1 run 1 (via_n24 0->7): '7:00' is not a time (HH:MM, 00:00 to 23:59)",
+        "E2 run 1 (via_jalan_amal 0->7): direction 'outbond' is not one of outbound, return"]
+
+
+# R15: two mistakes in one run give two lines too: both stop names, and the turn.
+def test_r15_every_mistake_in_a_run_is_listed(tmp_path):
+    run = _run(["07:00"], dict(OUT, start_stop="klg", end=8, end_stop="cp"))
+    assert _problems(_write(tmp_path, [run])) == [
+        "E1 run 1 (via_n24 0->8): position 0 is kdoj, not klg",
+        "E1 run 1 (via_n24 0->8): position 8 is cluster_t02, not cp",
+        "E1 run 1 (via_n24 0->8): the leg crosses the turn: via_n24 runs outbound only from "
+        "position 0 to 7"]
+
+
+# R13, R15: a bad routes file stops the timetable, whatever is wrong in it.
+def test_r13_a_bad_routes_file_stops_the_timetable(tmp_path):
+    routes = json.loads(ROUTES_FILE.read_text())
+    routes["E"]["edges"][0]["minutes"] = -3
+    bad = tmp_path / "routes.json"
+    bad.write_text(json.dumps(routes))
+    with pytest.raises(ValueError, match="^routes.json: route E: segment 1 .*: minutes -3 is not"):
+        load_timetable(routes_file=bad)
 
 
 # --- The loaded values can't be changed by accident ---

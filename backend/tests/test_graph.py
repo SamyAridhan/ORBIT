@@ -34,6 +34,7 @@ from route_map.campus_graph import (
     load_directions,
     load_edges,
     load_paths,
+    load_routes,
     minutes_along,
 )
 
@@ -86,6 +87,28 @@ KDOJ_ONLY_CALLS = {
     "via_n24_kdoj_only": {"kdoj", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"},
 }
 ROUTES_FILE_TEXT = (Path(__file__).resolve().parent.parent / "config" / "routes.json").read_text()
+
+
+def _routes(tmp_path, paths, directions=None, edges=(), **sections):
+    """A small routes file for route E: ``paths``, each outbound all the way unless
+    ``directions`` says otherwise, ``edges`` and any other section given."""
+    if directions is None:
+        directions = {name: {"outbound": [0, len(stops) - 1]} for name, stops in paths.items()}
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps({"_about": "test", "E": {
+        "edges": list(edges), "paths": paths, "directions": directions, **sections}}))
+    return routes
+
+
+def _refused(load, *args):
+    """The problems a loader lists for a bad routes file, one a line; every line starts with
+    the file and the route, left out here."""
+    with pytest.raises(ValueError) as caught:
+        load(*args)
+    lines = str(caught.value).splitlines()
+    assert all(line.startswith("routes.json: route E: ") for line in lines)
+    return [line.removeprefix("routes.json: route E: ") for line in lines]
+
 VIA_N24 = EXPECTED_PATHS["via_n24"]
 VIA_JALAN_AMAL = EXPECTED_PATHS["via_jalan_amal"]
 CYCLE_MINUTES = {"via_n24": 52, "via_jalan_amal": 54,   # with these placeholders
@@ -242,8 +265,7 @@ def test_tc137_the_two_bus_e_paths_are_data():
 # TC137: load_paths reads whichever routes file it is given (the timetable work in task 5
 # swaps files, not code).
 def test_tc137_load_paths_reads_the_given_file(tmp_path):
-    routes = tmp_path / "routes.json"
-    routes.write_text(json.dumps({"E": {"paths": {"x": ["kdoj", "klg"]}}}))
+    routes = _routes(tmp_path, {"x": ["kdoj", "klg"]})
     assert load_paths("E", routes) == {"x": ("kdoj", "klg")}
 
 
@@ -426,11 +448,9 @@ def test_r13_calls_at_only_hides_stops_never_changes_a_time(variant, data):
 # S2: calls_at is read from whichever file is given; without a calls_at entry, a path calls
 # at every stop on it.
 def test_s2_load_calls_at_reads_the_given_file(tmp_path):
-    routes = tmp_path / "routes.json"
-    routes.write_text(json.dumps({"E": {"paths": {"x": ["a", "b", "c"], "y": ["a", "c"]},
-                                        "calls_at": {"x": ["a", "c"]}}}))
+    routes = _routes(tmp_path, {"x": ["a", "b", "c"], "y": ["a", "c"]}, calls_at={"x": ["a", "c"]})
     assert load_calls_at("E", routes) == {"x": frozenset({"a", "c"}), "y": frozenset({"a", "c"})}
-    routes.write_text(json.dumps({"E": {"paths": {"x": ["a", "b"]}}}))
+    routes = _routes(tmp_path, {"x": ["a", "b"]})
     assert load_calls_at("E", routes) == {"x": frozenset({"a", "b"})}
 
 
@@ -438,13 +458,105 @@ def test_s2_load_calls_at_reads_the_given_file(tmp_path):
 # refused — a bus can't stop where it doesn't drive.
 @pytest.mark.parametrize(("calls_at", "message"), [
     ({"z": ["a"]}, "calls_at names z, which is not a path"),
-    ({"x": ["a", "q"]}, r"x calls at \['q'\], which are not on its path"),
+    ({"x": ["a", "q"]}, "x calls at ['q'], which are not on its path"),
 ])
 def test_r15_calls_at_must_match_a_path(tmp_path, calls_at, message):
+    routes = _routes(tmp_path, {"x": ["a", "b"]}, calls_at=calls_at)
+    assert _refused(load_calls_at, "E", routes) == [message]
+
+
+# --- Mistakes that used to load without a word (Stage 4, decision 8; Samy, 22 Dec 2026) ---
+
+ROUTE_SECTIONS = "edges, paths, directions, calls_at, note"
+LOADERS = [load_routes, lambda f: load_edges("E", f), lambda f: build_graph("E", f),
+           lambda f: load_paths("E", f), lambda f: load_calls_at("E", f),
+           lambda f: load_directions("E", f), direction_finder]
+
+
+def _shipped_with(tmp_path, change):
+    """The shipped routes file after ``change`` (a function given Bus E's entry)."""
+    data = json.loads(ROUTES_FILE_TEXT)
+    change(data["E"])
     routes = tmp_path / "routes.json"
-    routes.write_text(json.dumps({"E": {"paths": {"x": ["a", "b"]}, "calls_at": calls_at}}))
-    with pytest.raises(ValueError, match=message):
-        load_calls_at("E", routes)
+    routes.write_text(json.dumps(data))
+    return routes
+
+
+# R13, R15, S2: every function that reads the routes file refuses a bad one, wherever the
+# mistake is, not only the one that would use it. Stage 4's cases: a misspelt calls_at gave an
+# E5 an arrival time at KLG, where it never stops; minutes of -3 gave a time of -3 min; the
+# same segment twice, and the last one won.
+@pytest.mark.parametrize("load", LOADERS)
+@pytest.mark.parametrize(("change", "problem"), [
+    (lambda e: e.update(call_at=e.pop("calls_at")), f"'call_at' is not a section ({ROUTE_SECTIONS})"),
+    (lambda e: e["edges"][0].update(minutes=-3),
+     "segment 1 (kdoj -> klg): minutes -3 is not a whole number above 0"),
+    (lambda e: e["edges"][5].update(minuets=4),
+     "segment 6 (cp -> jalan_amal): 'minuets' is not a field (from, to, minutes, note)"),
+    (lambda e: e["edges"].append({"from": "kdoj", "to": "klg", "minutes": 30}),
+     "segment 21 (kdoj -> klg): already listed as segment 1"),
+    (lambda e: e["calls_at"].update(via_n42=["kdoj"]), "calls_at names via_n42, which is not a path"),
+    (lambda e: e["directions"].pop("via_n24"), "via_n24 has no directions"),
+])
+def test_r15_every_loader_refuses_a_bad_routes_file(tmp_path, load, change, problem):
+    assert _refused(load, _shipped_with(tmp_path, change)) == [problem]
+
+
+# R13: a travel time is a whole number of minutes above 0 (two different stops are never 0
+# minutes apart). Every bad one is listed, by segment.
+def test_r13_a_travel_time_is_a_whole_number_above_0(tmp_path):
+    minutes = [1, 0, -3, 3.5, 3.0, "3", None, True]
+    edges = [{"from": "a", "to": f"b{i}", "minutes": m} for i, m in enumerate(minutes, 1)]
+    assert _refused(load_edges, "E", _routes(tmp_path, {}, edges=edges)) == [
+        f"segment {i} (a -> b{i}): minutes {minutes[i - 1]!r} is not a whole number above 0"
+        for i in range(2, 9)]
+    assert load_edges("E", _routes(tmp_path, {}, edges=edges[:1])) == [("a", "b1", 1)]
+
+
+# R15: every problem in the file is listed at once, in every route, each saying where.
+def test_r15_every_problem_in_the_routes_file_is_listed(tmp_path):
+    data = json.loads(ROUTES_FILE_TEXT)
+    data["B"] = {"edges": [{"from": "kp", "too": "cp", "minutes": 0}, {"to": "kp", "minutes": 2},
+                           {"from": "kp", "to": "cp"}], "paths": {"x": ["kp", "cp"]}, "direction": {}}
+    data["E"]["Paths"] = data["E"].pop("paths")
+    data["E"]["edges"][1]["minutes"] = "3"
+    data["E"]["edges"] += [data["E"]["edges"][0]] * 2
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps(data))
+    with pytest.raises(ValueError) as caught:
+        load_paths("E", routes)
+    fields = "(from, to, minutes, note)"
+    assert str(caught.value).splitlines() == [f"routes.json: route {line}" for line in [
+        f"E: 'Paths' is not a section ({ROUTE_SECTIONS})",
+        "E: no 'paths'",
+        "E: segment 2 (klg -> kdse): minutes '3' is not a whole number above 0",
+        "E: segment 21 (kdoj -> klg): already listed as segment 1",
+        "E: segment 22 (kdoj -> klg): already listed as segment 1",
+        f"B: 'direction' is not a section ({ROUTE_SECTIONS})",
+        "B: no 'directions'",
+        f"B: segment 1: 'too' is not a field {fields}",
+        "B: segment 1: no 'to'",
+        "B: segment 1: minutes 0 is not a whole number above 0",
+        "B: segment 2: no 'from'",
+        "B: segment 3 (kp -> cp): no 'minutes'"]]
+
+
+# R15: every calls_at problem is listed, not only the first.
+def test_r15_every_calls_at_problem_is_listed(tmp_path):
+    routes = _routes(tmp_path, {"x": ["a", "b"]}, calls_at={"z": ["a"], "x": ["r", "a", "q"]})
+    assert _refused(load_calls_at, "E", routes) == [
+        "calls_at names z, which is not a path", "x calls at ['q', 'r'], which are not on its path"]
+
+
+# R15: names starting with _ are for people and 'note' is allowed, in a route and in a segment.
+def test_r15_notes_and_names_for_people_are_allowed_in_a_route(tmp_path):
+    def add_notes(route):
+        for part in (route, route["edges"][0]):
+            part["note"] = part["_todo"] = "for people"
+    routes = _shipped_with(tmp_path, add_notes)
+    assert load_edges("E", routes) == load_edges("E")
+    assert load_directions("E", routes) == load_directions("E")
+    assert list(load_routes(routes)) == ["E"]
 
 
 # R15: E1's weekend path is KDOJ / KLG / KDSE -> K9/10 via CP - N24 - KTC (07) and back by
@@ -472,7 +584,8 @@ def test_r15_minutes_along_sums_between_two_positions():
 # R15: build_graph builds any corridor from the routes file; build_corridor_e_graph is "E".
 def test_r15_build_graph_reads_the_named_corridor(tmp_path):
     routes = tmp_path / "routes.json"
-    routes.write_text(json.dumps({"B": {"edges": [{"from": "kp", "to": "kolej_9_10", "minutes": 5}]}}))
+    routes.write_text(json.dumps({"B": {"edges": [{"from": "kp", "to": "kolej_9_10", "minutes": 5}],
+                                        "paths": {}, "directions": {}}}))
     G = build_graph("B", routes)
     assert dict(G.edges) == {("kp", "kolej_9_10"): {"base_time": 5}}
     assert set(build_graph("E").edges) == set(build_corridor_e_graph().edges)
@@ -491,12 +604,6 @@ WEEKDAY_STRETCHES = {"outbound": (0, 7), "return": (7, 14)}
 EXPECTED_STRETCHES = {v: WEEKDAY_STRETCHES for v in CLUSTER_PATHS} | {
     "weekend_k9_10_via_n24": {"outbound": (0, 6), "return": (6, 12)}}
 OUT, RET = "outbound", "return"
-
-
-def _routes(tmp_path, paths, directions):
-    routes = tmp_path / "routes.json"
-    routes.write_text(json.dumps({"_about": "test", "E": {"paths": paths, "directions": directions}}))
-    return routes
 
 
 # R15: where each path changes direction is data, read from the routes file, and the stretch
@@ -552,18 +659,14 @@ def test_r15_load_directions_reads_the_given_file(tmp_path):
 ])
 def test_r15_wrong_directions_are_refused(tmp_path, directions, problem):
     routes = _routes(tmp_path, {"p": ["a", "b", "c", "d"]}, directions)
-    with pytest.raises(ValueError) as caught:
-        load_directions("E", routes)
-    assert str(caught.value).splitlines() == [problem]
+    assert _refused(load_directions, "E", routes) == [problem]
 
 
 # R15: every problem is listed at once, not just the first.
 def test_r15_every_direction_problem_is_listed(tmp_path):
     routes = _routes(tmp_path, {"p": ["a", "b"], "q": ["a", "b", "c"]},
                      {"q": {"outbound": [0, 1], "return": [2, 2]}, "zz": {}})
-    with pytest.raises(ValueError) as caught:
-        load_directions("E", routes)
-    assert str(caught.value).splitlines() == [
+    assert _refused(load_directions, "E", routes) == [
         "directions names zz, which is not a path", "p has no directions",
         "q: stretches {'outbound': [0, 1], 'return': [2, 2]} do not cover positions 0 to 2 in order"]
 

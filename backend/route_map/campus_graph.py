@@ -26,7 +26,9 @@ directed segments.
 
 The data lives in ``config/routes.json`` (data, not code; R15): the segments and their
 travel times, read by :func:`load_edges`, and the stop lists, read by :func:`load_paths`.
-Every number there is a placeholder Samy sets.
+Every number there is a placeholder Samy sets. Everything that reads
+the file goes through :func:`load_routes`, which refuses a file with a mistake in it (Samy,
+22 Dec 2026).
 
 Where this lives (Block 2 Task 1): ``route_map/``, not ``simulation/``. The route map
 is real data that the Coordinator and the ETA code need, and agent code must never
@@ -58,12 +60,13 @@ model's ``NO_EXPECTED_STOP_IDS``, in ``demand/``, is a different set, for a diff
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Mapping
 from itertools import pairwise
 from pathlib import Path
 
 import networkx as nx
+
+from route_map.data_file import missing_names, read_data_file, unknown_names, whole
 
 #: Where the route data lives: segments, travel times and stop lists (data, not code).
 ROUTES_FILE: Path = Path(__file__).resolve().parent.parent / "config" / "routes.json"
@@ -81,14 +84,99 @@ Stretches = dict[str, tuple[int, int]]
 #: direction, or ``None`` when it is unknown.
 DirectionLookup = Callable[[str, str, str | None], str | None]
 
+#: What a route's entry in the routes file holds; the last two are optional.
+_SECTIONS: tuple[str, ...] = ("edges", "paths", "directions", "calls_at", "note")
+#: What a segment (an entry in ``edges``) holds; ``note`` is optional.
+_SEGMENT_FIELDS: tuple[str, ...] = ("from", "to", "minutes", "note")
+
+
+def load_routes(routes_file: Path = ROUTES_FILE) -> dict[str, dict]:
+    """Every route's entry in the routes file, checked. The only way in: every other function
+    here, and the timetable, fleet and class-schedule loaders, read the file through this one,
+    so a bad file is refused whichever of them is called first. R15.
+
+    Raises ``ValueError``, listing every problem in the file, each with its route and its
+    segment or path:
+
+    - a name listed twice in one place (reported on its own: :func:`read_data_file`);
+    - a misspelt or missing section or segment field (a misspelt ``calls_at`` would make a bus
+      call at every stop on its road; names starting with ``_`` are for people);
+    - a travel time that is not a whole number of minutes above 0 (R13: a bus never arrives
+      before it leaves, and two different stops are never 0 minutes apart);
+    - a segment listed twice;
+    - a ``calls_at`` that does not fit the paths (:func:`load_calls_at`), or ``directions`` that
+      do not (:func:`load_directions`).
+    """
+    data = read_data_file(routes_file)
+    routes = {name: route for name, route in data.items() if not name.startswith("_")}
+    problems = [f"{routes_file.name}: route {name}: {why}"
+                for name, route in routes.items() for why in _route_problems(route)]
+    if problems:
+        raise ValueError("\n".join(problems))
+    return routes
+
+
+def _route_problems(route: dict) -> list[str]:
+    """What is wrong with one route's entry; empty if nothing is."""
+    found = unknown_names(route, _SECTIONS, "section") + missing_names(route, _SECTIONS[:3])
+    found += _segment_problems(route.get("edges", []))
+    if "paths" in route:   # else there is nothing to check these two against
+        found += _calls_at_problems(route["paths"], route.get("calls_at", {}))
+        if "directions" in route:
+            found += _direction_problems(route["paths"], route["directions"])
+    return found
+
+
+def _segment_problems(edges: list[dict]) -> list[str]:
+    found = []
+    seen: dict[tuple[str, str], int] = {}
+    for k, edge in enumerate(edges, 1):
+        where = f"segment {k}"
+        missing = missing_names(edge, _SEGMENT_FIELDS[:3])
+        if "from" in edge and "to" in edge:
+            hop = (edge["from"], edge["to"])
+            where += f" ({hop[0]} -> {hop[1]})"
+            if hop in seen:
+                found.append(f"{where}: already listed as segment {seen[hop]}")
+            seen.setdefault(hop, k)
+        found += [f"{where}: {why}" for why in unknown_names(edge, _SEGMENT_FIELDS) + missing]
+        if "minutes" in edge and not whole(edge["minutes"], 1):
+            found.append(f"{where}: minutes {edge['minutes']!r} is not a whole number above 0")
+    return found
+
+
+def _calls_at_problems(paths: dict[str, list[str]], calls_at: dict[str, list[str]]) -> list[str]:
+    found = []
+    for name, stops in calls_at.items():
+        if name not in paths:
+            found.append(f"calls_at names {name}, which is not a path")
+            continue
+        off_road = sorted(set(stops) - set(paths[name]))
+        if off_road:
+            found.append(f"{name} calls at {off_road}, which are not on its path")
+    return found
+
+
+def _direction_problems(paths: dict[str, list[str]], given: dict[str, dict[str, list[int]]]) -> list[str]:
+    found = [f"directions names {name}, which is not a path" for name in given if name not in paths]
+    found += [f"{name} has no directions" for name in paths if name not in given]
+    for name, spans in given.items():
+        problem = name in paths and _stretch_problem(spans, len(paths[name]))
+        if problem:
+            found.append(f"{name}: {problem}")
+    return found
+
 
 def load_edges(corridor_id: str, routes_file: Path = ROUTES_FILE) -> list[tuple[str, str, int]]:
     """The segments of a corridor as ``(source, destination, minutes)``. Block 2 Task 4; R15.
 
     Read from ``config/routes.json`` (data, not code): every travel time is a placeholder
     that lives in ``config/``, never in this file.
+
+    Raises ``ValueError`` when the file has a mistake in it (:func:`load_routes`), as every
+    loader here does.
     """
-    edges = json.loads(routes_file.read_text())[corridor_id]["edges"]
+    edges = load_routes(routes_file)[corridor_id]["edges"]
     return [(e["from"], e["to"], e["minutes"]) for e in edges]
 
 
@@ -116,7 +204,7 @@ def load_paths(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[str, t
     Read from ``config/routes.json`` (data, not code). A bus's ``path_variant`` (timetable
     file, task 5) names one of these.
     """
-    paths = json.loads(routes_file.read_text())[corridor_id]["paths"]
+    paths = load_routes(routes_file)[corridor_id]["paths"]
     return {name: tuple(stops) for name, stops in paths.items()}
 
 
@@ -131,16 +219,9 @@ def load_calls_at(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[str
     Raises ``ValueError`` when ``calls_at`` names a variant that is not a path, or a stop
     that is not on that variant's road.
     """
-    corridor = json.loads(routes_file.read_text())[corridor_id]
-    calls = {name: frozenset(stops) for name, stops in corridor["paths"].items()}
-    for name, stops in corridor.get("calls_at", {}).items():
-        if name not in calls:
-            raise ValueError(f"calls_at names {name}, which is not a path")
-        off_road = set(stops) - calls[name]
-        if off_road:
-            raise ValueError(f"{name} calls at {sorted(off_road)}, which are not on its path")
-        calls[name] = frozenset(stops)
-    return calls
+    corridor = load_routes(routes_file)[corridor_id]
+    return {name: frozenset(stops)
+            for name, stops in (corridor["paths"] | corridor.get("calls_at", {})).items()}
 
 
 def load_directions(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[str, Stretches]:
@@ -157,19 +238,9 @@ def load_directions(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[s
     stretches do not cover the whole path in order (each runs forward and starts where the
     one before it ends, or one position after).
     """
-    corridor = json.loads(routes_file.read_text())[corridor_id]
-    paths, given = corridor["paths"], corridor.get("directions", {})
-    problems = [f"directions names {name}, which is not a path" for name in given if name not in paths]
-    problems += [f"{name} has no directions" for name in paths if name not in given]
-    stretches: dict[str, Stretches] = {}
-    for name, spans in given.items():
-        problem = name in paths and _stretch_problem(spans, len(paths[name]))
-        if problem:
-            problems.append(f"{name}: {problem}")
-        stretches[name] = {direction: (lo, hi) for direction, (lo, hi) in spans.items()}
-    if problems:
-        raise ValueError("\n".join(problems))
-    return stretches
+    given = load_routes(routes_file)[corridor_id]["directions"]
+    return {name: {direction: (lo, hi) for direction, (lo, hi) in spans.items()}
+            for name, spans in given.items()}
 
 
 def _stretch_problem(spans: dict[str, list[int]], length: int) -> str | None:
@@ -241,11 +312,10 @@ def direction_finder(routes_file: Path = ROUTES_FILE) -> DirectionLookup:
 
     The result answers ``(corridor_id, stop_id, destination)`` with :func:`direction_of` on
     that route's paths; a route the file does not have (no route data yet) is direction
-    unknown. Raises ``ValueError`` as :func:`load_directions` does.
+    unknown. Raises ``ValueError`` as :func:`load_routes` does.
     """
-    names = [name for name in json.loads(routes_file.read_text()) if not name.startswith("_")]
     routes = {name: (load_paths(name, routes_file), load_directions(name, routes_file))
-              for name in names}
+              for name in load_routes(routes_file)}
 
     def find(corridor_id: str, stop_id: str, destination: str | None) -> str | None:
         if corridor_id not in routes:
