@@ -30,7 +30,7 @@ WEEKDAYS = frozenset({"mon", "tue", "wed", "thu", "fri"})
 S1_SPOTS = (WaitingSpot("morning_peak", "kdoj"), WaitingSpot("evening_peak", "cluster_t02"))
 # Every stop where a Bus E leg starts in the shipped timetable (its 'start_stop').
 E_STARTS = ("cluster_t02", "kdoj", "kolej_9_10")
-SECTIONS = "seats_default, buses, peak_periods, control_points, drive_minutes, notes"
+SECTIONS = "seats_default, capacity_default, buses, peak_periods, control_points, drive_minutes, notes"
 
 
 def _data():
@@ -93,7 +93,7 @@ def test_r15_e1_to_e5_are_scheduled_and_s1_is_the_one_spare():
     assert [b.bus_id for b in fleet.with_role("scheduled")] == ["E1", "E2", "E3", "E4", "E5"]
     assert {b.corridor_id for b in fleet.with_role("scheduled")} == {"E"}
     assert fleet.with_role("spare") == [
-        Bus("S1", "spare", None, 28, False, frozenset({"E"}), S1_SPOTS)]
+        Bus("S1", "spare", None, 28, 45, True, frozenset({"E"}), S1_SPOTS)]
     assert fleet.with_role("driver") == []
 
 
@@ -103,9 +103,16 @@ def test_r4_every_shipped_bus_has_28_seats():
     assert {b.seats for b in load_fleet().buses} == {28}
 
 
-# R2: no bus has a door counter by default (UTM has none today; scenarios switch it on).
-def test_r2_no_shipped_bus_has_a_door_counter():
-    assert {b.has_door_counter for b in load_fleet().buses} == {False}
+# R2: every bus has a door counter, the spare too (Samy, 23 Dec 2026: required for the full
+# system; the demo runs this way). An assumption: as far as we know UTM has none today.
+def test_r2_every_shipped_bus_has_a_door_counter():
+    assert {b.has_door_counter for b in load_fleet().buses} == {True}
+
+
+# R2: every bus holds 45, seats plus standing room (a placeholder; no bus gives its own number).
+def test_r2_every_shipped_bus_has_a_capacity_of_45():
+    assert SHIPPED["capacity_default"] == 45
+    assert {b.capacity for b in load_fleet().buses} == {45}
 
 
 # R9: control points and peak periods (02's sketch): KDOJ and Cluster T02 on Bus E; peaks
@@ -130,7 +137,7 @@ def test_r6_the_spare_can_reach_every_bus_e_start_from_each_spot():
 # R15: a bus is looked up by its ID; an unknown ID is a KeyError. Every loaded record is frozen.
 def test_r15_a_bus_by_id_and_records_are_frozen():
     fleet = load_fleet()
-    assert fleet.bus("E3") == Bus("E3", "scheduled", "E", 28, False, frozenset(), ())
+    assert fleet.bus("E3") == Bus("E3", "scheduled", "E", 28, 45, True, frozenset(), ())
     with pytest.raises(KeyError):
         fleet.bus("E6")
     for record, field in [(fleet.bus("E1"), "seats"), (fleet.bus("S1").waiting_spots[0], "stop"),
@@ -141,15 +148,14 @@ def test_r15_a_bus_by_id_and_records_are_frozen():
 
 # --- TC141: adding a bus is adding a record ---
 
-# TC141, R15: a new scheduled bus in the file is in the loaded fleet, no code change. There is
-# no Bus Agent yet (Block 3), so "appears" means the loaded fleet lists it. It has no legs in
-# the timetable, so the loader says so.
+# TC141, R15: a new scheduled bus in the file is in the loaded fleet, no code change (its Bus
+# Agent record: test_bus_agent.py). It has no legs in the timetable, so the loader says so.
 def test_tc141_a_new_scheduled_bus_appears(tmp_path):
     data = _data()
     data["buses"].append({"bus_id": "E6", "role": "scheduled", "corridor_id": "E",
                           "has_door_counter": True, "seats": 40})
     fleet = load_fleet(_write(tmp_path, data))
-    assert fleet.buses[-1] == Bus("E6", "scheduled", "E", 40, True, frozenset(), ())
+    assert fleet.buses[-1] == Bus("E6", "scheduled", "E", 40, 45, True, frozenset(), ())
     assert len(fleet.with_role("scheduled")) == 6
     assert fleet.warnings == ("E6 is scheduled on Bus E but has no legs in the timetable",)
 
@@ -254,6 +260,56 @@ def test_r4_a_bad_default_is_reported_per_bus(tmp_path):
     data["buses"][1]["seats"] = 30
     assert _problems(tmp_path, data)[0] == "bus 'E1': seats 0 is not a whole number of at least 1"
     assert not any("'E2'" in p for p in _problems(tmp_path, data))
+
+
+# R2: capacity is a whole number, at least 1, from the bus or the file's default.
+@pytest.mark.parametrize("capacity", [0, -1, True, "45", 45.5, None])
+def test_r2_a_capacity_that_is_not_a_whole_number_is_refused(tmp_path, capacity):
+    data = _data()
+    _bus(data, "E1")["capacity"] = capacity
+    assert _problems(tmp_path, data) == [
+        f"bus 'E1': capacity {capacity!r} is not a whole number of at least 1"]
+
+
+# R2: a bus's own capacity wins over the default; as many as its seats is allowed (nobody may
+# stand), down to 1.
+def test_r2_a_bus_can_have_its_own_capacity(tmp_path):
+    data = _data()
+    _bus(data, "E2")["capacity"] = 60
+    _bus(data, "E3")["capacity"] = 28
+    _bus(data, "S1").update(seats=1, capacity=1)
+    fleet = load_fleet(_write(tmp_path, data))
+    assert [b.capacity for b in fleet.buses] == [45, 60, 28, 45, 45, 1]
+
+
+# R2: a capacity below that bus's own seats is refused, wherever the two numbers come from.
+@pytest.mark.parametrize(("own", "why"), [
+    ({"capacity": 27}, "capacity 27 is below its 28 seats"),
+    ({"seats": 46}, "capacity 45 is below its 46 seats"),
+    ({"seats": 0, "capacity": 45}, "seats 0 is not a whole number of at least 1"),
+    ({"seats": "28", "capacity": 45}, "seats '28' is not a whole number of at least 1")])
+def test_r2_a_capacity_below_the_seats_is_refused(tmp_path, own, why):
+    data = _data()
+    _bus(data, "E1").update(own)
+    assert _problems(tmp_path, data) == [f"bus 'E1': {why}"]
+
+
+# R2: a file with no capacity_default is refused for every bus that relies on it.
+def test_r2_a_missing_capacity_default_is_reported_per_bus(tmp_path):
+    data = _data()
+    del data["capacity_default"]
+    _bus(data, "E1")["capacity"] = 45
+    assert _problems(tmp_path, data) == [f"bus {b!r}: capacity None is not a whole number of at least 1"
+                                         for b in ("E2", "E3", "E4", "E5", "S1")]
+
+
+# R15: a bus ID is letters, digits and hyphens: it goes into trip IDs and message topics.
+@pytest.mark.parametrize("bus_id", ["S 2", "S/2", "S+", "S2\n", "", "Š2", 7])
+def test_r15_a_bus_id_that_is_not_safe_in_a_topic_is_refused(tmp_path, bus_id):
+    data = _data()
+    data["buses"].append({"bus_id": bus_id, "role": "spare", "has_door_counter": True})
+    assert _problems(tmp_path, data) == [
+        f"bus {bus_id!r}: bus_id has something other than letters, digits and hyphens in it"]
 
 
 # R2: has_door_counter is true or false, and must be given.
@@ -553,7 +609,8 @@ def test_r9_bad_control_points_are_refused(tmp_path):
 # R15: peak periods, control points and drive times are optional; without them, a fleet of
 # scheduled buses still loads.
 def test_r15_a_fleet_without_the_optional_tables_loads(tmp_path):
-    data = {"seats_default": 28, "buses": [b for b in _data()["buses"] if b["role"] == "scheduled"]}
+    data = {"seats_default": 28, "capacity_default": 45, "buses": [b for b in _data()["buses"]
+                                                                     if b["role"] == "scheduled"]}
     fleet = load_fleet(_write(tmp_path, data))
     assert (fleet.peak_periods, fleet.control_points, fleet.drive_minutes) == ((), {}, {})
     assert len(fleet.buses) == 5

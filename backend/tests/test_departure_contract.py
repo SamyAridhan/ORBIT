@@ -83,3 +83,9 @@ def test_tc158_facts_carry_their_direction(direction):
     snap = DepartureSnapshot(facts=_facts(direction=direction), waiting_at_departure=0)
     assert snap.facts.direction == direction
     assert snap.to_dict()["direction"] == direction
+
+
+# D1: the driver's answer is an answer, not a piece of text: comparing it with "no" is never true.
+def test_d1_the_drivers_answer_is_not_a_string():
+    assert not any(isinstance(answer, str) for answer in TurnedAway)
+    assert [answer.value for answer in TurnedAway] == ["yes", "no", "not_sure"]

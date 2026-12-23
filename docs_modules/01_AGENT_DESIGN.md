@@ -183,6 +183,8 @@ Own its own state, show the driver what to do, and carry out instructions. It do
 2. GPS from the driver's device
 3. Timetable estimate — shown everywhere as "approximate"
 
+**A timetable estimate never counts as "the bus left"** (Samy, 23 Dec 2026; tracker 3.20). With no live position no departure is recorded, so nobody is removed from the count as boarded. The app says live tracking is off and shows the timetable time.
+
 ### How full is the bus — best source first (R2)
 1. Door counter (APC), where the bus has one
 2. Driver tap: about empty / half / full
@@ -190,9 +192,23 @@ Own its own state, show the driver what to do, and carry out instructions. It do
 
 The source is carried with the number (`load_source`) so the dashboard and reports can show how sure ORBIT is.
 
+**Door counters are required for the full system, optional to start** (Samy, 23 Dec 2026). The fallback below is for the early stage and for a broken counter.
+
+**The fallback without a counter (Samy, 23 Dec 2026; tracker 3.19):**
+1. **One card, one tap** (tracker 3.21). The driver screen shows the stop and time with three buttons: **Has room / Full / Full, left people behind**. On these buses it replaces the separate "turned people away?" question below. "Full" = left full, and unknown whether anyone was left. "Full, left people behind" = left full and "yes".
+   - The card is tied to its stop, time and trip when it is created, so a late tap counts for that stop.
+   - Shown only while stopped at a bus stop, never while moving or at traffic lights. It never covers an instruction.
+   - Missed: it comes back once at the next stop, with a notification sound. Then "don't know": not treated as full, and not recorded as having had room.
+   - Asked only with a reason: peak time at a busy stop, the bus was just full, the app shows a crowd there, or a student says the bus was full.
+   - A wrong tap can be undone for a few seconds (placeholder).
+   - A late answer updates the departure already recorded. It can still lead to a spare unless a later bus with room has passed.
+2. A student who taps "still waiting" is asked **"Was the bus full?"**. If the driver gave no answer, a student's "yes" alerts the manager. It never confirms an overflow or sends a spare by itself.
+3. A door counter that goes silent or gives impossible numbers is treated as broken: ORBIT switches to asking the driver and tells the manager.
+4. "Don't know" is kept and reported as its own answer, per stop, route and time slot, never per driver.
+
 ### "Left full" and "turned people away"
 When a bus leaves a stop, the Bus Agent reports whether it left full:
-- the door counter shows the load at the seat count, or
+- the door counter shows the load at the bus's **capacity: seats plus standing room** (Samy, 23 Dec 2026: students stand until nobody else can get through the door; tracker 3.23), or
 - the driver tapped "full".
 
 Where the bus has a door counter it also reports how many boarded at that stop.
@@ -229,8 +245,8 @@ The Bus Agent receives instructions and shows them on the driver screen:
 
 Rules for every instruction (D2–D4, N6):
 - Delivered only while the bus is stopped. If it is moving, the instruction waits.
-- Never sent to a driver on a break.
-- The driver answers **"OK, going"** or **"Can't"**. No answer within the time limit counts as "Can't" (build-time detail).
+- Never sent to a driver on a break. A break starts when he taps "On break" and ends when he taps "Back" or the bus drives off. Still parked after 30 minutes (a setting), the tablet shows "Still on break?" with no sound; no answer = still on break. The manager sees since when (Samy, 23 Dec 2026; tracker 3.25).
+- The driver answers **"OK, going"** or **"Can't"**. No answer within **1 minute** counts as "Can't" (Samy, 23 Dec 2026; a setting, tracker 3.24). The sound plays at once and again after 30 seconds. The clock starts when the message is on his screen, so never while the bus is moving. A driver who misses one stays free for the next.
 - "Can't" is final for that instruction. The Coordinator tries another spare or tells the manager.
 
 ### States
@@ -252,11 +268,13 @@ position_source: Literal["paj_gps", "driver_device", "timetable"]
 next_stop: str
 load: int | None
 load_source: Literal["door_counter", "driver_tap", "rider_taps"] | None
-left_full: bool               # set when the bus leaves a stop
+left_full: bool | None        # set when the bus leaves a stop; None = "don't know" (tracker 3.19)
 turned_people_away: Literal["yes", "no", "not_sure"] | None   # the driver's answer; None = not asked or no answer
 seats: int                    # 28 placeholder, from fleet data
+capacity: int                 # seats plus standing room; 45 placeholder, from fleet data. "Full" means this
 status: BusStatus
 hold_remaining_s: int
+on_break_since: datetime | None   # set only while ON_BREAK (tracker 3.25)
 scheduled_departure: datetime | None
 current_job_id: str | None    # spare only
 ```
@@ -269,7 +287,7 @@ Every time a bus leaves a stop, these facts exist. Tests on any one agent fake t
 | `departure_id` | Bus Agent | Built in `backend/contracts/departure.py` (`DepartureFacts`, `TurnedAway`, `DepartureSnapshot`). Identifies one trip of one bus. Must also work for a spare's extra trip, which has no timetable slot. Format settled in Block 3; treated as an opaque string until then. |
 | `bus_id`, `corridor_id`, `stop_id`, `departed_at` | Bus Agent | |
 | `direction` | Bus Agent | `outbound` or `return`, from the leg the bus is on (the timetable's words). Added with direction of travel (`02`, 19 Dec 2026): a departure is recorded only in the count for its own direction |
-| `left_full` | Bus Agent | Door counter at the seat count, or the driver tapped "full" |
+| `left_full` | Bus Agent | Door counter at the bus's capacity (seats plus standing room), or the driver tapped "full" |
 | `boarded` | Bus Agent | From the door counter; `None` when the bus has none |
 | `turned_people_away` | Bus Agent | `"yes"` / `"no"` / `"not_sure"` / `None`. `"no"` and unknown (`"not_sure"`, `None`) must stay distinguishable |
 | `waiting_at_departure`, `flagged_at_departure` | Stop Agent | The snapshot taken as the bus leaves |
@@ -308,6 +326,8 @@ def route_overflow(seats_left: int, waiting_in_stop_order: list[tuple[str, int]]
             left[stop_id] = waiting - boarding
     return left
 ```
+The room left is measured against the bus's capacity (seats plus standing room; tracker 3.23). The 28 in this example, and in the test cases that say 28 seats or 28/28, stands for "the bus's capacity".
+
 First version: nobody is assumed to get off before the last pickup stop. Refine with destination data later.
 
 This number is shown on the dashboard and written to the log. **It does not send a bus by itself** — see the trigger.
@@ -318,7 +338,7 @@ ORBIT acts on a **confirmed overflow**:
 
 > a bus has really left full **and** people are really still waiting.
 
-**The bus left full:** the door counter is at the seat count, or the driver tapped "full".
+**The bus left full:** the door counter is at the bus's capacity (seats plus standing room), or the driver tapped "full".
 
 **People are still waiting — three ways to know, none of which depends on anyone's memory:**
 
@@ -564,6 +584,21 @@ requirement in module 14. Wording can be sharpened as each block is built.
 | TC158 | An E2 going home leaves CP full; Aina (outbound) and Ben (going home) both tap "still waiting" | Ben is recorded against that departure; Aina is not | R5 |
 | TC159 | An E2 is on its way home; a student at KLG is going to the Cluster | That bus gives no arrival time for her (`None`): its next KLG visit is going home | R13 |
 | TC160 | An "I'm waiting" signal with no destination, or with a destination that lies ahead on no path of that route from this stop | Counted at the stop as **direction unknown**; never recorded against a departure; never confirms an overflow; no `expected` number (Samy, 19 Dec 2026) | R1, R5 |
+
+### Added 23 Dec 2026 — the fallback without a door counter
+| TC | Input | Expected | Req |
+|---|---|---|---|
+| TC161 | No counter; the bus was full at KDOJ; it stops at KLG | The card for KLG appears. "Full" → left full at KLG. No answer → "don't know", never "had room" | R2, D1 |
+| TC167 | The KLG card is not answered; the driver taps "Full, left people behind" for it at KDSE | Recorded for KLG, not KDSE; the departure already recorded is updated | D1, R5 |
+| TC168 | The bus is moving, or stopped away from a bus stop | No card is shown | D3 |
+| TC169 | The card is ignored at its stop and at the next one | "Don't know"; the card does not come back again | D1 |
+| TC170 | Off-peak, the bus was not full, no crowd in the app | No card is shown | D1 |
+| TC171 | A driver on a break forgets to tap "Back" | The bus drives off → the break ends. Still parked after 30 minutes → a silent "Still on break?"; no answer → still on break | D3 |
+| TC162 | No counter, the driver doesn't answer; a student taps "still waiting" and says the bus was full | Manager alerted; no overflow confirmed; no spare sent | R5, M2 |
+| TC163 | A door counter goes silent, or reports an impossible number | ORBIT switches to the driver's answers; the manager is told | R2 |
+| TC164 | Simulator: no counters, drivers ignore the screen | The report states how many full buses ORBIT missed | R11 |
+| TC165 | 20 departures, 6 of them "don't know" | The report shows the 6 as "don't know", not as "not full" | M8 |
+| TC166 | No GPS from any source; the timetable's 7:30 passes; 5 students waiting | No departure recorded; still 5 waiting; the app says there is no live tracking and gives the timetable time | R3, S2 |
 
 ### What happened to TC01–TC17
 

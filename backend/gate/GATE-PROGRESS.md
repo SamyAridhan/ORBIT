@@ -3,9 +3,9 @@
 Kept per `docs_modules/15_GATE_MASTER_PROMPT.md` Section 6. Updated after every step that matters.
 
 ## Now
-- **Stage:** 4 is done. PR #18 (the report), PR #19 (the gate change) and PR #2 (docs v25) are merged; `main` is at `95272af` (fetch-confirmed 22 Dec 2026). The Stage 4 session has stopped and won't push again.
-- **Task:** the loaders refuse silent mistakes in the data files (Stage 4 decision 8), on `claude/magical-bell-upmopt`.
-- **Exact next action:** Samy reviews and merges the loader pull request. Then Block 3, on Samy's word.
+- **Stage:** 4 is done, and so is the loader task: PR #20 is merged, `main` is at `9df1261` (fetch-confirmed 23 Dec 2026).
+- **Task:** Block 3 task 1, the bus's record and the trip ID, on `claude/b3-bus-record`. The fast gate is green locally on the 2nd try.
+- **Exact next action:** CI, then Samy reviews and merges the pull request. Then Block 3 task 2, on Samy's word.
 
 ## Loader task checklist (22 Dec 2026)
 - [x] Docs v26 in their own commit; only `00`, `02`, `03`, `12`, `15` differ from v25

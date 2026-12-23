@@ -24,7 +24,7 @@
 
 ## Branches (read before touching git)
 
-- **`main` is the truth** (`github.com/SamyAridhan/ORBIT`). It is at **`a82beec`**, Samy's merge of PR #17 (Block 2 task 7, `demand/`), confirmed by Chatty's fetch on 22 Dec 2026; before it `3f98d2b` (PR #16, direction of travel). Before that it was at `94accfc`, Samy's merge of PR #15 (the gate change: UTF-8 mode and the narrower mutation rule), confirmed by Chatty's fetch on 19 Dec 2026. Before that it was at `8d0521e` (PR #13, Block 2 task 6, the fleet file), and before that `1c60ffb` (PR #12, the timetable from the official sheets). Earlier it was at **`192da07`** — Samy's merge of PR #5 (the Stage 2 report, `claude/funny-knuth-w6dibj`, now gone), confirmed by Chatty's fetch on 17 Dec 2026; before it `122a2de` (PR #10, the gate speed fix) and `9a53e68` (PR #9, Block 2 task 5); before that `92cb22c` (PR #8, task 4) and `b4a5e8e` (PR #7, task 3). Before that, `fe961c8` — his merge of PR #6 (Block 2 task 2) on 15 Dec 2026. Before that, `816ecc6` — his merge of PR #1 on 8 Dec 2026, parents `3a59c73` (Block 1) and `abc496c` (the gate, Stages 0–2, and Block 2 task 1). Both confirmed on origin by Chatty's fetch.
+- **`main` is the truth** (`github.com/SamyAridhan/ORBIT`). It is at **`9df1261`**, Samy's merge of PR #20 (the loader task, docs v26), confirmed by Chatty's fetch on 23 Dec 2026. Before that it was at `95272af`, Samy's merge of PR #2 (docs v25), after PR #18 (`c539e57`) and PR #19 (`553d1dd`, Stage 4), confirmed by Chatty's fetch on 22 Dec 2026. Before that it was at `a82beec` (PR #17, Block 2 task 7, `demand/`); before it `3f98d2b` (PR #16, direction of travel). Before that it was at `94accfc`, Samy's merge of PR #15 (the gate change: UTF-8 mode and the narrower mutation rule), confirmed by Chatty's fetch on 19 Dec 2026. Before that it was at `8d0521e` (PR #13, Block 2 task 6, the fleet file), and before that `1c60ffb` (PR #12, the timetable from the official sheets). Earlier it was at **`192da07`** — Samy's merge of PR #5 (the Stage 2 report, `claude/funny-knuth-w6dibj`, now gone), confirmed by Chatty's fetch on 17 Dec 2026; before it `122a2de` (PR #10, the gate speed fix) and `9a53e68` (PR #9, Block 2 task 5); before that `92cb22c` (PR #8, task 4) and `b4a5e8e` (PR #7, task 3). Before that, `fe961c8` — his merge of PR #6 (Block 2 task 2) on 15 Dec 2026. Before that, `816ecc6` — his merge of PR #1 on 8 Dec 2026, parents `3a59c73` (Block 1) and `abc496c` (the gate, Stages 0–2, and Block 2 task 1). Both confirmed on origin by Chatty's fetch.
 - **Since 8 Dec 2026, one branch per task** (module 13 §2): a new branch from `origin/main`, the gate's `fast` check green, a pull request, **Samy merges** (merge commits only). A task's box is ticked when its merge commit is on `origin/main`.
 - `main` is protected by a ruleset (`15` Section 0): no direct pushes, the `fast` check required and up to date, no force pushes or deletion; Samy can bypass on a pull request.
 - **GitHub deletes a task branch automatically when its pull request is merged** (Samy turned on "Automatically delete head branches", 15 Dec 2026). Nothing is lost: the merge commit keeps every commit on `main`, and the PR page can restore the branch. Never push to a branch after its pull request is merged — start the next task from `origin/main`.
@@ -50,8 +50,8 @@
 | ★ Whole-system design review | **Done** (17 Oct – 11 Nov 2026). Design locked; modules updated 13 Nov |
 | 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (confirmed). Testing Session confirmed |
 | ★ Quality gate (Stages 0–2) | **Done** (3–8 Dec 2026). The gate runs in CI on every pull request and `main` is protected. From now on every task goes through it (Stage 3) |
-| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | **All build tasks on `main`** (`a82beec`, 22 Dec). Testing Session and gate Stage 4 done (PRs #18 and #19, waiting for Samy's merge). Left: the loader task, then Block 3 |
-| 3 — Bus Agent: state, sources, driver answers | Not started |
+| 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | **All build tasks on `main`** (`a82beec`, 22 Dec). **Closed** (23 Dec, `9df1261`): Testing Session, gate Stage 4 and the loader task all merged |
+| 3 — Bus Agent: state, sources, driver answers | **In progress.** Samy's decisions are made (23 Dec); task 1's brief is written |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
 | 5 — MQTT integration and fallback to the timetable | Not started |
 | 6 — API and WebSocket | Not started |
@@ -178,8 +178,9 @@ Data foundations. Small, and safe to do before anything else changes.
 - [x] Delete `update_edge_weights()` and its test in the same commit that switches `get_eta` to `base_time` — one number per edge (Coddy's call, agreed). *Done in `f469013` (PR #6, merged as `fe961c8`).*
 - [x] **Task 1 — the route map moved out of `simulation/`:** `backend/route_map/campus_graph.py` (`git mv`, history kept), with the "interchange node is a routing word" note in its docstring. New guard test `tests/test_layout.py`: `agents/`, `contracts/` and `route_map/` never import from `simulation/`. 217 tests. *`f46e9e7` — confirmed on origin.*
 - [x] `backend/demand/` — ORBIT's own schedule model for the `expected` number, separate from the simulator's crowd generator. *Brief sent 20 Dec (`CHATTY_TASK_B2_T7_DEMAND.md`, new Coddy session). Per `(stop, route, direction)`; `None` at CP / Jalan Amal, for direction unknown, and where nobody boards (T08 going outbound); class-schedule pattern and numbers in `config/` as Samy's placeholders; one function as the only way in, so ORBIT's history can replace the pattern later. `demand/` joins `gate.toml` (red on integrity by design; Samy bypasses). Questions Coddy brings back: what `expected` is during no-service times, and whether to wire it into the Stop Agent now or in Block 5 (Chatty leans Block 5). Last task of Block 2; then the Block 2 Testing Session and Stage 4 (incl. removing E-13).* *Built: `e43a098` (gate file), `a47c4af`, `d876832` on `claude/practical-cray-ofttpo`, **PR #17** — confirmed on origin by Chatty's fetch (22 Dec). `config/class_schedule.json` + `demand/schedule_model.py`; `ScheduleModel.expected(stop, route, direction, at)`; `produces_expected` moved here from the Stop Agent (one copy). On Chatty's checkout: 618 tests; the fast gate against the gate-change commit is **green** (1332 killed, 0 new survivors, 15 approved; `schedule_model.py` 224; 21.8 min on 2 cores). CI full gate 16.14 min, every check green except integrity, by design (Coddy reports). **Round 2 sent (`CHATTY_REPLY_B2_T7_R2.md`): Friday gets its own lecture slots.** Samy, 22 Dec: on Friday there is normally nothing between about 12:00 and 15:00 (Friday prayers), so Friday = 08–11 and 15–17, placeholders (sources in `02`). **Samy, 22 Dec: wire `expected` into the Stop Agent in Block 5.** Not ruled yet: `expected` in no-service times; it stays as Coddy built it (the pattern decides), which with Friday's own slots flags the same counts as 0 would. **For Stage 4:** a new test file now reaches five gated files through imports, so ordinary tasks may also run long; look at the gate time again.* *Round 2: `3515912` + `038d141` — confirmed on origin by Chatty's fetch (22 Dec). `lecture_slots` is a list of `{days, at}` entries; Friday 08–11 and 15–17; a lecture day with no list, an empty list, two lists, or a list for a non-lecture day is refused. On Chatty's checkout: 633 tests; the Friday numbers are right (13:45 at KDOJ 3, 14:45 18; nothing above 3 inside 12:40–14:00); the fast gate against the gate-change commit is **green** (1356 killed, 0 new survivors, 15 approved; `schedule_model.py` 248; 20.7 min on 2 cores). Coddy reports: local 12.92 min; CI full gate 13.09 min, red on integrity only, by design. **Merged by Samy with his bypass as `a82beec` (22 Dec) — confirmed on `origin/main` by Chatty's fetch.***
-- [x] **Close Block 2: Testing Session + gate Stage 4.** Part 1 (brief sent 22 Dec, `CHATTY_TASK_B2_CLOSE.md`, new Coddy session): full gate on `main`; test cases against tests; proposed baseline; exclusions review (E-13 out, E-14 tested, E-HINT re-checked); gate-time options measured; log summary. Coddy stops, **Samy decides**, then part 2 (same session) is the gate PR. *Gate time, Chatty measured 22 Dec: `test_stop_agent.py` takes 5.5 s of the 6.6 s suite; and since PR #17 the Stop Agent imports `demand/`, so a change to its tests mutates every gated file except `fleet.py`.* *Part 1: **PR #18** (`3e99f3b`), report `gate/stage4/REPORT.md`. **Samy approved all nine recommendations (22 Dec).** Part 2: **PR #19** (`b410fd6`, `9fe1415`, `d53ea52`, `9f9c948`, `7c05b4b` on `claude/b2-close-gate`, built on PR #18): the `expected` rule on its own (`demand/expected_rule.py`), a test for E-14 and an R13 property with a direction, exclusions E-13 and E-14 removed, a new baseline, a faster mutation run, new random examples on CI (`15`). **Chatty ran the new full gate on a fresh 2-core checkout (22 Dec): 1538 killed, 0 new survivors, the same per file as Coddy; integrity red by design; 17.0 min.** CI full gate 13.75, then 10.13 min (Coddy reports). Both PRs wait for Samy's merge, #19 with his bypass.*
-- [ ] **Loaders: no silent mistakes** (decision 8, before Block 3; `CHATTY_TASK_LOADERS.md`, new Coddy session). Refused, with every problem listed: a misspelt name in the timetable or `routes.json`; a travel time that isn't a whole number above 0; a name listed twice in any data file; a segment listed twice; a run with no times. *Left for later: wrong value types that already stop with a plain Python error (loud, so nothing wrong is used), and the small items in `gate/stage4/REPORT.md` 2.4.*
+- [x] **Close Block 2: Testing Session + gate Stage 4.** Part 1 (brief sent 22 Dec, `CHATTY_TASK_B2_CLOSE.md`, new Coddy session): full gate on `main`; test cases against tests; proposed baseline; exclusions review (E-13 out, E-14 tested, E-HINT re-checked); gate-time options measured; log summary. Coddy stops, **Samy decides**, then part 2 (same session) is the gate PR. *Gate time, Chatty measured 22 Dec: `test_stop_agent.py` takes 5.5 s of the 6.6 s suite; and since PR #17 the Stop Agent imports `demand/`, so a change to its tests mutates every gated file except `fleet.py`.* *Part 1: **PR #18** (`3e99f3b`), report `gate/stage4/REPORT.md`. **Samy approved all nine recommendations (22 Dec).** Part 2: **PR #19** (`b410fd6`, `9fe1415`, `d53ea52`, `9f9c948`, `7c05b4b` on `claude/b2-close-gate`, built on PR #18): the `expected` rule on its own (`demand/expected_rule.py`), a test for E-14 and an R13 property with a direction, exclusions E-13 and E-14 removed, a new baseline, a faster mutation run, new random examples on CI (`15`). **Chatty ran the new full gate on a fresh 2-core checkout (22 Dec): 1538 killed, 0 new survivors, the same per file as Coddy; integrity red by design; 17.0 min.** CI full gate 13.75, then 10.13 min (Coddy reports). **Merged by Samy (22 Dec): PR #18 as `c539e57`, PR #19 with his bypass as `553d1dd`, and PR #2 (docs v25) as `95272af` — all confirmed on `origin/main` by Chatty's fetch; 635 tests pass there.***
+- [x] **Loaders: no silent mistakes** (decision 8, before Block 3; `CHATTY_TASK_LOADERS.md`, new Coddy session). Refused, with every problem listed: a misspelt name in the timetable or `routes.json`; a travel time that isn't a whole number above 0; a name listed twice in any data file; a segment listed twice; a run with no times. *Left for later: wrong value types that already stop with a plain Python error (loud, so nothing wrong is used), and the small items in `gate/stage4/REPORT.md` 2.4.* *The Stage 4 session started this by itself: `42ada01` on `claude/busy-babbage-jz12k4` (PR #18's branch, already merged). Chatty tried it: sound, about half the brief. The new session cherry-picks it onto its own branch; Samy deletes the old branch once the pull request is merged.* *Built: `a2c6c87` (docs v26), `1ed9d0e`, `86ba8ae`, `f335fa5`, `55d3caf` on `claude/magical-bell-upmopt`, **PR #20** — confirmed on origin by Chatty's fetch (23 Dec). One checked reader for `routes.json` (`load_routes`), and shared checks in `route_map/data_file.py`. On Chatty's checkout: 719 tests; all 21 of Chatty's broken files are refused, each line naming the file and the place; everything the loaders return is identical to `main`; the fast gate is **green**, integrity included (1230 killed, 0 new survivors; 12.4 min on 2 cores). CI fast **6.99 min** (Coddy reports), the first ordinary pull request on the new gate. **Merged by Samy as `9df1261` (23 Dec) — confirmed on `origin/main` by Chatty's fetch. Block 2 is closed.** For the next pull request: PR #20's CI row in `GATE-LOG.md` (run `51106048876`, `55d3caf`, 6.99 min, green).*
+- [ ] **An empty list of days in the timetable loads silently** (Coddy, 22 Dec; Samy: "leave for later"). In the no-service window it removes the Friday rule; in `service_days` it drops every trip that uses that set (Monday: 90 trips to 10). Refuse it the next time a task touches `timetable.py`; at the latest before anyone but Samy edits these files
 
 **Testing Session:** the gate's full run at block end (from 3 Dec 2026); plus the property test "ETA to a stop never depends on that stop's queue".
 
@@ -200,13 +201,22 @@ Data foundations. Small, and safe to do before anything else changes.
 - [ ] A departure's `direction` comes from the leg the bus is on. **At T08 a bus is turning** (Samy, 19 Dec: it picks up there going home): a bus leaving T08 is going home, `return`, even though its outbound leg ended there. The same applies at K9/10 on weekends (Chatty, 19 Dec)
 - [ ] A guard that a bus's stretches belong to its own path: weekend stretches with a weekday path give a wrong arrival time or an `IndexError` today (Coddy, Stage 4)
 - [ ] Publish the departure facts in the shape of `01`'s contract (`left_full`, `boarded`, `turned_people_away`, `departed_at`)
+- [ ] Breaks: start, end (tapped, or the bus drives off), the silent 30-minute question (tracker 3.25) — TC171
 - [ ] Instruction handling: deliver only while stopped; never to a driver on a break; "OK, going" / "Can't"; no answer = "Can't" — TC127, TC128, TC129
 - [ ] Manager controls are timing-only; a route change is rejected and logged — TC133
 - [ ] `TurnedAway` (`contracts/departure.py`) becomes a plain `Enum` like `SignalStatus` / `SignalType` when the Bus Agent starts producing `DepartureFacts`; re-run mutation on `contracts/departure.py`. Its `str` mixin was copied from the old pattern in Task 6, not chosen (Coddy, 7 Dec)
 
+- [ ] Fleet file: `has_door_counter` becomes true on every bus, notes updated (Samy, 23 Dec 2026: counters required for the full system, optional to start; tracker 3.19)
+- [ ] Fallback without a counter (`01`, Samy 23 Dec): the one-tap card (tracker 3.21): tied to its stop and trip, shown once more at the next stop, asked only with a reason — TC167–TC170; "don't know" kept apart from "had room" (today `left_full` is only true / false, so the contract needs a way to say unknown) — TC161
+- [ ] Fleet file: `capacity` (seats plus standing room, placeholder 45) beside `seats`; "full" uses capacity (tracker 3.23). The docstring in `contracts/departure.py` still says "seat count"
+- [ ] No live position → no departure is ever recorded from the timetable (Samy, 23 Dec; tracker 3.20) — TC166
+- [ ] Broken door counter noticed (silent, or impossible numbers) → ask the driver, tell the manager — TC163
+- [ ] Stop locations: the backend has no coordinates for any stop, so GPS can't be matched to a stop. Needs a stops file, placeholder coordinates (Chatty, 23 Dec)
+- [ ] Late driver answers: `record_departure` ignores a second message with the same `departure_id`, so a "Yes" that arrives after the bus has left is lost (Chatty ran it on `9df1261`, 23 Dec)
+
 **Testing Session:** coverage; Hypothesis on the source-priority rules; mutation run.
 
-**Status:** —
+**Status (23 Dec 2026):** all of Block 3's open decisions are made. Task 1's brief is written (`CHATTY_TASK_B3_T1_BUS_RECORD.md`, new Coddy session, with docs v27): the bus record, the trip ID, `capacity` and `has_door_counter` in the fleet file, `TurnedAway` as a plain enum. Decided: door counters, and the four-part fallback (tracker 3.19); no GPS means no assumed departures (3.20); the driver's one-tap card, including late answers (3.21); a fixed tablet in every bus (3.22); "full" means seats plus standing room (3.23); a driver has 1 minute to answer (3.24); breaks (3.25). Chatty's task order: (1) bus record and trip ID; (2) position from GPS; (3) timetable estimate; (4) load; (5) "bus left" report; (6) the driver's question; (7) instructions; (8) manager controls; (9) Testing Session.
 
 ---
 
@@ -223,6 +233,7 @@ Data foundations. Small, and safe to do before anything else changes.
 - [ ] Each overflow recorded once — TC118 (detection part)
 - [ ] Rollout stage `observe`: log `SHADOW_WOULD_SEND` with the case it would have chosen; send nothing — TC124
 - [ ] Rollout stage `alert`: alert the manager; send nothing to drivers
+- [ ] A student says the bus was full and the driver gave no answer → alert the manager only — TC162
 - [ ] Outside service hours → nothing — TC126
 
 **Testing Session:** coverage; Hypothesis on `route_overflow` (people in = people boarded + people left; nobody boards a full bus); mutation run — this is the densest rule logic so far.
@@ -275,6 +286,7 @@ Endpoints per `03_DASHBOARD_AND_INTEGRATION.md`.
 - [ ] Sim clock (`TICK_SECONDS`, `SPEED_MULTIPLIER`)
 - [ ] Scenario library: normal weekday; first week of semester; exam week; big event; heavy rain; Friday gap, weekend, public holiday; a messy day (breakdown, jam on one route)
 - [ ] Plays the observation months for the FYP (shadow mode over many simulated days)
+- [ ] Worst-case run: no door counters, drivers ignore the screen; report how many full buses ORBIT missed — TC164
 
 **Testing Session:** coverage; check that no injector-specific branch has leaked into agent code.
 
@@ -289,6 +301,7 @@ Endpoints per `03_DASHBOARD_AND_INTEGRATION.md`.
 - [ ] App share learned per stop (app users boarded ÷ door-counter boardings) — R12
 - [ ] Suggested trips per hour with the working shown (riders per hour ÷ seats) — TC138
 - [ ] Where the spare should wait at peak
+- [ ] "Don't know" shown as its own number in every report, per stop, route and time slot, never per driver — TC165
 - [ ] Observation report: "would have sent a spare N times; M were real" — TC140
 - [ ] Export weekly and per semester
 
@@ -357,6 +370,7 @@ Replaces the old "prototype reconciliation" block. The prototypes in the repo st
 - [ ] Arrival time, how full the bus is, "approximate" label
 - [ ] "Did you get on?" prompt on app open after the bus passed
 - [ ] Extra-bus and holding notices; rider "how full" tap
+- [ ] "Was the bus full?" after a "still waiting" tap; the driver's one-tap card, with a sound and undo
 - [ ] Driver mode: load taps, the "turned people away?" question when the bus is full, instruction screen with sound, "OK, going" / "Can't"
 - [ ] Remove the compression demo. Searching for the word "compression" finds nothing in `src/` or `dashboard/` — search for the symptom: the hardcoded "14 min → 7 min" numbers and the scripted sequence that produces them
 - [ ] The UI redesign itself is a design task to do with Samy first
@@ -387,11 +401,12 @@ Replaces the old "prototype reconciliation" block. The prototypes in the repo st
 |---|---|
 | TC101, TC102, TC103, TC105, TC107, TC108, TC109, TC110, TC142, TC143, TC150, TC151, TC152, TC153, TC154, TC156 | 1 |
 | TC136, TC137, TC141 | 2 |
-| TC127, TC128, TC129, TC130, TC133, TC134, TC146 | 3 |
-| TC106, TC111, TC113, TC114, TC124, TC126, TC144, TC145, TC147, TC148, TC153, TC155 | 4 |
+| TC127, TC128, TC129, TC130, TC133, TC134, TC146, TC161, TC163, TC166, TC167, TC168, TC169, TC170, TC171 | 3 |
+| TC106, TC111, TC113, TC114, TC124, TC126, TC144, TC145, TC147, TC148, TC153, TC155, TC162 | 4 |
 | TC135 | 5 |
 | TC104, TC139 | 6 |
-| TC138, TC140 | 8 |
+| TC164 | 7 |
+| TC138, TC140, TC165 | 8 |
 | TC112, TC115, TC116, TC117, TC118, TC119, TC120, TC121, TC122, TC123, TC125 | 9 |
 | TC131, TC132, TC149 | 10 |
 

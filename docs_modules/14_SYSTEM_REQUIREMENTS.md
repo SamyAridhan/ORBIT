@@ -43,7 +43,7 @@
 
 ## For drivers
 
-- **D1** Tap how full the bus is (about empty / half / full). When the bus is full, be asked one question — "Did you have to turn people away?" Yes / No / Not sure. The driver is asked, never expected to remember.
+- **D1** Tap how full the bus is (about empty / half / full). When the bus is full, be asked one question — "Did you have to turn people away?" Yes / No / Not sure. On a bus without a working door counter, one card asks both at once: Has room / Full / Full, left people behind (Samy, 23 Dec 2026). The driver is asked, never expected to remember.
 - **D2** Get an instruction as one big message with a sound, and answer "OK, going" or "Can't".
 - **D3** Only get instructions while the bus is stopped. Never during a break.
 - **D4** "Can't" is always respected. ORBIT tries another spare or tells the manager.
@@ -104,10 +104,10 @@ These are stated deployment assumptions. In the demo the simulator plays them.
 |---|---|
 | A shared pool of spare buses (existing supplementary buses re-designated), waiting near the busiest spots at peak | Simulator, from a fleet data file |
 | Any driver can drive any route; standby time is separate from breaks | Simulator |
-| Door counters on buses, or drivers tapping how full and answering the "turned people away?" question | Injector |
-| A screen in the bus for the driver (a phone or tablet running the web app) | Driver mode of the PWA |
+| A door counter on every bus: required for the full system, optional to start (Samy, 23 Dec 2026). The fallback is drivers tapping how full. Drivers also answer the "turned people away?" question | Injector |
+| A tablet fixed in every bus for the driver, locked to ORBIT: required for the full system (Samy, 23 Dec 2026) | Driver mode of the PWA, in a browser |
 | Bus positions from PAJ's GPS, or from the driver's device | Injector |
-| 28 seats per bus | Config value (placeholder) |
+| 28 seats per bus; full at seats plus standing room, 45 (Samy, 23 Dec 2026: "full" means nobody else fits) | Config values (placeholders) |
 
 What ORBIT builds: the three agents, the backend, the student app, the driver mode, the dashboard, the reports, and the simulator.
 
