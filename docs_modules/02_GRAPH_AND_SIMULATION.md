@@ -174,9 +174,10 @@ Adding a bus is adding a record. Changing the timetable for a new semester is sw
 ```json
 {
   "seats_default": 28,
+  "capacity_default": 45,
   "buses": [
     {"bus_id": "E1", "role": "scheduled", "corridor_id": "E", "has_door_counter": true},
-    {"bus_id": "S1", "role": "spare", "has_door_counter": false,
+    {"bus_id": "S1", "role": "spare", "has_door_counter": true,
      "waiting_spots": [{"period": "morning_peak", "stop": "kdoj"},
                        {"period": "evening_peak", "stop": "cluster_t02"}]}
   ],

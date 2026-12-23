@@ -108,7 +108,8 @@ Published on `stops/{corridor_id}/{stop_id}/state`. **One state per direction** 
     "bus_id": "E4", "role": "scheduled", "corridor_id": "E", "path_variant": "via_jalan_amal",
     "position": "kdse", "position_source": "driver_device", "next_stop": "cp",
     "load": 45, "seats": 28, "capacity": 45, "load_source": "door_counter", "left_full": true,
-    "status": "COMMUTING", "hold_remaining_s": 0,
+    "status": "COMMUTING", "hold_remaining_s": 0, "on_break_since": null,
+    "direction": "outbound", "last_heard_at": "2026-11-16T07:29:50+08:00",
     "scheduled_departure": "07:30:00"
   }
 }

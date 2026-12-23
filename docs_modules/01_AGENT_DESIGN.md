@@ -263,9 +263,12 @@ bus_id: str
 role: Literal["scheduled", "spare"]
 corridor_id: str | None       # None for a spare on standby
 path_variant: str | None      # e.g. Bus E "via_n24" or "via_jalan_amal"
-position: str                 # last stop passed
-position_source: Literal["paj_gps", "driver_device", "timetable"]
-next_stop: str
+position: str | None          # last stop passed; None = don't know
+position_source: Literal["paj_gps", "driver_device", "timetable"] | None
+next_stop: str | None
+direction: Literal["outbound", "return"] | None   # to add in Block 3 task 2 (Coddy, 23 Dec)
+path_index: int | None        # its place on its path: most stops are passed twice per cycle. Task 2
+last_heard_at: datetime | None    # when ORBIT last heard from the bus. Task 2, see below
 load: int | None
 load_source: Literal["door_counter", "driver_tap", "rider_taps"] | None
 left_full: bool | None        # set when the bus leaves a stop; None = "don't know" (tracker 3.19)
@@ -279,12 +282,14 @@ scheduled_departure: datetime | None
 current_job_id: str | None    # spare only
 ```
 
+**What the bus is doing, and whether ORBIT can hear it, are two facts** (found by Coddy, 23 Dec 2026). With `OFFLINE` as a status, a tablet that goes quiet during a break would wipe out "on a break". Chatty's suggestion for task 2: `status` keeps what the bus was last known to be doing, and `last_heard_at` says how old that is; "offline" is worked out from it. A bus never heard from has neither, and a bus ORBIT can't hear is never offered a job.
+
 ### Departure facts — the contract between the three agents
 Every time a bus leaves a stop, these facts exist. Tests on any one agent fake the others' parts with this shape, so all three are built to it.
 
 | Fact | Owner | Notes |
 |---|---|---|
-| `departure_id` | Bus Agent | Built in `backend/contracts/departure.py` (`DepartureFacts`, `TurnedAway`, `DepartureSnapshot`). Identifies one trip of one bus. Must also work for a spare's extra trip, which has no timetable slot. Format settled in Block 3; treated as an opaque string until then. |
+| `departure_id` | Bus Agent | Built in `backend/contracts/departure.py` (`DepartureFacts`, `TurnedAway`, `DepartureSnapshot`). Identifies one trip of one bus. Must also work for a spare's extra trip, which has no timetable slot. Format (Block 3 task 1, `make_departure_id`): `E1-20261223-0730-return`, and `S1-20261223-0732-outbound-extra` for a spare's extra trip. Built from the **scheduled** time on the campus clock, never the actual one; the same at every stop of the trip. An extra trip uses its instruction's `depart_at`, which must be a whole minute. Opaque to everyone else. |
 | `bus_id`, `corridor_id`, `stop_id`, `departed_at` | Bus Agent | |
 | `direction` | Bus Agent | `outbound` or `return`, from the leg the bus is on (the timetable's words). Added with direction of travel (`02`, 19 Dec 2026): a departure is recorded only in the count for its own direction |
 | `left_full` | Bus Agent | Door counter at the bus's capacity (seats plus standing room), or the driver tapped "full" |
@@ -599,6 +604,16 @@ requirement in module 14. Wording can be sharpened as each block is built.
 | TC164 | Simulator: no counters, drivers ignore the screen | The report states how many full buses ORBIT missed | R11 |
 | TC165 | 20 departures, 6 of them "don't know" | The report shows the 6 as "don't know", not as "not full" | M8 |
 | TC166 | No GPS from any source; the timetable's 7:30 passes; 5 students waiting | No departure recorded; still 5 waiting; the app says there is no live tracking and gives the timetable time | R3, S2 |
+
+### Added 23 Dec 2026 — where the bus is, from GPS (Block 3 task 2; written by Chatty)
+| TC | Input | Expected | Req |
+|---|---|---|---|
+| TC172 | The PAJ position is 2 minutes old, the driver's device 10 seconds old; then both are 2 minutes old | The driver's device is used; then no live position | R3 |
+| TC173 | A bus is halfway from KDSE to CP (6 min) | CP is 3 min away; KDSE is no longer "0 min away" | R13 |
+| TC174 | A bus at KDSE going to the Cluster; GPS noise makes one reading land at KLG | Still going to the Cluster; one odd reading never turns a bus round | R3 |
+| TC175 | ORBIT restarts and first hears a bus at KTC; its next stop is N24 | At KTC: the stop is known, the direction is not, and no arrival times are given. At N24: going home | R3, R13 |
+| TC176 | A driver is on a break and his tablet goes quiet | Still on a break, and shown as not heard from | D3 |
+| TC177 | A bus reaches T08; later it reaches KDOJ at the end of its cycle | At T08 its direction is `return`; at KDOJ it is `outbound` again | S2, R13 |
 
 ### What happened to TC01–TC17
 
