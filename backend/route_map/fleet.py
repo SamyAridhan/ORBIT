@@ -2,8 +2,9 @@
 
 The fleet is data, not code (module 02, "Data files"): ``config/fleet.json``. Adding a bus is
 adding a record there (TC141). Every bus has a ``bus_id``, a ``role`` (``scheduled`` or
-``spare``), its seats (``seats_default`` unless it gives its own ``seats``) and
-``has_door_counter``. A scheduled bus runs one route (``corridor_id``); the timetable file says
+``spare``), its seats (``seats_default`` unless it gives its own ``seats``), its capacity, seats
+plus standing room (``capacity_default`` unless it gives its own ``capacity``; "full" means this,
+Samy, 23 Dec 2026) and ``has_door_counter``. A scheduled bus runs one route (``corridor_id``); the timetable file says
 when. A spare runs no timetable and belongs to no route (module 01): it serves every route in
 the routes file, unless its ``serves`` lists the routes it is limited to (Samy, 18 Dec 2026). It
 has a waiting spot per named peak period. The file also holds the peak periods, the control points per route and the drive time
@@ -16,8 +17,10 @@ data that is only **missing or a guess** loads, and ``Fleet.warnings`` says so.
 Refused: an unknown or misspelt section of the file (keys starting with ``_`` are for people),
 or a file with no ``buses``; a name listed twice in one place (reported on its own, before the
 rest is checked); an unknown or missing field in a bus record, a peak period or a
-waiting spot; an unknown role, route, stop or peak period; a duplicate ``bus_id``; seats that
-are not a whole number of at least 1; ``has_door_counter`` that is not true or false; a
+waiting spot; an unknown role, route, stop or peak period; a duplicate ``bus_id``, or one
+with anything but letters, digits and hyphens in it; seats that
+are not a whole number of at least 1; a capacity that is not a whole number or is below that
+bus's seats; ``has_door_counter`` that is not true or false; a
 negative drive time; a scheduled bus with spare fields or a spare with a ``corridor_id``; a
 spare whose ``serves`` is empty or that has two spots for one period; a bus in the timetable that is not
 a scheduled bus of the fleet on the same route (a spare has no legs).
@@ -37,7 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from route_map.campus_graph import ROUTES_FILE, load_paths, load_routes
-from route_map.data_file import missing_names, read_data_file, whole
+from route_map.data_file import bus_id_ok, missing_names, read_data_file, whole
 from route_map.timetable import (
     TIMETABLE_FILE,
     WEEK,
@@ -53,12 +56,12 @@ FLEET_FILE: Path = Path(__file__).resolve().parent.parent / "config" / "fleet.js
 #: What a bus can be: on the timetable, or in the spare pool.
 ROLES: tuple[str, ...] = ("scheduled", "spare")
 
-_BUS_FIELDS = frozenset({"bus_id", "role", "corridor_id", "seats", "has_door_counter",
+_BUS_FIELDS = frozenset({"bus_id", "role", "corridor_id", "seats", "capacity", "has_door_counter",
                          "serves", "waiting_spots", "note"})
 #: The sections a fleet file may have; ``buses`` must be there. A key starting with ``_``
 #: (``_about``) is for people, as in the routes file.
-_SECTIONS: tuple[str, ...] = ("seats_default", "buses", "peak_periods", "control_points",
-                              "drive_minutes", "notes")
+_SECTIONS: tuple[str, ...] = ("seats_default", "capacity_default", "buses", "peak_periods",
+                              "control_points", "drive_minutes", "notes")
 _PEAK_FIELDS: tuple[str, ...] = ("days", "from", "to", "note")
 _SPOT_FIELDS: tuple[str, ...] = ("period", "stop")
 
@@ -90,12 +93,14 @@ class PeakPeriod:
 class Bus:
     """One bus. ``corridor_id`` is the route a scheduled bus runs (``None`` for a spare);
     ``serves`` and ``waiting_spots`` are a spare's (empty for a scheduled bus). A spare's
-    ``serves`` is every route in the routes file unless its record limits it."""
+    ``serves`` is every route in the routes file unless its record limits it. ``capacity`` is
+    seats plus standing room: the bus is full when it is reached."""
 
     bus_id: str
     role: str
     corridor_id: str | None
     seats: int
+    capacity: int
     has_door_counter: bool
     serves: frozenset[str]
     waiting_spots: tuple[WaitingSpot, ...]
@@ -196,12 +201,19 @@ _ROLE_FIELDS = {"scheduled": _scheduled_fields, "spare": _spare_fields}
 
 
 def _bus_problems(entry: dict, routes: dict[str, frozenset[str]], stops: frozenset[str],
-                  peaks: dict[str, PeakPeriod], seats: object) -> list[str]:
+                  peaks: dict[str, PeakPeriod], seats: object,
+                  capacity: object) -> list[str]:
     """What is wrong with one bus record; empty if nothing is."""
     found = [f"{f!r} is not a bus field" for f in sorted(set(entry) - _BUS_FIELDS)]
     found += missing_names(entry, ("bus_id",))
+    if "bus_id" in entry and not bus_id_ok(entry["bus_id"]):
+        found.append("bus_id has something other than letters, digits and hyphens in it")
     if not whole(seats, 1):
         found.append(f"seats {seats!r} is not a whole number of at least 1")
+    if not whole(capacity, 1):
+        found.append(f"capacity {capacity!r} is not a whole number of at least 1")
+    elif whole(seats, 1) and capacity < seats:
+        found.append(f"capacity {capacity} is below its {seats} seats")
     if not isinstance(entry.get("has_door_counter"), bool):
         found.append("has_door_counter is not true or false")
     role = entry.get("role")
@@ -217,7 +229,8 @@ def _buses(data: dict, entries: list[dict], routes: dict[str, frozenset[str]],
     buses = []
     for entry in entries:
         seats = entry.get("seats", data.get("seats_default"))
-        found = _bus_problems(entry, routes, stops, peaks, seats)
+        capacity = entry.get("capacity", data.get("capacity_default"))
+        found = _bus_problems(entry, routes, stops, peaks, seats, capacity)
         problems += [f"bus {entry.get('bus_id')!r}: {why}" for why in found]
         if not found:
             spots = tuple(WaitingSpot(s["period"], s["stop"]) for s in entry.get("waiting_spots", []))
@@ -225,7 +238,7 @@ def _buses(data: dict, entries: list[dict], routes: dict[str, frozenset[str]],
             # can't have the field: refused above).
             serves = frozenset(entry.get("serves", {"spare": routes, "scheduled": ()}[entry["role"]]))
             buses.append(Bus(entry["bus_id"], entry["role"], entry.get("corridor_id"), seats,
-                             entry["has_door_counter"], serves, spots))
+                             capacity, entry["has_door_counter"], serves, spots))
     seen: set[object] = set()
     for entry in entries:
         if entry.get("bus_id") in seen:

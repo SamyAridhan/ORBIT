@@ -11,14 +11,56 @@ reads the snapshot (Block 4). No agent owns this module, and it is never in
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any
 
 from route_map.campus_graph import DIRECTIONS
+from route_map.data_file import bus_id_ok
+
+#: Malaysian time, the timetable's: UTC+8 all year, no daylight saving.
+CAMPUS_TIME = timezone(timedelta(hours=8))
 
 
-class TurnedAway(str, Enum):
+def on_campus_clock(when: datetime) -> datetime:
+    """``when`` as the campus clock shows it. A time with no time zone already is."""
+    return when if when.tzinfo is None else when.astimezone(CAMPUS_TIME)
+
+
+def make_departure_id(bus_id: str, direction: str, scheduled: datetime, *, extra: bool = False) -> str:
+    """The ID of one trip: one leg, by one bus, on one day. Block 3 task 1.
+
+    ``E1-20261223-0730-return``, or ``S1-20261223-0732-outbound-extra`` for a spare's extra
+    trip. The same trip always gives the same ID, also after a restart; two different trips
+    never share one. Every stop on the leg uses the same ID. It is opaque to everyone else:
+    never take it apart, the facts carry the bus, direction and time as their own fields.
+
+    Args:
+        bus_id: the bus's ID in the fleet file.
+        direction: the leg's direction, one of :data:`~route_map.campus_graph.DIRECTIONS`.
+        scheduled: the day and time the leg is **scheduled** to leave its first stop, never
+            when it really left: a 7:40 told to leave at 7:35, or running late, is still the
+            7:40. An extra trip has no timetable slot, so it is the ``depart_at`` of its
+            instruction. Any time zone; the ID uses the campus clock.
+        extra: a spare's extra trip.
+
+    Raises:
+        ValueError: on a ``bus_id`` with anything but letters, digits and hyphens in it, an
+            unknown ``direction``, or a ``scheduled`` that is not a whole minute. Scheduled
+            times are whole minutes, so seconds mean an actual time was passed by mistake.
+    """
+    if not bus_id_ok(bus_id):
+        raise ValueError(f"bus_id must be letters, digits and hyphens, got {bus_id!r}")
+    if direction not in DIRECTIONS:
+        raise ValueError(f"direction must be one of {', '.join(DIRECTIONS)}, got {direction!r}")
+    leaves = on_campus_clock(scheduled)
+    if leaves.second or leaves.microsecond:
+        raise ValueError(f"scheduled must be a whole minute, got {leaves.isoformat()}")
+    trip = f"{bus_id}-{leaves:%Y%m%d-%H%M}-{direction}"
+    return f"{trip}-extra" if extra else trip
+
+
+class TurnedAway(Enum):
     """The driver's answer to "Did you have to turn people away at the door?" (D1).
 
     ``None`` on :attr:`DepartureFacts.turned_people_away` means not asked or no
@@ -36,16 +78,16 @@ class DepartureFacts:
     """What the Bus Agent knows when one bus leaves one stop.
 
     Attributes:
-        departure_id: identifies one trip of one bus leaving this stop. Must also
-            work for a spare's extra trip, which has no timetable slot. The format
-            is settled in Block 3; an opaque string until then.
+        departure_id: identifies one trip of one bus, from :func:`make_departure_id`. The
+            same at every stop of the trip. An opaque string: nobody parses it.
         bus_id, corridor_id, stop_id: which bus, on which route, left which stop.
         direction: which way the bus was running, ``outbound`` or ``return``
             (:data:`route_map.campus_graph.DIRECTIONS`, the timetable's words). The Bus
             Agent fills it from the leg it is on (Block 3). The Stop Agent records the
             departure only in the book for this stop, route and direction (TC158).
         departed_at: when it left.
-        left_full: door counter at the seat count, or the driver tapped "full".
+        left_full: door counter at the bus's capacity (seats plus standing room), or the
+            driver tapped "full".
         boarded: how many boarded here, from the door counter; ``None`` when the
             bus has none.
         turned_people_away: see :class:`TurnedAway`.

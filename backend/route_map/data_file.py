@@ -8,8 +8,11 @@ share these small checks; each loader adds its own.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
+
+_BUS_ID = re.compile(r"[A-Za-z0-9-]+")
 
 
 class _Object(list):
@@ -59,3 +62,9 @@ def missing_names(record: dict, required: tuple[str, ...]) -> list[str]:
 def whole(value: object, least: int) -> bool:
     """``value`` is a whole number (not true / false) of at least ``least``."""
     return isinstance(value, int) and not isinstance(value, bool) and value >= least
+
+
+def bus_id_ok(value: object) -> bool:
+    """``value`` can be a bus ID: letters, digits and hyphens only. It becomes part of every
+    trip ID (``contracts.departure.make_departure_id``), which goes into message topics."""
+    return isinstance(value, str) and _BUS_ID.fullmatch(value) is not None
