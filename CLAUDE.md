@@ -46,4 +46,5 @@ that still states the July 2026 rules.
   `docs_modules/12_BUILD_MILESTONES.md` — check it before starting work.
 - **Git persistence (`docs_modules/13_GIT_PERSISTENCE_PROTOCOL.md`):** `git fetch origin --prune`
   at session start; push at session end; every report names the branch and says "pushed: yes/no".
-  Working branch: `claude/funny-knuth-w6dibj`. "Done" = pushed to origin and re-fetchable.
+  One branch per task, from a fresh `origin/main`; Samy merges. "Done" = pushed to origin and
+  re-fetchable.
