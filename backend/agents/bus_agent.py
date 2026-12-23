@@ -6,9 +6,15 @@ Requirement IDs: docs_modules/14_SYSTEM_REQUIREMENTS.md.
 
 Block 3 state of this module:
   Task 1  — the bus's record: BusStatus, BusState, and starting_state, which builds a bus's
-            first record from its fleet record. Shapes only: nothing here reads GPS, picks a
-            source or moves a bus between statuses.                                TC141
+            first record from its fleet record. Shapes only.                       TC141
             The trip ID is contracts.departure.make_departure_id.
+  Task 2  — where the bus is on its path, from GPS: the fields are here, and arrival_minutes,
+            which times a bus between two stops (TC173). What fills them in, from the
+            position messages, is agents/bus_tracking.py.                  TC172 to TC177
+
+**What a bus is doing, and whether ORBIT can hear it, are two facts** (01, 23 Dec 2026).
+``status`` is what it was last known to be doing; :func:`not_heard_from` works out the other
+from ``last_heard_at``. So a tablet that goes quiet during a break is still on a break (TC176).
 
 **"Don't know" is a real answer** (Samy, 23 Dec 2026): ``None`` in this record always means
 "ORBIT doesn't know", or "doesn't apply" where a field says so. It is never read as "no" or 0.
@@ -24,7 +30,10 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from contracts.departure import TurnedAway, on_campus_clock
+from config.thresholds import POSITION_LIVE_FOR
+from contracts.departure import TurnedAway, campus_time, on_campus_clock
+from route_map.campus import Campus
+from route_map.campus_graph import DIRECTIONS
 from route_map.fleet import ROLES, Bus
 
 #: Where a position can come from, best first (R3). ``timetable`` is an estimate.
@@ -35,7 +44,8 @@ LOAD_SOURCES: tuple[str, ...] = ("door_counter", "driver_tap", "rider_taps")
 
 
 class BusStatus(Enum):
-    """What a bus is doing (01 Bus Agent "States")."""
+    """What a bus is doing (01 Bus Agent "States"). "Offline" is not here: whether ORBIT can
+    hear a bus is a separate fact (:func:`not_heard_from`)."""
 
     IDLE = "IDLE"              # a scheduled bus at a terminus
     COMMUTING = "COMMUTING"
@@ -43,7 +53,6 @@ class BusStatus(Enum):
     HOLDING = "HOLDING"        # at a control point, for spacing only (R9)
     STANDBY = "STANDBY"        # a spare at its waiting spot
     ON_BREAK = "ON_BREAK"
-    OFFLINE = "OFFLINE"        # nothing heard from the bus
 
 
 @dataclass(frozen=True)
@@ -55,9 +64,19 @@ class BusState:
         bus_id, role: from the fleet file; ``role`` is ``scheduled`` or ``spare``.
         corridor_id: the route it runs; ``None`` for a spare on standby.
         path_variant: its path on that route; ``None`` until it is on a leg.
-        position: the last stop it passed; ``None`` = don't know.
+        position: the last stop it passed on the road, whether or not it calls there;
+            ``None`` = don't know.
         position_source: one of :data:`POSITION_SOURCES`; ``None`` when there is no position.
-        next_stop: ``None`` = don't know, or none.
+        at_stop: ``True`` while the bus is at ``position``, ``False`` once it has left;
+            ``None`` when there is no position.
+        next_stop: the next stop it calls at; ``None`` = don't know, or none.
+        direction: ``outbound`` or ``return`` (:data:`~route_map.campus_graph.DIRECTIONS`);
+            ``None`` = don't know.
+        path_index: its place on its path, the index of ``position``. Most stops are passed
+            twice a cycle, so the stop alone doesn't say. Known exactly when ``direction`` is.
+        segment_left: between two stops, the share (0 to 1) of the way from ``position`` to the
+            stop after it on the road that is still ahead; ``None`` at a stop, or don't know.
+        last_heard_at: when ORBIT last heard from the bus, from any source; ``None`` = never.
         load: people on board; ``None`` = don't know. **May be above ``capacity``**: buses
             get packed and counters are imperfect, so the number is kept as it came.
         load_source: one of :data:`LOAD_SOURCES`; ``None`` when there is no load.
@@ -65,7 +84,8 @@ class BusState:
         turned_people_away: the driver's answer; ``None`` = not asked or no answer.
         seats: seats on the bus.
         capacity: seats plus standing room. "Full" means this (tracker 3.23).
-        status: see :class:`BusStatus`.
+        status: what it was last known to be doing (:class:`BusStatus`); ``None`` = never
+            heard from.
         hold_remaining_s: seconds left of a hold.
         on_break_since: when the break began. Set while ``ON_BREAK``, and only then.
         scheduled_departure: when its leg is scheduled to leave; ``None`` when not on one.
@@ -81,14 +101,19 @@ class BusState:
     path_variant: str | None
     position: str | None
     position_source: str | None
+    at_stop: bool | None
     next_stop: str | None
+    direction: str | None
+    path_index: int | None
+    segment_left: float | None
+    last_heard_at: datetime | None
     load: int | None
     load_source: str | None
     left_full: bool | None
     turned_people_away: TurnedAway | None
     seats: int
     capacity: int
-    status: BusStatus
+    status: BusStatus | None
     hold_remaining_s: int
     on_break_since: datetime | None
     scheduled_departure: datetime | None
@@ -101,7 +126,8 @@ class BusState:
 
     def to_dict(self) -> dict[str, Any]:
         """The state message's ``data`` payload (03 "Bus state" shape). ``status`` goes by
-        name; ``scheduled_departure`` is a campus clock time, ``"07:30:00"``."""
+        name; ``scheduled_departure`` is a campus clock time, ``"07:30:00"``; the other two
+        times are ``"2026-11-16T07:29:50+08:00"``."""
         leaves = self.scheduled_departure
         return {
             "bus_id": self.bus_id,
@@ -116,10 +142,18 @@ class BusState:
             "capacity": self.capacity,
             "load_source": self.load_source,
             "left_full": self.left_full,
-            "status": self.status.name,
+            "status": self.status.name if self.status else None,
             "hold_remaining_s": self.hold_remaining_s,
+            "on_break_since": _iso(self.on_break_since),
+            "direction": self.direction,
+            "last_heard_at": _iso(self.last_heard_at),
             "scheduled_departure": f"{on_campus_clock(leaves):%H:%M:%S}" if leaves else None,
         }
+
+
+def _iso(when: datetime | None) -> str | None:
+    """A time as the messages carry it: campus time, to the second."""
+    return campus_time(when).isoformat(timespec="seconds") if when else None
 
 
 def _source_problem(what: str, value: object, source: str | None, sources: tuple[str, ...]) -> str | None:
@@ -131,6 +165,26 @@ def _source_problem(what: str, value: object, source: str | None, sources: tuple
             return f"{what} {value!r} with {what}_source {source!r}: both or neither"
     if source not in sources:
         return f"{what}_source {source!r} is not one of {', '.join(sources)}"
+    return None
+
+
+def _place_problem(s: BusState) -> str | None:
+    """Position, direction and place on the path have to agree with each other."""
+    if s.direction not in (None, *DIRECTIONS):
+        return f"direction {s.direction!r} is not one of {', '.join(DIRECTIONS)}"
+    match s:
+        case BusState(position=str(), at_stop=None) | BusState(position=None, at_stop=bool()):
+            return f"position {s.position!r} with at_stop {s.at_stop}: both or neither"
+        case BusState(direction=str(), path_index=None) | BusState(direction=None, path_index=int()):
+            return f"direction {s.direction!r} with path_index {s.path_index}: both or neither"
+        case BusState(path_index=int(), position=None) | BusState(path_index=int(), path_variant=None):
+            return f"path_index {s.path_index} needs a position and a path_variant"
+        case BusState(segment_left=float(), path_index=None) | BusState(segment_left=float(), at_stop=True):
+            return "segment_left is only for a bus between two stops of its path"
+        case BusState(path_index=int(), at_stop=False, segment_left=None):
+            return "a bus between two stops of its path needs segment_left"
+    if s.segment_left is not None and not 0 <= s.segment_left <= 1:
+        return f"segment_left {s.segment_left} is not from 0 to 1"
     return None
 
 
@@ -157,6 +211,7 @@ def _problem(s: BusState) -> str | None:
     if s.hold_remaining_s < 0:
         return f"hold_remaining_s must be non-negative, got {s.hold_remaining_s}"
     return (_source_problem("position", s.position, s.position_source, POSITION_SOURCES)
+            or _place_problem(s)
             or _source_problem("load", s.load, s.load_source, LOAD_SOURCES))
 
 
@@ -164,9 +219,9 @@ def starting_state(bus: Bus) -> BusState:
     """A bus's record before anything is heard from it. Implements TC141 (R15): any bus in
     the fleet file gets one, scheduled or spare, with no code change.
 
-    What the fleet file says is filled in; everything else is "don't know". The status is
-    ``OFFLINE`` until a source says otherwise: ``IDLE`` or ``STANDBY`` would claim the bus is
-    at its terminus or waiting spot, and a spare on ``STANDBY`` could be offered a job.
+    What the fleet file says is filled in; everything else is "don't know", the status too:
+    ``IDLE`` or ``STANDBY`` would claim the bus is at its terminus or waiting spot, and a spare
+    on ``STANDBY`` could be offered a job.
     """
     return BusState(
         bus_id=bus.bus_id,
@@ -175,16 +230,60 @@ def starting_state(bus: Bus) -> BusState:
         path_variant=None,
         position=None,
         position_source=None,
+        at_stop=None,
         next_stop=None,
+        direction=None,
+        path_index=None,
+        segment_left=None,
+        last_heard_at=None,
         load=None,
         load_source=None,
         left_full=None,
         turned_people_away=None,
         seats=bus.seats,
         capacity=bus.capacity,
-        status=BusStatus.OFFLINE,
+        status=None,
         hold_remaining_s=0,
         on_break_since=None,
         scheduled_departure=None,
         current_job_id=None,
     )
+
+
+def not_heard_from(last_heard_at: datetime | None, now: datetime) -> bool:
+    """Whether a bus, or one of its sources, has been quiet for longer than a position stays
+    live (:data:`~config.thresholds.POSITION_LIVE_FOR`), or was never heard from. TC176.
+
+    Give it ``BusState.last_heard_at`` for the bus, or one source's time from
+    ``bus_tracking.Tracking.heard_at``: with a live PAJ tracker and a dead tablet ORBIT knows
+    where the bus is, but can't reach the driver.
+    """
+    return last_heard_at is None or campus_time(now) - campus_time(last_heard_at) > POSITION_LIVE_FOR
+
+
+def arrival_minutes(state: BusState, campus: Campus, target: str,
+                    direction: str | None = None) -> float | None:
+    """Minutes of plain travel time until the bus reaches ``target``, wherever it is on its
+    path. TC173, TC175, R13.
+
+    At a stop, that is :meth:`Road.eta` from there. Once the bus has left it, it is what is left
+    of the segment it is on, plus :meth:`Road.eta` from the next position. So a stop it has just
+    left is not "0 min away", and halfway from KDSE to CP (6 min), CP is 3 min away.
+
+    Args:
+        state: the bus's record.
+        campus: the paths. The state's own is looked up here, so it can't be another bus's.
+        target: the stop.
+        direction: the way the student is going, as in ``get_eta``.
+
+    Returns ``None``, never a guess, when there is no live position or the direction is not
+    known, and whenever ``get_eta`` does: the bus does not call there, or not again before the
+    end of its cycle. The caller adds any hold (Block 10).
+    """
+    if state.path_index is None:
+        return None
+    road = campus.road(state.corridor_id, state.path_variant)
+    if state.segment_left is None:
+        return road.eta(state.path_index, target, direction)
+    onwards = road.eta(state.path_index + 1, target, direction)
+    return None if onwards is None else state.segment_left * road.minutes(state.path_index) + onwards

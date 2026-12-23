@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from contracts.departure import (
     CAMPUS_TIME,
     DepartureFacts,
+    campus_time,
     make_departure_id,
     on_campus_clock,
 )
@@ -99,3 +100,11 @@ def test_r5_a_trip_id_refuses_bad_parts(bad, why):
     good = {"bus_id": "E1", "direction": "return", "scheduled": T0740}
     with pytest.raises(ValueError, match=f"^{re.escape(why)}"):
         make_departure_id(**{**good, **bad})
+
+
+# TC172, R3: any two times can be compared: a time with no zone is campus time.
+def test_tc172_campus_time():
+    naive = datetime(2026, 12, 23, 10, 0)
+    aware = campus_time(naive)
+    assert (aware.isoformat(), campus_time(aware)) == ("2026-12-23T10:00:00+08:00", aware)
+    assert campus_time(datetime(2026, 12, 23, 2, 0, tzinfo=UTC)).isoformat() == "2026-12-23T10:00:00+08:00"

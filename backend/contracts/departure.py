@@ -27,6 +27,12 @@ def on_campus_clock(when: datetime) -> datetime:
     return when if when.tzinfo is None else when.astimezone(CAMPUS_TIME)
 
 
+def campus_time(when: datetime) -> datetime:
+    """``when`` with the campus time zone on it, so that any two times can be compared. A time
+    with no time zone is campus time, as in :func:`on_campus_clock`."""
+    return on_campus_clock(when).replace(tzinfo=CAMPUS_TIME)
+
+
 def make_departure_id(bus_id: str, direction: str, scheduled: datetime, *, extra: bool = False) -> str:
     """The ID of one trip: one leg, by one bus, on one day. Block 3 task 1.
 
