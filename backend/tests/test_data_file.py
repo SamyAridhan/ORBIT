@@ -5,11 +5,16 @@ import json
 
 import pytest
 
-from demand.schedule_model import CLASS_SCHEDULE_FILE, ScheduleError, load_schedule_model
-from route_map.campus_graph import ROUTES_FILE, load_edges
+from demand.schedule_model import ScheduleError, load_schedule_model
+from route_map.campus_graph import load_edges
 from route_map.data_file import missing_names, read_data_file, unknown_names, whole
-from route_map.fleet import FLEET_FILE, FleetError, load_fleet
-from route_map.timetable import TIMETABLE_FILE, TimetableError, load_timetable
+from route_map.fleet import FleetError, load_fleet
+from route_map.timetable import TimetableError, load_timetable
+from small_network import CLASS_SCHEDULE_FILE, FLEET_FILE, ROUTES_FILE, TIMETABLE_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+load_schedule_model, load_edges, load_fleet, load_timetable = map(
+    small, (load_schedule_model, load_edges, load_fleet, load_timetable))
 
 FILES = [TIMETABLE_FILE, ROUTES_FILE, FLEET_FILE, CLASS_SCHEDULE_FILE]
 

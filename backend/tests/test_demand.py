@@ -27,7 +27,6 @@ from config.thresholds import STRANGE_COUNT_MULTIPLIER
 from contracts.departure import DepartureFacts
 from demand.expected_rule import produces_expected
 from demand.schedule_model import (
-    CLASS_SCHEDULE_FILE,
     WINDOWS,
     ScheduleError,
     ScheduleModel,
@@ -35,7 +34,10 @@ from demand.schedule_model import (
     boarding_stops,
     load_schedule_model,
 )
-from route_map.campus_graph import ROUTES_FILE
+from small_network import CLASS_SCHEDULE_FILE, ROUTES_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+boarding_stops, load_schedule_model = small(boarding_stops), small(load_schedule_model)
 
 SHIPPED = json.loads(CLASS_SCHEDULE_FILE.read_text())
 MODEL = load_schedule_model()

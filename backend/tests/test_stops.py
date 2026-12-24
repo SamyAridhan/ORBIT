@@ -7,7 +7,11 @@ import pytest
 
 from config.thresholds import CAMPUS_LAT, CAMPUS_LNG
 from route_map.campus_graph import load_paths
-from route_map.stops import STOPS_FILE, Stop, StopsError, distance_m, load_stops, on_campus, stop_at
+from route_map.stops import Stop, StopsError, distance_m, load_stops, on_campus, stop_at
+from small_network import STOPS_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+load_paths, load_stops = small(load_paths), small(load_stops)
 
 BOX = "is not on campus (lat 1.53 to 1.58, lng 103.61 to 103.66)"
 

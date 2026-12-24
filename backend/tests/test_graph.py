@@ -14,7 +14,6 @@ coverage (absent-node ETA, direct T02->T08 edge).
 
 import json
 from itertools import pairwise
-from pathlib import Path
 
 import networkx as nx
 import pytest
@@ -37,6 +36,13 @@ from route_map.campus_graph import (
     load_routes,
     minutes_along,
 )
+from small_network import ROUTES_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+(build_corridor_e_graph, build_graph, direction_finder, load_calls_at, load_directions, load_edges,
+ load_paths, load_routes) = map(small, (
+    build_corridor_e_graph, build_graph, direction_finder, load_calls_at, load_directions, load_edges,
+    load_paths, load_routes))
 
 EXPECTED_EDGES = {
     ("kdoj", "klg"): 3,
@@ -86,7 +92,7 @@ EXPECTED_PATHS = CLUSTER_PATHS | {"weekend_k9_10_via_n24": WEEKEND}
 KDOJ_ONLY_CALLS = {
     "via_n24_kdoj_only": {"kdoj", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"},
 }
-ROUTES_FILE_TEXT = (Path(__file__).resolve().parent.parent / "config" / "routes.json").read_text()
+ROUTES_FILE_TEXT = ROUTES_FILE.read_text()
 
 
 def _routes(tmp_path, paths, directions=None, edges=(), **sections):

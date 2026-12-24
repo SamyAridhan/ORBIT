@@ -36,6 +36,10 @@ from contracts.departure import CAMPUS_TIME
 from route_map.campus import load_campus
 from route_map.fleet import load_fleet
 from route_map.stops import Stop, stop_at
+from small_network import small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+load_campus, load_fleet = small(load_campus), small(load_fleet)
 
 T10 = datetime(2026, 12, 23, 10, 0, tzinfo=CAMPUS_TIME)
 SECOND = timedelta(seconds=1)

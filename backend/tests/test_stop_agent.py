@@ -66,6 +66,7 @@ from contracts.departure import DepartureFacts
 from demand.expected_rule import NO_EXPECTED_STOP_IDS, produces_expected
 from route_map.campus_graph import direction_finder
 from config.thresholds import SIGNAL_EXPIRY, STRANGE_COUNT_MINIMUM, STRANGE_COUNT_MULTIPLIER
+from small_network import small
 
 #: Direction of travel (Block 2): a book is one stop, one route and one direction. Tests
 #: written before it use the outbound book; the direction tests below use both and the
@@ -80,7 +81,7 @@ def ALWAYS_OUT(corridor_id, stop_id, destination):
 
 
 #: The real lookup, from the shipped config/routes.json (Bus E).
-FIND = direction_finder()
+FIND = small(direction_finder)()
 
 # ---------------------------------------------------------------------------
 # Task 1 — demand level (TC102)

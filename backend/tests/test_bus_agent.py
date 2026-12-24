@@ -20,7 +20,11 @@ from agents.bus_agent import (
 from config.thresholds import POSITION_LIVE_FOR
 from contracts.departure import CAMPUS_TIME, TurnedAway
 from route_map.campus import load_campus
-from route_map.fleet import FLEET_FILE, load_fleet
+from route_map.fleet import load_fleet
+from small_network import FLEET_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+load_campus, load_fleet = small(load_campus), small(load_fleet)
 
 T10 = datetime(2026, 12, 23, 10, 0)
 AT_CP = {"path_variant": "via_n24", "position": "cp", "position_source": "paj_gps", "at_stop": True,

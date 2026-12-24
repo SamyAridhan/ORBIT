@@ -1,0 +1,40 @@
+{
+  "_about": "TEST DATA, not Bus E's road. A small network frozen from config/ as it was at f02b013 (24 Dec 2026), so that tests of the code don't change when the real stops, times or timetable do. See tests/small_network.py.",
+  "lecture_days": ["mon", "tue", "wed", "thu", "fri"],
+  "lecture_slots": [
+    {"days": ["mon", "tue", "wed", "thu"],
+     "at": ["08:00", "09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00"]},
+    {"days": ["fri"], "at": ["08:00", "09:00", "10:00", "11:00", "15:00", "16:00", "17:00"]}
+  ],
+  "lecture_minutes": 50,
+  "before_lecture_minutes": 20,
+  "after_lecture_minutes": 20,
+  "routes": {
+    "E": {
+      "outbound": {
+        "peaks": "before_lectures",
+        "stops": {
+          "kdoj": {"baseline": 3, "peak_multiplier": 6, "weekend": 2},
+          "klg": {"baseline": 2, "peak_multiplier": 5, "weekend": 1},
+          "kdse": {"baseline": 2, "peak_multiplier": 5, "weekend": 1},
+          "n24": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "ktc": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "cluster_t02": {"baseline": 0, "peak_multiplier": 1, "weekend": 0}
+        }
+      },
+      "return": {
+        "peaks": "after_lectures",
+        "stops": {
+          "cluster_t02": {"baseline": 3, "peak_multiplier": 6, "weekend": 0},
+          "cluster_t08": {"baseline": 2, "peak_multiplier": 5, "weekend": 0},
+          "ktc": {"baseline": 2, "peak_multiplier": 4, "weekend": 1},
+          "n24": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "kdse": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "klg": {"baseline": 1, "peak_multiplier": 1, "weekend": 1},
+          "kolej_9_10": {"baseline": 0, "peak_multiplier": 1, "weekend": 2}
+        }
+      }
+    }
+  },
+  "notes": ["Test data."]
+}

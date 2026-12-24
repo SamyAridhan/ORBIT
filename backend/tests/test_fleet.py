@@ -12,9 +12,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from route_map.campus_graph import ROUTES_FILE
 from route_map.fleet import (
-    FLEET_FILE,
     ROLES,
     Bus,
     Fleet,
@@ -23,7 +21,11 @@ from route_map.fleet import (
     WaitingSpot,
     load_fleet,
 )
-from route_map.timetable import TIMETABLE_FILE, TimetableError
+from route_map.timetable import TimetableError
+from small_network import FLEET_FILE, ROUTES_FILE, TIMETABLE_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+load_fleet = small(load_fleet)
 
 SHIPPED = json.loads(FLEET_FILE.read_text())
 WEEKDAYS = frozenset({"mon", "tue", "wed", "thu", "fri"})

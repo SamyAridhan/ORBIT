@@ -1,0 +1,91 @@
+{
+  "_about": "TEST DATA, not Bus E's road. A small network frozen from config/ as it was at f02b013 (24 Dec 2026), so that tests of the code don't change when the real stops, times or timetable do. See tests/small_network.py.",
+  "effective_from": "2026-10-12",
+  "service_days": {
+    "weekday": ["mon", "tue", "wed", "thu", "fri"],
+    "weekday_not_friday": ["mon", "tue", "wed", "thu"],
+    "weekend": ["sat", "sun"]
+  },
+  "no_service": [
+    {"days": ["fri"], "from": "12:40", "to": "14:00", "note": "07: Friday, no service 12:40-14:00 on all routes"}
+  ],
+  "buses": {
+    "E1": {"corridor_id": "E", "runs": [
+      {"days": "weekday", "path_variant": "via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:00", "08:00", "09:00", "11:00", "12:00", "14:00", "16:30", "17:30"]},
+      {"days": "weekday_not_friday", "path_variant": "via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["13:00"], "note": "07: '*', no service on Friday"},
+      {"days": "weekday", "path_variant": "via_n24", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["07:30", "08:30", "09:30", "11:30", "12:30", "14:30", "16:00", "17:00", "18:00"]},
+      {"days": "weekday_not_friday", "path_variant": "via_n24", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["13:30"], "note": "07: '*', no service on Friday"},
+      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 6, "end_stop": "kolej_9_10",
+       "at": ["07:30", "09:00", "11:00", "13:00", "15:00", "17:00"]},
+      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "direction": "return",
+       "start": 6, "start_stop": "kolej_9_10", "end": 12, "end_stop": "kdoj",
+       "at": ["08:00", "09:30", "11:30", "13:30", "15:30", "17:30"]}
+    ]},
+    "E2": {"corridor_id": "E", "runs": [
+      {"days": "weekday", "path_variant": "via_jalan_amal", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:10", "08:10", "09:10", "11:15", "12:15", "14:15", "16:45", "17:45"]},
+      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["13:15"], "note": "07: '*', no service on Friday"},
+      {"days": "weekday", "path_variant": "via_jalan_amal", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["07:40", "08:40", "09:40", "11:45", "14:45", "16:15", "17:15", "18:15"]},
+      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["12:45", "13:45"], "note": "07: '*', no service on Friday (the 12:15 from KDOJ still runs)"},
+      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 6, "end_stop": "kolej_9_10",
+       "at": ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00"]},
+      {"days": "weekend", "path_variant": "weekend_k9_10_via_n24", "direction": "return",
+       "start": 6, "start_stop": "kolej_9_10", "end": 12, "end_stop": "kdoj",
+       "at": ["08:30", "10:30", "12:30", "14:30", "16:30", "18:30"]}
+    ]},
+    "E3": {"corridor_id": "E", "runs": [
+      {"days": "weekday", "path_variant": "via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:20", "08:20", "09:20", "11:30", "12:30", "14:30", "17:00", "18:00"]},
+      {"days": "weekday_not_friday", "path_variant": "via_n24", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["13:30"], "note": "07: '*', no service on Friday"},
+      {"days": "weekday", "path_variant": "via_n24", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["07:50", "08:50", "09:50", "12:00", "14:00", "15:00", "16:30", "17:30", "18:30"]},
+      {"days": "weekday_not_friday", "path_variant": "via_n24", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["13:00"], "note": "07: '*', no service on Friday"}
+    ]},
+    "E4": {"corridor_id": "E", "runs": [
+      {"days": "weekday", "path_variant": "via_jalan_amal", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:30", "08:30", "09:30", "11:45", "14:45", "17:15", "18:15"]},
+      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["12:45", "13:45"], "note": "07: '*', no service on Friday"},
+      {"days": "weekday", "path_variant": "via_jalan_amal", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["08:00", "09:00", "10:00", "12:15", "14:15", "15:15", "16:45", "17:45", "18:45"]},
+      {"days": "weekday_not_friday", "path_variant": "via_jalan_amal", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["13:15"], "note": "07: '*', no service on Friday"}
+    ]},
+    "E5": {"corridor_id": "E", "runs": [
+      {"days": "weekday", "path_variant": "via_n24_kdoj_only", "direction": "outbound",
+       "start": 0, "start_stop": "kdoj", "end": 7, "end_stop": "cluster_t08",
+       "at": ["07:40", "08:40", "10:00", "11:00", "15:15", "16:15", "17:30"]},
+      {"days": "weekday", "path_variant": "via_n24_kdoj_only", "direction": "return",
+       "start": 8, "start_stop": "cluster_t02", "end": 14, "end_stop": "kdoj",
+       "at": ["08:10", "09:10", "10:30", "11:30", "15:45", "17:00", "18:00"]}
+    ]}
+  },
+  "notes": ["Test data."]
+}

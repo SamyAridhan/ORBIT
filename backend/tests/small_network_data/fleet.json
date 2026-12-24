@@ -1,0 +1,25 @@
+{
+  "_about": "TEST DATA, not Bus E's road. A small network frozen from config/ as it was at f02b013 (24 Dec 2026), so that tests of the code don't change when the real stops, times or timetable do. See tests/small_network.py.",
+  "seats_default": 28,
+  "capacity_default": 45,
+  "buses": [
+    {"bus_id": "E1", "role": "scheduled", "corridor_id": "E", "has_door_counter": true},
+    {"bus_id": "E2", "role": "scheduled", "corridor_id": "E", "has_door_counter": true},
+    {"bus_id": "E3", "role": "scheduled", "corridor_id": "E", "has_door_counter": true},
+    {"bus_id": "E4", "role": "scheduled", "corridor_id": "E", "has_door_counter": true},
+    {"bus_id": "E5", "role": "scheduled", "corridor_id": "E", "has_door_counter": true},
+    {"bus_id": "S1", "role": "spare", "has_door_counter": true,
+     "waiting_spots": [{"period": "morning_peak", "stop": "kdoj"},
+                       {"period": "evening_peak", "stop": "cluster_t02"}]}
+  ],
+  "peak_periods": {
+    "morning_peak": {"days": ["mon", "tue", "wed", "thu", "fri"], "from": "07:00", "to": "09:30"},
+    "evening_peak": {"days": ["mon", "tue", "wed", "thu", "fri"], "from": "16:30", "to": "18:15"}
+  },
+  "control_points": {"E": ["kdoj", "cluster_t02"]},
+  "drive_minutes": {
+    "kdoj": {"kdoj": 0, "cluster_t02": 23, "kolej_9_10": 23},
+    "cluster_t02": {"kdoj": 23, "cluster_t02": 0, "kolej_9_10": 8}
+  },
+  "notes": ["Test data."]
+}

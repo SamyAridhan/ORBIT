@@ -12,10 +12,9 @@ from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
-from route_map.campus_graph import ROUTES_FILE, build_graph, load_paths
+from route_map.campus_graph import build_graph, load_paths
 from route_map.timetable import (
     DIRECTIONS,
-    TIMETABLE_FILE,
     WEEK,
     Departure,
     NoService,
@@ -26,6 +25,10 @@ from route_map.timetable import (
     load_timetable,
     parse_time,
 )
+from small_network import ROUTES_FILE, TIMETABLE_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+build_graph, load_paths, load_timetable = small(build_graph), small(load_paths), small(load_timetable)
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri")
 PATH_OF = {   # 07: which bus runs which path; E5 on its KDOJ-only variant
