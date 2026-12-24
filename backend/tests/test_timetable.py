@@ -543,6 +543,18 @@ def test_r15_a_no_service_window_needs_its_fields(tmp_path):
         "no_service window 4: no 'to'"]
 
 
+# R15: an empty list of days is refused, in a no-service window and in a set of days. Before, the first
+# dropped the Friday rule and the second every trip that uses the set, without a word.
+@pytest.mark.parametrize("days", [[], None])
+def test_r15_an_empty_list_of_days_is_refused(tmp_path, days):
+    data = _small()
+    data["no_service"][0]["days"] = days
+    data["service_days"]["weekend"] = days
+    assert _problems(_save(tmp_path, data)) == [
+        "service_days weekend: no days (the list is empty)",
+        "no_service window 1: no days (the list is empty)"]
+
+
 # R15: a bus on a route the routes file does not have is listed with everything else.
 def test_r15_a_bus_on_an_unknown_route_is_refused(tmp_path):
     data = _small()

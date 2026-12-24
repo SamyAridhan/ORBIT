@@ -11,6 +11,8 @@ Block 3 state of this module:
   Task 2  — where the bus is on its path, from GPS: the fields are here, and arrival_minutes,
             which times a bus between two stops (TC173). What fills them in, from the
             position messages, is agents/bus_tracking.py.                  TC172 to TC177
+  Task 3  — a place the timetable estimates may be in the record, and can never look like a
+            departure. The estimate, and the wait of a parked bus, are agents/bus_timetable.py.
 
 **What a bus is doing, and whether ORBIT can hear it, are two facts** (01, 23 Dec 2026).
 ``status`` is what it was last known to be doing; :func:`not_heard_from` works out the other
@@ -32,7 +34,7 @@ from typing import Any
 
 from config.thresholds import POSITION_LIVE_FOR
 from contracts.departure import TurnedAway, campus_time, on_campus_clock
-from route_map.campus import Campus
+from route_map.campus import Campus, Road
 from route_map.campus_graph import DIRECTIONS
 from route_map.fleet import ROLES, Bus
 
@@ -68,7 +70,9 @@ class BusState:
             ``None`` = don't know.
         position_source: one of :data:`POSITION_SOURCES`; ``None`` when there is no position.
         at_stop: ``True`` while the bus is at ``position``, ``False`` once it has left;
-            ``None`` when there is no position.
+            ``None`` when there is no position, and always when the position is the timetable's
+            estimate: a departure is this going from ``True`` to ``False``, and an estimate
+            must never look like one (tracker 3.20).
         next_stop: the next stop it calls at; ``None`` = don't know, or none.
         direction: ``outbound`` or ``return`` (:data:`~route_map.campus_graph.DIRECTIONS`);
             ``None`` = don't know.
@@ -88,7 +92,8 @@ class BusState:
             heard from.
         hold_remaining_s: seconds left of a hold.
         on_break_since: when the break began. Set while ``ON_BREAK``, and only then.
-        scheduled_departure: when its leg is scheduled to leave; ``None`` when not on one.
+        scheduled_departure: when the leg it is waiting for, or is on, is scheduled to leave;
+            ``None`` when there is none.
         current_job_id: a spare's extra trip; ``None`` when it has none.
 
     Raises:
@@ -173,8 +178,13 @@ def _place_problem(s: BusState) -> str | None:
     if s.direction not in (None, *DIRECTIONS):
         return f"direction {s.direction!r} is not one of {', '.join(DIRECTIONS)}"
     match s:
-        case BusState(position=str(), at_stop=None) | BusState(position=None, at_stop=bool()):
+        case BusState(position_source="timetable", at_stop=bool()):
+            return f"at_stop {s.at_stop} on a timetable estimate, which must never look like a departure"
+        case BusState(position_source="timetable"):
+            pass
+        case BusState(position=None, at_stop=bool()) | BusState(position=str(), at_stop=None):
             return f"position {s.position!r} with at_stop {s.at_stop}: both or neither"
+    match s:
         case BusState(direction=str(), path_index=None) | BusState(direction=None, path_index=int()):
             return f"direction {s.direction!r} with path_index {s.path_index}: both or neither"
         case BusState(path_index=int(), position=None) | BusState(path_index=int(), path_variant=None):
@@ -261,10 +271,20 @@ def not_heard_from(last_heard_at: datetime | None, now: datetime) -> bool:
     return last_heard_at is None or campus_time(now) - campus_time(last_heard_at) > POSITION_LIVE_FOR
 
 
+def road_ahead(state: BusState, road: Road) -> tuple[float, int]:
+    """Where a bus that knows its place drives on from: the minutes to a position on its path, and
+    that position. At a stop: 0, and the one it is at. Between two: what is left of the segment,
+    and the one ahead. TC173."""
+    if state.segment_left is None:
+        return 0, state.path_index
+    return state.segment_left * road.minutes(state.path_index), state.path_index + 1
+
+
 def arrival_minutes(state: BusState, campus: Campus, target: str,
                     direction: str | None = None) -> float | None:
-    """Minutes of plain travel time until the bus reaches ``target``, wherever it is on its
-    path. TC173, TC175, R13.
+    """Minutes of plain driving time until the bus reaches ``target``, wherever it is on its
+    path. TC173, TC175, R13. The wait of a bus that is early for its next trip is not in it:
+    that is :func:`agents.bus_timetable.arrival`, which is what a student is told.
 
     At a stop, that is :meth:`Road.eta` from there. Once the bus has left it, it is what is left
     of the segment it is on, plus :meth:`Road.eta` from the next position. So a stop it has just
@@ -280,10 +300,10 @@ def arrival_minutes(state: BusState, campus: Campus, target: str,
     known, and whenever ``get_eta`` does: the bus does not call there, or not again before the
     end of its cycle. The caller adds any hold (Block 10).
     """
-    if state.path_index is None:
-        return None
+    match state:
+        case BusState(path_index=None) | BusState(position_source="timetable"):
+            return None
     road = campus.road(state.corridor_id, state.path_variant)
-    if state.segment_left is None:
-        return road.eta(state.path_index, target, direction)
-    onwards = road.eta(state.path_index + 1, target, direction)
-    return None if onwards is None else state.segment_left * road.minutes(state.path_index) + onwards
+    partial, first = road_ahead(state, road)
+    onwards = road.eta(first, target, direction)
+    return None if onwards is None else partial + onwards

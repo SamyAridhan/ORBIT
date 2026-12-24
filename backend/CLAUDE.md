@@ -3,7 +3,7 @@
 For the complete brief (architecture, process, reporting protocol), read `AGENTS_BACKEND.md`
 at the repo root. This file contains the essential rules that must be in context for every
 backend session. **Design locked 11 Nov 2026; modules in `docs_modules/` dated 13 Nov 2026 win
-over anything older; Samy's Block 3 decisions of 23 Dec 2026 (tracker 3.19 to 3.25) are in them.**
+over anything older; Samy's Block 3 decisions of 23 Dec 2026 (tracker 3.19 to 3.27) are in them.**
 Full agent spec: `docs_modules/01_AGENT_DESIGN.md`. Requirement IDs
 (S1…, D1…, M1…, R1…, N1…): `docs_modules/14_SYSTEM_REQUIREMENTS.md`.
 
@@ -31,7 +31,7 @@ Simulation scope: Bus B, E, F. Bus E is built first (reference implementation).
 | **"Full" means capacity** (R2, 3.23) | Seats **plus standing room**: nobody else fits. Not 28 seats taken. Used for "left full", the room left on a coming bus and "will I fit". `seats` stays its own number. A load above capacity is kept as it came. |
 | **Load: best source first** (R2, 3.19) | Door counter, then driver tap, then rider taps; the source goes with the number. Counters are required on every bus for the full system, optional to start; the driver is the backup. A counter that goes silent or gives impossible numbers is broken: ask the driver, tell the manager. |
 | **"Don't know" is a real answer** (3.19) | Kept and reported as its own answer, per stop, route and time slot, never per driver. Never dropped, never read as "no", "had room" or 0. |
-| **The timetable never counts as "the bus left"** (R3, 3.20) | No live position → no departure recorded, nobody removed as boarded. The app says live tracking is off and gives the timetable time. |
+| **The timetable never counts as "the bus left"** (R3, 3.20) | No live position → no departure recorded, nobody removed as boarded. The app says live tracking is off and gives the timetable time. An estimated place has `at_stop` `None`, always (the record refuses anything else), and never feeds the GPS tracking. |
 | **Levels are colours** (R1) | LOW / MEDIUM / HIGH / CRITICAL are display only. They trigger nothing. Stops report on every tick at every level. |
 | **CP and Jalan Amal count** (S6) | App signals at those stops count like anywhere else. The only special case: no schedule-based `expected` number is produced for them. "Interchange node" is a routing word in module 02 — never reuse that list for anything about demand. |
 | **One person, one book at a time** (S4, S6) | A token is in at most one stop-and-route book at any moment. A signal for a different stop or route **moves** the person in one step (change of bus at CP; change of mind at the same stop): out of the old book (its departure history is kept), one `WAITING` record in the new one with both times = now. Enforced above a single book by `apply_signal_anywhere`. Open: delayed / out-of-order signals (Block 5). |
@@ -43,7 +43,7 @@ Simulation scope: Bus B, E, F. Bus E is built first (reference implementation).
 | **Instructions** (D2–D4, N6, 3.24) | Only while stopped, never on a break. "OK, going" or "Can't"; no answer within 1 minute of it being on his screen = "Can't". "Can't" is final for that instruction; a driver who misses one stays free for the next. |
 | **Breaks** (D3, 3.25) | Start when he taps "On break"; end when he taps "Back" or the bus drives off. Still parked after 30 minutes: a silent "Still on break?"; no answer = still on break. The manager sees since when. |
 | **Manager controls are timing-only** (M5) | hold / release / cancel extra trip / return to schedule. A route change is rejected and logged `OVERRIDE_REJECTED`. |
-| **ETA is plain travel time plus any hold** (R13) | `get_eta` uses `base_time`. Queue-adjusted edge weights must never feed arrival times. A busy stop never gets a shorter time. |
+| **ETA is plain travel time, plus the wait of a bus that is early for its next trip, plus any hold** (R13, 3.27) | `agents/bus_timetable.arrival` is what a student is told; `get_eta` is the driving part and uses `base_time`. The wait counts where the bus is parked and at a leg's start it still has to pass (T02, K10). No trip left: no arrival time. No live position: the timetable's time, labelled approximate, with the time it is due. Queue-adjusted edge weights must never feed arrival times. A busy stop never gets a shorter time. |
 | **Only one AI/ML component** (N9) | Isolation Forest to flag strange counts. It never deletes, never decides. No other ML/AI in the decision path. |
 | **The app is never required** (N7) | Zero app users must still work: a driver's "Yes, I turned people away" is enough on its own. |
 | **Fallback to the timetable** (N8) | Broker or Coordinator down → every bus runs its timetable, nothing left pending. |
@@ -77,6 +77,9 @@ placeholders, never presented as settled:
 | How long a GPS position is live; how long a source may be silent | 90 s | Starting value (`POSITION_LIVE_FOR`) |
 | Readings in a row before a stop counts, or is left | 2 | Starting value (`STOP_READINGS`) |
 | How long a bus's place is kept with no position | 90 s | Starting value (`PLACE_KEPT_FOR`); must stay below the shortest drive between two visits to one stop (2 min: K9, K10, K9) |
+| How far from the pin a waiting bus still counts as parked | 2 × the stop's radius | Starting value (`PARKED_WITHIN`); arrival times only, never departures |
+| How long a timetable time that has just passed still counts, as 0 min | 5 min | Starting value (`DUE_KEPT_FOR`) |
+| How far a moving bus may be from a leg's own time and still be on that leg | 30 min | Starting value (`ON_LEG_WITHIN`); half the hour between two legs |
 | Stop coordinates and radii (80 m; 100 m at CP, KTF 2, KTC A) | `config/stops.json` | Placed by Samy on a map (23 and 24 Dec 2026), 10 to 20 m of error; KTF 2 and Meranti overlap by 12 m |
 | The box around the campus | lat 1.53–1.58, lng 103.61–103.66 | Starting value (`CAMPUS_LAT`, `CAMPUS_LNG`) |
 | All travel times (`02`), spare pool size and waiting spots | — | Estimates / data files |

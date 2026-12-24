@@ -93,7 +93,11 @@ class Road:
 
     def minutes(self, index: int) -> int:
         """Travel time from ``index`` to the position after it."""
-        return minutes_along(self.graph, self.path, index, index + 1)
+        return self.drive(index, index + 1)
+
+    def drive(self, start: int, end: int) -> int:
+        """Travel time from position ``start`` on to position ``end``."""
+        return minutes_along(self.graph, self.path, start, end)
 
     def eta(self, index: int, target: str, direction: str | None = None) -> float | None:
         """:func:`~route_map.campus_graph.get_eta` on this path, from a bus **at** ``index``."""

@@ -37,6 +37,20 @@ STOP_READINGS: int = 2
 #: same as POSITION_LIVE_FOR. PLACEHOLDER.
 PLACE_KEPT_FOR: timedelta = timedelta(seconds=90)
 
+#: How far from a stop's pin a bus may stand and still count as parked there, in stop radii (Block 3
+#: task 3; TC205). For arrival times only. With the circle alone (1), a bus parked 60 m from
+#: the pin seemed to have left whenever GPS drifted. PLACEHOLDER.
+PARKED_WITHIN: int = 2
+
+#: How long a timetable time that has just passed still counts, as 0 minutes, when there is no live
+#: position: ORBIT doesn't know that the bus left (Block 3 task 3). PLACEHOLDER.
+DUE_KEPT_FOR: timedelta = timedelta(minutes=5)
+
+#: How far a moving bus may be from a leg's own time at its place, early or late, and still be
+#: taken to be on that leg (Block 3 task 3; the record's ``scheduled_departure``). Bus E's legs are an
+#: hour apart, so half of that. PLACEHOLDER.
+ON_LEG_WITHIN: timedelta = timedelta(minutes=30)
+
 #: A box around the campus, (lowest, highest) degrees. A stop outside it is a mistake in
 #: config/stops.json (lat and lng swapped, say); a GPS position outside it is not used.
 #: PLACEHOLDER.
