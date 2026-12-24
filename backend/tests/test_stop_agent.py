@@ -66,6 +66,7 @@ from contracts.departure import DepartureFacts
 from demand.expected_rule import NO_EXPECTED_STOP_IDS, produces_expected
 from route_map.campus_graph import direction_finder
 from config.thresholds import SIGNAL_EXPIRY, STRANGE_COUNT_MINIMUM, STRANGE_COUNT_MULTIPLIER
+from small_network import small
 
 #: Direction of travel (Block 2): a book is one stop, one route and one direction. Tests
 #: written before it use the outbound book; the direction tests below use both and the
@@ -79,8 +80,8 @@ def ALWAYS_OUT(corridor_id, stop_id, destination):
     return OUT
 
 
-#: The real lookup, from the shipped config/routes.json (Bus E).
-FIND = direction_finder()
+#: The real lookup, on the small network's Bus E (tests/small_network.py).
+FIND = small(direction_finder)()
 
 # ---------------------------------------------------------------------------
 # Task 1 — demand level (TC102)
@@ -137,14 +138,16 @@ def test_property_one_more_person_moves_the_level_up_by_at_most_one(count):
 
 
 def test_cp_and_jalan_amal_produce_no_expected():
-    assert NO_EXPECTED_STOP_IDS == frozenset({"cp", "jalan_amal"})
+    assert NO_EXPECTED_STOP_IDS == frozenset({"cp", "jalan_amal_1", "jalan_amal_2"})
     assert produces_expected("cp") is False
-    assert produces_expected("jalan_amal") is False
+    assert produces_expected("jalan_amal_1") is False
+    assert produces_expected("jalan_amal_2") is False
 
 
 def test_no_expected_lookup_is_case_insensitive():
     assert produces_expected("CP") is False
-    assert produces_expected("Jalan_Amal") is False
+    assert produces_expected("Jalan_Amal_1") is False
+    assert produces_expected("Jalan_Amal_2") is False
 
 
 def test_routing_shared_nodes_and_ordinary_stops_do_produce_expected():
@@ -158,7 +161,7 @@ def test_routing_shared_nodes_and_ordinary_stops_do_produce_expected():
     assert produces_expected("ktc") is True
 
 
-@pytest.mark.parametrize("stop_id", ["cp", "jalan_amal", "CP"])
+@pytest.mark.parametrize("stop_id", ["cp", "jalan_amal_1", "jalan_amal_2", "CP"])
 def test_tc108_expected_is_none_at_cp_and_jalan_amal_even_if_supplied(stop_id):
     # TC108: whatever the schedule model offers, the state carries no `expected` here.
     state = build_stop_state(stop_id, "E", waiting_app=4, expected=22, direction=OUT)
@@ -931,7 +934,7 @@ def test_no_expected_means_the_rule_flags_nothing(count):
     assert is_strange_count(count, None) is False
 
 
-@pytest.mark.parametrize("stop_id", ["cp", "jalan_amal", "CP"])
+@pytest.mark.parametrize("stop_id", ["cp", "jalan_amal_1", "jalan_amal_2", "CP"])
 def test_cp_and_jalan_amal_are_never_flagged_by_the_rule_even_if_expected_is_supplied(stop_id):
     # Rule 3 comes first: no `expected` there, so nothing to compare with.
     assert build_stop_state(stop_id, "E", waiting_app=40, expected=5, direction=OUT).flagged is False
@@ -1317,7 +1320,7 @@ DESTINATIONS = st.sampled_from([None, "cluster_t02", "kdoj", "mars"])
 
 
 def MACHINE_LOOKUP(corridor_id, stop_id, destination):
-    """Bus E from the shipped routes file (CP -> T02 outbound, CP -> KDOJ return, Mars
+    """Bus E from the small network's routes file (CP -> T02 outbound, CP -> KDOJ return, Mars
     unknown); Bus C, which has no route data yet, faked the same way."""
     if corridor_id == "E":
         return FIND(corridor_id, stop_id, destination)
@@ -1580,7 +1583,7 @@ def test_a_misfiled_book_is_caught_whichever_way_its_key_sorts():
 # ---------------------------------------------------------------------------
 # Direction of travel (Block 2; Samy's decision of 17 Dec 2026, module 02): one stop ID
 # per place, the direction comes from the destination the student picked. The real
-# lookup (FIND) reads the shipped config/routes.json. TC157, TC158, TC160.
+# lookup (FIND) reads the small network's routes file. TC157, TC158, TC160.
 # ---------------------------------------------------------------------------
 
 CP_OUT, CP_RET, CP_UNKNOWN = ("cp", "E", OUT), ("cp", "E", RET), ("cp", "E", None)
@@ -1728,7 +1731,7 @@ def test_tc160_direction_unknown_is_counted_in_the_stops_numbers():
     assert state_from_book(books[CP_UNKNOWN], at(7, 2)).waiting_app == 1
     assert state_from_book(books[CP_UNKNOWN], at(7, 2)).direction is None
     assert state_from_book(books[CP_UNKNOWN], at(7, 2)).to_dict()["direction"] is None
-    n24 = _tap({}, "ali", SignalType.INITIAL, at(7, 0), "jalan_amal", stop_id="n24")
+    n24 = _tap({}, "ali", SignalType.INITIAL, at(7, 0), "jalan_amal_1", stop_id="n24")
     assert books_holding(n24, "ali") == [("n24", "E", None)]
 
 

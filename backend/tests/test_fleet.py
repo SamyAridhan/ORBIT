@@ -1,8 +1,8 @@
 """Tests for the fleet file and its loader (Block 2 Task 6; TC141, R15, R2, R4, R6, R9).
 
-The shipped file, config/fleet.json, holds Samy's default of 17 Dec 2026: E1-E5 scheduled as
-the timetable runs them, one separate spare S1. The loader's checks are exercised on copies
-of it, changed one thing at a time and written to a temporary folder; each test names the
+The shipped file, config/fleet.json, is checked in test_shipped_data.py. Here the loader's
+checks are exercised on copies of the small network's fleet file (E1-E5 scheduled as the
+timetable runs them, one separate spare S1), changed one thing at a time and written to a temporary folder; each test names the
 exact problem or warning it expects.
 """
 
@@ -12,29 +12,28 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from route_map.campus_graph import ROUTES_FILE
 from route_map.fleet import (
-    FLEET_FILE,
-    ROLES,
     Bus,
-    Fleet,
     FleetError,
     PeakPeriod,
     WaitingSpot,
     load_fleet,
 )
-from route_map.timetable import TIMETABLE_FILE, TimetableError
+from route_map.timetable import TimetableError
+from small_network import FLEET_FILE, ROUTES_FILE, TIMETABLE_FILE, small
 
-SHIPPED = json.loads(FLEET_FILE.read_text())
+# The small, frozen network in place of config/ (tests/small_network.py).
+load_fleet = small(load_fleet)
+
+SMALL = json.loads(FLEET_FILE.read_text())
 WEEKDAYS = frozenset({"mon", "tue", "wed", "thu", "fri"})
-S1_SPOTS = (WaitingSpot("morning_peak", "kdoj"), WaitingSpot("evening_peak", "cluster_t02"))
-# Every stop where a Bus E leg starts in the shipped timetable (its 'start_stop').
+# Every stop where a Bus E leg starts in the small timetable (its 'start_stop').
 E_STARTS = ("cluster_t02", "kdoj", "kolej_9_10")
 SECTIONS = "seats_default, capacity_default, buses, peak_periods, control_points, drive_minutes, notes"
 
 
 def _data():
-    return copy.deepcopy(SHIPPED)
+    return copy.deepcopy(SMALL)
 
 
 def _bus(data, bus_id):
@@ -54,7 +53,7 @@ def _problems(tmp_path, data, **files):
 
 
 def _routes_with_b(tmp_path, name="B"):
-    """The shipped routes file plus a route ``name`` (Bus B) that is a copy of Bus E's road."""
+    """The small routes file plus a route ``name`` (Bus B) that is a copy of Bus E's road."""
     routes = json.loads(ROUTES_FILE.read_text())
     routes[name] = copy.deepcopy(routes["E"])
     return _write(tmp_path, routes, "routes.json")
@@ -71,67 +70,6 @@ def _timetable(tmp_path, buses):
             for bus_id, route in buses.items()},
     }
     return _write(tmp_path, data, "timetable.json")
-
-
-# --- The shipped file: Samy's default (17 Dec 2026) ---
-
-# R15: the fleet is data: it loads from config/fleet.json, with nothing missing or guessed
-# beyond the placeholders its notes name (no warnings).
-def test_r15_the_shipped_fleet_loads():
-    fleet = load_fleet()
-    assert FLEET_FILE.name == "fleet.json"
-    assert isinstance(fleet, Fleet)
-    assert fleet.warnings == ()
-    assert ROLES == ("scheduled", "spare")
-
-
-# R15 (Samy, 17 Dec 2026): E1-E5 scheduled on Bus E, as the timetable runs them; one separate
-# spare, S1, with no 'serves' (Samy, 18 Dec 2026), so it serves every route: today, Bus E; no E6.
-def test_r15_e1_to_e5_are_scheduled_and_s1_is_the_one_spare():
-    assert "serves" not in _bus(SHIPPED, "S1")
-    fleet = load_fleet()
-    assert [b.bus_id for b in fleet.with_role("scheduled")] == ["E1", "E2", "E3", "E4", "E5"]
-    assert {b.corridor_id for b in fleet.with_role("scheduled")} == {"E"}
-    assert fleet.with_role("spare") == [
-        Bus("S1", "spare", None, 28, 45, True, frozenset({"E"}), S1_SPOTS)]
-    assert fleet.with_role("driver") == []
-
-
-# R4: every bus has 28 seats (the placeholder default; no bus gives its own number).
-def test_r4_every_shipped_bus_has_28_seats():
-    assert SHIPPED["seats_default"] == 28
-    assert {b.seats for b in load_fleet().buses} == {28}
-
-
-# R2: every bus has a door counter, the spare too (Samy, 23 Dec 2026: required for the full
-# system; the demo runs this way). An assumption: as far as we know UTM has none today.
-def test_r2_every_shipped_bus_has_a_door_counter():
-    assert {b.has_door_counter for b in load_fleet().buses} == {True}
-
-
-# R2: every bus holds 45, seats plus standing room (a placeholder; no bus gives its own number).
-def test_r2_every_shipped_bus_has_a_capacity_of_45():
-    assert SHIPPED["capacity_default"] == 45
-    assert {b.capacity for b in load_fleet().buses} == {45}
-
-
-# R9: control points and peak periods (02's sketch): KDOJ and Cluster T02 on Bus E; peaks
-# 07:00-09:30 and 16:30-18:15, Monday to Friday.
-def test_r9_control_points_and_peak_periods():
-    fleet = load_fleet()
-    assert fleet.control_points == {"E": ("kdoj", "cluster_t02")}
-    assert fleet.peak_periods == (PeakPeriod("morning_peak", WEEKDAYS, 420, 570),
-                                  PeakPeriod("evening_peak", WEEKDAYS, 990, 1095))
-
-
-# R6: the spare has a drive time from each waiting spot to every stop where a Bus E leg
-# starts (placeholders copied from the route map's travel times).
-def test_r6_the_spare_can_reach_every_bus_e_start_from_each_spot():
-    fleet = load_fleet()
-    assert fleet.drive_minutes == {"kdoj": {"kdoj": 0, "cluster_t02": 23, "kolej_9_10": 23},
-                                   "cluster_t02": {"kdoj": 23, "cluster_t02": 0, "kolej_9_10": 8}}
-    for spot in fleet.bus("S1").waiting_spots:
-        assert sorted(fleet.drive_minutes[spot.stop]) == list(E_STARTS)
 
 
 # R15: a bus is looked up by its ID; an unknown ID is a KeyError. Every loaded record is frozen.

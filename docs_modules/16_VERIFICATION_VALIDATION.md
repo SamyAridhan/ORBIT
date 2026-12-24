@@ -49,13 +49,13 @@
 | S1 | Test + walkthrough | TC109 | 12 |
 | S2 | Test + walkthrough | TC166, TC177 | 12 |
 | S3 | Test + walkthrough | TC178 | 12 |
-| S4 | Test | TC103, TC150, TC156, TC157 | 6 |
+| S4 | Test | TC103, TC150, TC156, TC157, TC192 | 6 |
 | S5 | Test + walkthrough | TC110, TC142, TC151, TC152 | 12 |
 | S6 | Test + walkthrough | TC107, TC109 | 12 |
 | S7 | Test + walkthrough | TC179 | 12 |
 | S8 | Test + walkthrough | TC180 | 12 |
 | S9 | Test | TC104 | 6 |
-| D1 | Test + walkthrough | TC146, TC161, TC167, TC169, TC170 | 12 |
+| D1 | Test + walkthrough | TC146, TC161, TC167, TC169, TC170, TC191 | 12 |
 | D2 | Test + walkthrough | TC181 | 12 |
 | D3 | Test + walkthrough | TC128, TC129, TC168, TC171, TC176 | 12 |
 | D4 | Test | TC127 | 9 |
@@ -72,7 +72,7 @@
 | R2 | Test | TC130, TC161, TC163 | 3 |
 | R3 | Test | TC134, TC166, TC172, TC174, TC175 | 3 |
 | R4 | Test | TC111 | 4 |
-| R5 | Test | TC112, TC113, TC143, TC144, TC153, TC154, TC155, TC158, TC160, TC162, TC167 | 9 |
+| R5 | Test | TC112, TC113, TC143, TC144, TC153, TC154, TC155, TC158, TC160, TC162, TC167, TC191 | 9 |
 | R6 | Test | TC112, TC115, TC116 | 9 |
 | R7 | Test | TC117 | 9 |
 | R8 | Test | TC118, TC119 | 9 |
@@ -80,7 +80,7 @@
 | R10 | Test | TC105, TC106 | 11 |
 | R11 | Test | TC124, TC140, TC164 | 8 |
 | R12 | Test | TC186 | 8 |
-| R13 | Test | TC131, TC136, TC137, TC159, TC173, TC175, TC177 | 10 |
+| R13 | Test | TC131, TC136, TC137, TC159, TC173, TC175, TC177, TC190, TC192, TC193 | 10 |
 | R14 | Test | TC139 | 6 |
 | R15 | Test | TC126, TC141 | 4 |
 | R16 | Test | TC187 | 7 |
@@ -104,7 +104,7 @@ The block where the test case must pass. If part of a test case is a screen ("th
 |---|---|
 | 1 | TC101, TC102, TC103, TC105, TC107, TC108, TC109, TC110, TC142, TC143, TC150, TC151, TC152, TC154, TC156 |
 | 2 | TC136, TC137, TC141, TC157, TC158, TC159, TC160 |
-| 3 | TC128, TC129, TC130, TC133, TC134, TC146, TC161, TC163, TC166, TC167, TC168, TC169, TC170, TC171, TC172, TC173, TC174, TC175, TC176, TC177 |
+| 3 | TC128, TC129, TC130, TC133, TC134, TC146, TC161, TC163, TC166, TC167, TC168, TC169, TC170, TC171, TC172, TC173, TC174, TC175, TC176, TC177, TC190, TC191, TC192, TC193 |
 | 4 | TC106, TC111, TC113, TC114, TC124, TC126, TC144, TC145, TC147, TC148, TC153, TC155, TC162 |
 | 5 | TC135 |
 | 6 | TC104, TC139, TC178, TC180 |

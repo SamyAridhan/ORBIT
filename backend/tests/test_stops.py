@@ -7,7 +7,11 @@ import pytest
 
 from config.thresholds import CAMPUS_LAT, CAMPUS_LNG
 from route_map.campus_graph import load_paths
-from route_map.stops import STOPS_FILE, Stop, StopsError, distance_m, load_stops, on_campus, stop_at
+from route_map.stops import Stop, StopsError, distance_m, load_stops, on_campus, stop_at
+from small_network import STOPS_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+load_paths, load_stops = small(load_paths), small(load_stops)
 
 BOX = "is not on campus (lat 1.53 to 1.58, lng 103.61 to 103.66)"
 
@@ -24,15 +28,6 @@ def refused(path):
     with pytest.raises(StopsError) as caught:
         load_stops(path)
     return str(caught.value).splitlines()
-
-
-# R3, R15: the shipped file loads: the 10 Bus E stops, 80 m, and 100 m at CP.
-def test_r3_the_shipped_stops():
-    stops = load_stops()
-    assert set(stops) == {s for path in load_paths("E").values() for s in path}
-    assert len(stops) == 10
-    assert stops["cp"] == Stop("cp", "CP", 1.5590, 103.6370, 100)
-    assert {s.geofence_radius_m for k, s in stops.items() if k != "cp"} == {80}
 
 
 # R15: a stop's record never changes in place.

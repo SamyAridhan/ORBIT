@@ -120,6 +120,7 @@ Levels are shown on the dashboard and in the app. **They trigger nothing.** The 
 ### CP and Jalan Amal
 - A student at CP or Jalan Amal who picks a bus in the app counts exactly like a student anywhere else. They show on the dashboard and in that route's total. (S6)
 - The schedule-based `expected` number is **not** produced for these two stops. Seven routes pass through CP; with nobody using the app there, ORBIT can't tell who wants which bus, so it doesn't guess.
+- Jalan Amal is two stops on Bus E (`jalan_amal_1`, `jalan_amal_2`; `02`). Both follow this rule.
 - **Naming:** "interchange node" means a stop shared by more than one route in the route map (cp, jalan_amal, n24, ktc). That is a routing fact. It has nothing to do with the old "never signal" rule, which is gone.
 
 ### Transfers
@@ -519,7 +520,7 @@ requirement in module 14. Wording can be sharpened as each block is built.
 | TC105 | 40 signals at KDOJ on a quiet Saturday, expected 5 | Count kept, `flagged = true`, shown on the dashboard, nothing triggered | R10, N4 |
 | TC106 | Same as TC105, and the driver answers "Yes" to "turned people away?" | Believed; the overflow goes ahead | R10 |
 | TC107 | Student at CP picks Bus E | Counted for Bus E at CP and in Bus E's route total | S6 |
-| TC108 | CP with no app users | No `expected` number is published for CP or Jalan Amal | R1 |
+| TC108 | CP with no app users | No `expected` number is published for CP or either Jalan Amal stop | R1 |
 | TC109 | Trip K9/10 → KDOJ (Bus C to CP, then Bus E) | Counted for Bus C at K9/10; on reaching CP, counted for Bus E at CP and removed from Bus C; never in both at once | S1, S6 |
 | TC110 | Bus passes; one student taps "still waiting", one doesn't answer | First stays and adds to `left_behind`; second is removed as boarded | S5 |
 
@@ -612,11 +613,19 @@ requirement in module 14. Wording can be sharpened as each block is built.
 | TC | Input | Expected | Req |
 |---|---|---|---|
 | TC172 | The PAJ position is 2 minutes old, the driver's device 10 seconds old; then both are 2 minutes old | The driver's device is used; then no live position | R3 |
-| TC173 | A bus is halfway from KDSE to CP (6 min) | CP is 3 min away; KDSE is no longer "0 min away" | R13 |
+| TC173 | A bus is halfway from KTC A to Cluster T02 (4 min) | Cluster T02 is 2 min away; KTC A is no longer "0 min away" | R13 |
 | TC174 | A bus at KDSE going to the Cluster; GPS noise makes one reading land at KLG | Still going to the Cluster; one odd reading never turns a bus round | R3 |
-| TC175 | ORBIT restarts and first hears a bus at KTC; its next stop is N24 | At KTC: the stop is known, the direction is not, and no arrival times are given. At N24: going home | R3, R13 |
+| TC175 | ORBIT restarts and first hears a bus at KTC A; its next stop is KTC B | At KTC A: the stop is known, the direction is not, and no arrival times are given. At KTC B: going home | R3, R13 |
 | TC176 | A driver is on a break and his tablet goes quiet | Still on a break, and shown as not heard from | D3 |
 | TC177 | A bus reaches T08; later it reaches KDOJ at the end of its cycle | At T08 its direction is `return`; at KDOJ it is `outbound` again | S2, R13 |
+
+### Added 24 Dec 2026 — Bus E's real road, and the wait (written by Chatty)
+| TC | Input | Expected | Req |
+|---|---|---|---|
+| TC190 | E1 is parked at KDOJ at 10:00 and its next trip leaves at 11:00; later it is 11:02 and it is still parked | At 10:00 KLG's arrival time is the 60 min wait plus the drive; at 11:02 it is the drive only | R13 |
+| TC191 | A bus fills up at KDSE and drives past PKU without stopping; 6 app users are waiting at PKU | A departure from PKU is recorded: left full, nobody boarded. The 6 stay in the count, and a driver who has to be asked is asked about PKU at the next stop where the bus stands | R5, D1 |
+| TC192 | A student at Cluster T06 picks KDOJ; a bus on its way out is at P19 | Counted as going home; the arrival time is for that bus's coming visit to T06 | S4, R13 |
+| TC193 | An E2 is on its way home at KTC A; a student at N24 picks KDOJ | The bus's next stops are KTC B, C, D, Electrical, then CP, and it gives no arrival time for N24 or Jalan Amal. The student at N24 is direction unknown: no Bus E passes N24 going home | R13 |
 
 ### Added 23 Dec 2026 — one for each requirement that had none (written by Chatty)
 | TC | Input | Expected | Req |

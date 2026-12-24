@@ -166,8 +166,8 @@ def _counted(place: Place, road: Road, stop: str) -> Place:
     - **Tracking normally:** the closest visit of the stop, if that is not behind the bus.
     - **Behind the bus:** nothing moves. But when the next stop to count is behind it too, the
       bus really is somewhere else on its path, and the two stops together say where. That is how
-      a bus GPS missed at T08 is found again on its way home, and one missed at KDOJ on its
-      next trip out.
+      a bus GPS missed at the Cluster is found again on its way home, and one missed at KDOJ
+      on its next trip out.
     """
     if place.index is None:
         index = road.place_after(place.stop, stop)
@@ -192,7 +192,13 @@ def heard(tracking: Tracking, source: str, at: datetime) -> Tracking:
 
 def receive(state: BusState, tracking: Tracking, fix: Fix, campus: Campus) -> tuple[BusState, Tracking]:
     """A position message came in. The bus was heard from, whatever is in it; the position itself
-    is used only if it is on campus and newer than the last one from its source."""
+    is used only if it is on campus and newer than the last one from its source.
+
+    The record is brought up to now first. When PAJ goes quiet the driver's device takes over the
+    moment PAJ's last position is too old; its positions from before that are only read here. If
+    they were not, the gap would look longer than :data:`~config.thresholds.PLACE_KEPT_FOR` and
+    the bus's direction would be lost at every change of source (TC172)."""
+    state, tracking = refresh(state, tracking, fix.received_at, campus)
     tracking = heard(tracking, fix.source, fix.received_at)
     old = tracking.fixes.get(fix.source)
     if on_campus(fix.lat, fix.lng) and (old is None or _replaces(fix, old)):
@@ -209,8 +215,9 @@ def refresh(state: BusState, tracking: Tracking, now: datetime,
     never do: a tablet that goes quiet during a break is still on a break (TC176).
 
     With no live position the record says so, and gives no place, direction or next stop. The
-    old place is remembered for :data:`~config.thresholds.PLACE_KEPT_FOR`, so a short gap costs
-    nothing; after a longer one, or on another path, the bus is as good as just heard from.
+    old place is remembered for :data:`~config.thresholds.PLACE_KEPT_FOR` after the last
+    position. A new one from within that time carries on from it, even if the message came late;
+    after a longer gap, or on another path, the bus is as good as just heard from.
     """
     road = campus.road(state.corridor_id, state.path_variant)
     fix = live_fix(tracking.fixes, now)

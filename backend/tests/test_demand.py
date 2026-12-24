@@ -1,12 +1,10 @@
 """Tests for ORBIT's own schedule model, the ``expected`` number (Block 2 Task 7; R1, R10, R15,
 TC105, TC108, TC160).
 
-The shipped file, config/class_schedule.json, holds 02's sketch (lecture slots, the 20-minute
-window before a lecture, KDOJ 3 and x6, KLG and KDSE 2 and x5) and placeholders Coddy invented
-for the going-home side and the weekend (its notes list them). Tests on the shipped numbers
-that a placeholder change could break pin a relation ("above the baseline", "less than 40 / 3")
-rather than the number, except where the number itself is the point. The loader's checks are
-exercised on copies of the file, changed one thing at a time and written to a temporary folder;
+The shipped file, config/class_schedule.json, is checked in test_shipped_data.py. These tests run
+on the small network's own class schedule (02's sketch: lecture slots, the 20-minute window
+before a lecture, KDOJ 3 and x6, KLG and KDSE 2 and x5). The loader's checks are exercised on
+copies of it, changed one thing at a time and written to a temporary folder;
 each test names the exact problem or warning it expects.
 
 Nothing here runs the simulator: ``expected`` exists with the simulator switched off.
@@ -19,25 +17,23 @@ from datetime import datetime
 
 import pytest
 
-from hypothesis import given
-from hypothesis import strategies as st
-
 from agents.stop_agent import add_initial_signal, build_stop_state, new_signal_book, record_departure
 from config.thresholds import STRANGE_COUNT_MULTIPLIER
 from contracts.departure import DepartureFacts
 from demand.expected_rule import produces_expected
 from demand.schedule_model import (
-    CLASS_SCHEDULE_FILE,
     WINDOWS,
     ScheduleError,
-    ScheduleModel,
     StopPattern,
     boarding_stops,
     load_schedule_model,
 )
-from route_map.campus_graph import ROUTES_FILE
+from small_network import CLASS_SCHEDULE_FILE, ROUTES_FILE, small
 
-SHIPPED = json.loads(CLASS_SCHEDULE_FILE.read_text())
+# The small, frozen network in place of config/ (tests/small_network.py).
+boarding_stops, load_schedule_model = small(boarding_stops), small(load_schedule_model)
+
+SMALL = json.loads(CLASS_SCHEDULE_FILE.read_text())
 MODEL = load_schedule_model()
 OUT, RET = "outbound", "return"
 
@@ -51,7 +47,7 @@ def at(day, hhmm):
 
 
 def _data():
-    return copy.deepcopy(SHIPPED)
+    return copy.deepcopy(SMALL)
 
 
 def _write(tmp_path, data, name="class_schedule.json"):
@@ -70,40 +66,12 @@ def _stop(data, direction, stop):
     return data["routes"]["E"][direction]["stops"][stop]
 
 
-# Every stop, route and direction where people board in the shipped routes file, and ORBIT
+# Every stop, route and direction where people board on the small network, and ORBIT
 # produces an expected there (everything but CP and Jalan Amal).
 BOARDING = sorted((stop, route, direction)
                   for route, by_direction in boarding_stops().items()
                   for direction, stops in by_direction.items()
                   for stop in stops if produces_expected(stop))
-
-
-# --- The shipped file ---
-
-# R15: the class-schedule pattern is data: it loads from config/class_schedule.json, with a
-# number for every stop and direction where people board (no warnings).
-def test_r15_the_shipped_class_schedule_loads_with_no_warnings():
-    assert isinstance(MODEL, ScheduleModel)
-    assert MODEL.warnings == ()
-    assert all(set(p.windows) == {"mon", "tue", "wed", "thu", "fri"} for p in MODEL.patterns.values())
-    assert sorted(MODEL.patterns) == BOARDING
-
-
-# R15: 02's sketch, as the shipped file gives it: the colleges going to the Cluster.
-def test_r15_the_shipped_file_keeps_02s_numbers_for_the_colleges():
-    numbers = {stop: (p.baseline, p.peak_multiplier)
-               for (stop, _, way), p in MODEL.patterns.items() if way == OUT and stop in ("kdoj", "klg", "kdse")}
-    assert numbers == {"kdoj": (3, 6), "klg": (2, 5), "kdse": (2, 5)}
-
-
-# R1: where people board, per direction, from the route map's own direction rule. T08 ends the
-# outbound stretch, so nobody boards there going outbound; KDOJ ends the return stretch.
-def test_r1_boarding_stops_per_direction_on_bus_e():
-    assert boarding_stops() == {"E": {
-        OUT: frozenset({"kdoj", "klg", "kdse", "cp", "n24", "jalan_amal", "ktc", "cluster_t02"}),
-        RET: frozenset({"cluster_t08", "cluster_t02", "ktc", "n24", "jalan_amal", "cp", "kdse",
-                        "klg", "kolej_9_10"}),
-    }}
 
 
 # R15: a loaded model can't be changed after the checks.
@@ -115,14 +83,6 @@ def test_r15_the_model_and_its_patterns_are_frozen():
 
 
 # --- None: where ORBIT produces no number ---
-
-# TC108: no expected at CP or Jalan Amal, either way, at a peak or not, any day.
-@pytest.mark.parametrize("stop", ["cp", "jalan_amal", "CP", "Jalan_Amal"])
-@pytest.mark.parametrize("direction", [OUT, RET])
-@pytest.mark.parametrize("when", [at(TUE, "07:45"), at(TUE, "08:55"), at(SAT, "10:00")])
-def test_tc108_cp_and_jalan_amal_give_none(stop, direction, when):
-    assert MODEL.expected(stop, "E", direction, when) is None
-
 
 # TC160: a person whose direction is unknown gets no expected (ORBIT doesn't know which bus
 # they want), even at the busiest stop at its peak.
@@ -152,7 +112,7 @@ def test_r1_kdoj_going_out_at_745_is_above_baseline_and_t02_going_home_is_not_at
 
 
 # R1: the example in the task: "about 20 people normally wait at KDOJ for Bus E going to the
-# Cluster at 7:45 on a Tuesday" (3 x 6 = 18 on the shipped placeholders).
+# Cluster at 7:45 on a Tuesday" (3 x 6 = 18).
 def test_r1_about_twenty_at_kdoj_at_745_on_a_tuesday():
     assert MODEL.expected("kdoj", "E", OUT, at(TUE, "07:45")) == 18
 
@@ -223,23 +183,6 @@ def test_r1_zero_is_a_real_answer():
     assert MODEL.expected("cluster_t02", "E", RET, at(SUN, "13:00")) == 0
     assert MODEL.expected("kolej_9_10", "E", RET, at(TUE, "13:00")) == 0
     assert MODEL.expected("kolej_9_10", "E", RET, at(SAT, "13:00")) == 2
-
-
-# R1, R10: expected is never negative and never None for a stop, route and direction where
-# people board, at any time on any day (the shipped file).
-@given(key=st.sampled_from(BOARDING),
-       when=st.datetimes(min_value=datetime(2026, 1, 1), max_value=datetime(2028, 12, 31)))
-def test_r1_r10_property_expected_is_a_whole_number_0_or_more_where_people_board(key, when):
-    found = MODEL.expected(*key, when)
-    assert isinstance(found, int)
-    assert found >= 0
-
-
-# TC108, R10: and CP and Jalan Amal never get one, at any time on any day.
-@given(stop=st.sampled_from(["cp", "jalan_amal"]), direction=st.sampled_from([OUT, RET]),
-       when=st.datetimes(min_value=datetime(2026, 1, 1), max_value=datetime(2028, 12, 31)))
-def test_tc108_property_cp_and_jalan_amal_never_get_a_number(stop, direction, when):
-    assert MODEL.expected(stop, "E", direction, when) is None
 
 
 # --- TC105, end to end with the model ---
@@ -445,9 +388,9 @@ def test_tc108_cp_and_jalan_amal_in_the_file_are_refused(tmp_path):
     data = _data()
     numbers = {"baseline": 3, "peak_multiplier": 2, "weekend": 1}
     data["routes"]["E"][OUT]["stops"]["cp"] = numbers
-    data["routes"]["E"][RET]["stops"]["jalan_amal"] = numbers
+    data["routes"]["E"][RET]["stops"]["jalan_amal_1"] = numbers
     why = "no expected is produced at CP or Jalan Amal (TC108); leave it out"
-    assert _problems(tmp_path, data) == [f"routes E outbound cp: {why}", f"routes E return jalan_amal: {why}"]
+    assert _problems(tmp_path, data) == [f"routes E outbound cp: {why}", f"routes E return jalan_amal_1: {why}"]
 
 
 # R15: a stop that is not on the route, and a stop where nobody boards that way (T08 going

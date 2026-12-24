@@ -1,9 +1,8 @@
 """Tests for the timetable file and its loader (Block 2 Tasks 5 and 5b; R15, S2, TC137, R13).
 
-The shipped file, config/timetable.json, holds UTM Fleet's sheets of 5 Oct 2026 as module 07
-(v22) gives them. The expected values here are 07's table rows, copied as text with their
-`*` (no service on Friday) and parsed here, independently of the file. The loader's checks
-are exercised on small files written to a temporary folder.
+The shipped file, config/timetable.json, is checked against module 07 in test_shipped_data.py.
+Here the loader's checks are exercised on the small network: on files written to a temporary
+folder, and on copies of its timetable, changed one thing at a time.
 """
 
 import json
@@ -12,13 +11,10 @@ from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
-from route_map.campus_graph import ROUTES_FILE, build_graph, load_paths
+from route_map.campus_graph import build_graph, load_paths
 from route_map.timetable import (
     DIRECTIONS,
-    TIMETABLE_FILE,
-    WEEK,
     Departure,
-    NoService,
     Timetable,
     TimetableError,
     empty_run,
@@ -26,51 +22,28 @@ from route_map.timetable import (
     load_timetable,
     parse_time,
 )
+from small_network import ROUTES_FILE, TIMETABLE_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+build_graph, load_paths, load_timetable = small(build_graph), small(load_paths), small(load_timetable)
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri")
-PATH_OF = {   # 07: which bus runs which path; E5 on its KDOJ-only variant
-    "E1": "via_n24", "E3": "via_n24", "E5": "via_n24_kdoj_only",
-    "E2": "via_jalan_amal", "E4": "via_jalan_amal",
-}
-# 07 (v22), weekday sheets, both columns, as printed: "leaves KDOJ", "leaves Cluster T02".
-SHEET_07 = {
-    "E1": ("7:00 8:00 9:00 · 11:00 12:00 13:00* 14:00 · 16:30 17:30",
-           "7:30 8:30 9:30 · 11:30 12:30 13:30* 14:30 · 16:00 17:00 18:00"),
-    "E2": ("7:10 8:10 9:10 · 11:15 12:15 13:15* 14:15 · 16:45 17:45",
-           "7:40 8:40 9:40 · 11:45 12:45* 13:45* 14:45 · 16:15 17:15 18:15"),
-    "E3": ("7:20 8:20 9:20 · 11:30 12:30 13:30* 14:30 · 17:00 18:00",
-           "7:50 8:50 9:50 · 12:00 13:00* 14:00 15:00 · 16:30 17:30 18:30"),
-    "E4": ("7:30 8:30 9:30 · 11:45 12:45* 13:45* 14:45 · 17:15 18:15",
-           "8:00 9:00 10:00 · 12:15 13:15* 14:15 15:15 · 16:45 17:45 18:45"),
-    "E5": ("7:40 8:40 · 10:00 11:00 · 15:15 16:15 · 17:30",
-           "8:10 9:10 · 10:30 11:30 · 15:45 · 17:00 18:00"),
-}
-# 07 (v22), weekend sheets: "leaves KDOJ", "leaves K9/10".
-WEEKEND_07 = {
-    "E1": ("7:30 9:00 11:00 13:00 15:00 17:00", "8:00 9:30 11:30 13:30 15:30 17:30"),
-    "E2": ("8:00 10:00 12:00 14:00 16:00 18:00", "8:30 10:30 12:30 14:30 16:30 18:30"),
-}
-# Leg times with today's placeholders (config/routes.json): out to T08, back from T02.
-LEG = {"via_n24": (26, 23), "via_n24_kdoj_only": (26, 23), "via_jalan_amal": (27, 24),
-       "weekend_k9_10_via_n24": (23, 23)}
-FRIDAY_GAP = ("12:40", "14:00")
+# The small timetable's two Jalan Amal buses: when they leave KDOJ on a weekday (07, v22).
+LEAVES_KDOJ = {"E2": "7:10 8:10 9:10 · 11:15 12:15 13:15* 14:15 · 16:45 17:45",
+               "E4": "7:30 8:30 9:30 · 11:45 12:45* 13:45* 14:45 · 17:15 18:15"}
 # The travel times a via_n24 outbound leg and the loop after it use (placeholders).
 N24_OUT_AND_LOOP = ("kdoj->klg 3, klg->kdse 3, kdse->cp 6, cp->n24 4, n24->ktc 3, "
                     "ktc->cluster_t02 4, cluster_t02->cluster_t08 3, cluster_t08->cluster_t02 3")
 
 
-def _sheet(row, friday=False):
-    """07's row as "HH:MM" times; on a Friday, without the `*` ones."""
-    times = [t for t in row.split() if t != "·" and not (friday and t.endswith("*"))]
+def _sheet(row):
+    """A sheet's row as "HH:MM" times."""
+    times = [t for t in row.split() if t != "·"]
     return [f"{int(t.rstrip('*').split(':')[0]):02d}:{t.rstrip('*').split(':')[1]}" for t in times]
 
 
 def _hhmm(legs):
     return [format_time(d.at) for d in legs]
-
-
-def _legs(t, day, bus, start_stop):
-    return _hhmm(d for d in t.on(day) if d.bus_id == bus and d.start_stop == start_stop)
 
 
 OUT = dict(direction="outbound", start=0, start_stop="kdoj", end=7, end_stop="cluster_t08")
@@ -103,146 +76,6 @@ def _problems(path, routes=None):
     lines = str(caught.value).splitlines()
     assert all(line.startswith(f"{path.name}: ") for line in lines)
     return [line.removeprefix(f"{path.name}: ") for line in lines]
-
-
-# --- The shipped file: UTM Fleet's sheets of 5 Oct 2026 (07) ---
-
-# R15: the timetable is data: it loads from config/timetable.json and says which semester.
-# 90 legs Monday to Thursday, 80 on Friday (10 `*`), 24 each weekend day (E1 and E2).
-def test_r15_the_shipped_timetable_loads():
-    t = load_timetable()
-    assert TIMETABLE_FILE.name == "timetable.json"
-    assert t.effective_from == "2026-10-12"
-    assert len(t.departures) == 114
-    assert [len(t.on(day)) for day in WEEK] == [90, 90, 90, 90, 80, 24, 24]
-    assert t.warnings == ()
-
-
-# R15: Monday to Thursday, every leg is 07's sheet, both columns, nothing more.
-@pytest.mark.parametrize("day", WEEKDAYS[:4])
-def test_r15_weekday_legs_are_07s_sheets(day):
-    t = load_timetable()
-    assert {d.bus_id for d in t.on(day)} == set(SHEET_07)
-    for bus, (from_kdoj, from_cluster) in SHEET_07.items():
-        assert _legs(t, day, bus, "kdoj") == _sheet(from_kdoj)
-        assert _legs(t, day, bus, "cluster_t02") == _sheet(from_cluster)
-
-
-# R15 (07): on Friday every `*` leg is gone and every other leg runs; no Friday leg starts
-# in the 12:40-14:00 gap.
-def test_r15_friday_is_07s_sheets_without_the_starred_legs():
-    t = load_timetable()
-    for bus, (from_kdoj, from_cluster) in SHEET_07.items():
-        assert _legs(t, "fri", bus, "kdoj") == _sheet(from_kdoj, friday=True)
-        assert _legs(t, "fri", bus, "cluster_t02") == _sheet(from_cluster, friday=True)
-    gap = [parse_time(x) for x in FRIDAY_GAP]
-    assert [d for d in t.on("fri") if gap[0] <= d.at < gap[1]] == []
-    assert t.no_service == (NoService(frozenset({"fri"}), 760, 840),)
-
-
-# R15 (07): a Friday where one leg runs and the other doesn't: E2 leaves KDOJ at 12:15, but
-# its 12:45 from the Cluster doesn't run (Monday it does).
-def test_r15_friday_e2_1215_runs_and_its_1245_does_not():
-    t = load_timetable()
-    friday = [(d.start_stop, format_time(d.at)) for d in t.on("fri") if d.bus_id == "E2"]
-    assert ("kdoj", "12:15") in friday
-    assert ("cluster_t02", "12:45") not in friday
-    assert ("cluster_t02", "12:45") in [(d.start_stop, format_time(d.at))
-                                        for d in t.on("mon") if d.bus_id == "E2"]
-
-
-# R15 (07): every leg is one column: "leaves KDOJ" is outbound KDOJ (0) -> T08 (7), "leaves
-# Cluster T02" is return T02 (8) -> KDOJ (14), at weekends 0 -> 6 (K9/10) and 6 -> 12.
-def test_r15_every_leg_is_one_column_with_its_direction():
-    shapes = {(d.direction, d.start, d.start_stop, d.end, d.end_stop, d.path_variant == PATH_OF.get(d.bus_id))
-              for d in load_timetable().departures}
-    assert shapes == {
-        ("outbound", 0, "kdoj", 7, "cluster_t08", True), ("return", 8, "cluster_t02", 14, "kdoj", True),
-        ("outbound", 0, "kdoj", 6, "kolej_9_10", False), ("return", 6, "kolej_9_10", 12, "kdoj", False),
-    }
-
-
-# TC137, R13: E1 / E3 / E5 run via N24, E2 / E4 via Jalan Amal, every weekday leg; E5 on the
-# KDOJ-only variant of its road.
-def test_tc137_which_bus_runs_which_path():
-    for day in WEEKDAYS:
-        for d in load_timetable().on(day):
-            assert d.path_variant == PATH_OF[d.bus_id]
-            assert d.corridor_id == "E"
-
-
-# R13: a leg reaches its end after the plain driving time along its stretch of path
-# (placeholders: 26 / 27 min to T08, 23 / 24 back from T02, 23 each way at weekends).
-def test_r13_a_leg_arrives_after_its_driving_time():
-    for d in load_timetable().departures:
-        out, back = LEG[d.path_variant]
-        assert d.arrives_at == d.at + (out if d.direction == "outbound" else back)
-
-
-# R15 (07): an evening that starts at T02: E1-E4 leave the Cluster at 16:00, 16:15, 16:30,
-# 16:45 with no leg from KDOJ in between their afternoon and that; each runs empty from
-# KDOJ first (E1: home at 14:53, 23 min to T02).
-def test_r15_the_evening_starts_at_the_cluster():
-    t = load_timetable()
-    for bus, first in [("E1", "16:00"), ("E2", "16:15"), ("E3", "16:30"), ("E4", "16:45")]:
-        evening = [d for d in t.on("mon") if d.bus_id == bus and d.at >= parse_time("15:30")]
-        assert (evening[0].start_stop, format_time(evening[0].at)) == ("cluster_t02", first)
-    e1 = [d for d in t.on("mon") if d.bus_id == "E1"]
-    before = e1[[d.at for d in e1].index(parse_time("16:00")) - 1]
-    assert (before.end_stop, format_time(before.arrives_at)) == ("kdoj", "14:53")
-
-
-# R15: tight but legal with today's placeholders: E2 leaves KDOJ 17:45, reaches T08 18:12 and
-# leaves T02 18:15 (exactly the 3-min loop); E4 the same at 18:15 / 18:42 / 18:45.
-@pytest.mark.parametrize(("bus", "out", "at_t08", "back"), [
-    ("E2", "17:45", "18:12", "18:15"), ("E4", "18:15", "18:42", "18:45")])
-def test_r15_jalan_amal_pairs_are_exactly_legal(bus, out, at_t08, back):
-    legs = {(d.start_stop, format_time(d.at)): d for d in load_timetable().on("mon") if d.bus_id == bus}
-    assert format_time(legs["kdoj", out].arrives_at) == at_t08
-    assert parse_time(back) - parse_time(at_t08) == 3
-    assert ("cluster_t02", back) in legs
-
-
-# R15 (07): at weekends E1 and E2 run KDOJ -> K9/10 via CP - N24 - KTC and back; nothing else.
-@pytest.mark.parametrize("day", ["sat", "sun"])
-def test_r15_weekend_is_e1_and_e2_to_k9_10(day):
-    t = load_timetable()
-    assert {d.path_variant for d in t.on(day)} == {"weekend_k9_10_via_n24"}
-    assert {d.bus_id for d in t.on(day)} == set(WEEKEND_07)
-    for bus, (from_kdoj, from_k9) in WEEKEND_07.items():
-        assert _legs(t, day, bus, "kdoj") == _sheet(from_kdoj)
-        assert _legs(t, day, bus, "kolej_9_10") == _sheet(from_k9)
-
-
-# R15 (07): a weekend E2 leg: it leaves K9/10 at 08:30 and is home at KDOJ at 08:53.
-def test_r15_a_weekend_e2_leg():
-    leg = next(d for d in load_timetable().on("sat")
-               if d.bus_id == "E2" and d.start_stop == "kolej_9_10" and d.at == parse_time("08:30"))
-    assert (leg.direction, leg.end_stop, format_time(leg.arrives_at)) == ("return", "kdoj", "08:53")
-    assert leg.days == frozenset({"sat", "sun"})
-
-
-# R15 (07): E6 doesn't run this semester and the night trips were F2's: no E6, and no Bus E
-# leg after E4's 18:45 from the Cluster.
-def test_r15_e6_is_not_in_the_file():
-    t = load_timetable()
-    assert "E6" not in json.loads(TIMETABLE_FILE.read_text())["buses"]
-    assert all(d.bus_id != "E6" for d in t.departures)
-    assert max((d.at, d.bus_id) for d in t.departures) == (parse_time("18:45"), "E4")
-
-
-# S2: a leg's start is a timing point: "scheduled to leave stop X at time T".
-def test_s2_a_leg_start_reads_as_a_scheduled_leave_time():
-    first_from_cluster = next(d for d in load_timetable().on("mon") if d.start_stop == "cluster_t02")
-    assert (first_from_cluster.bus_id, first_from_cluster.start_stop,
-            format_time(first_from_cluster.at)) == ("E1", "cluster_t02", "07:30")
-
-
-# R15: legs come in time order, ties by bus (E1 and E5 both leave at 11:00).
-def test_r15_legs_are_in_time_order():
-    t = load_timetable()
-    assert [d.at for d in t.departures] == sorted(d.at for d in t.departures)
-    assert [d.bus_id for d in t.on("mon") if d.at == parse_time("11:00")] == ["E1", "E5"]
 
 
 # --- Swap the file and the legs follow (data, not code) ---
@@ -479,7 +312,7 @@ def test_r15_overlaps_are_found_across_runs_on_the_days_both_run(tmp_path):
 # one warning per pair naming the segment, and nothing else is flagged.
 def test_r15_a_longer_travel_time_warns_and_the_official_timetable_still_loads(tmp_path):
     routes = json.loads(ROUTES_FILE.read_text())
-    (edge,) = [e for e in routes["E"]["edges"] if (e["from"], e["to"]) == ("cp", "jalan_amal")]
+    (edge,) = [e for e in routes["E"]["edges"] if (e["from"], e["to"]) == ("cp", "jalan_amal_1")]
     edge["minutes"] += 1
     longer = tmp_path / "routes.json"
     longer.write_text(json.dumps(routes))
@@ -489,13 +322,13 @@ def test_r15_a_longer_travel_time_warns_and_the_official_timetable_still_loads(t
              for w in t.warnings]
     assert all(pairs)
     assert sorted((m[1], m[3]) for m in pairs) == sorted(
-        (bus, out) for bus in ("E2", "E4") for out in _sheet(SHEET_07[bus][0]))
+        (bus, out) for bus in ("E2", "E4") for out in _sheet(LEAVES_KDOJ[bus]))
     assert all(parse_time(m[2]) - parse_time(m[3]) == 30 for m in pairs)
-    assert all("cp->jalan_amal 5," in w for w in t.warnings)
+    assert all("cp->jalan_amal_1 5," in w for w in t.warnings)
     assert (
         "E2 leaves cluster_t02 at 18:15, 1 min short: its 17:45 leg from kdoj reaches cluster_t08 at "
         "18:13, then 3 min to cluster_t02 (18:16); travel times used: kdoj->klg 3, klg->kdse 3, "
-        "kdse->cp 6, cp->jalan_amal 5, jalan_amal->ktc 4, ktc->cluster_t02 4, "
+        "kdse->cp 6, cp->jalan_amal_1 5, jalan_amal_1->ktc 4, ktc->cluster_t02 4, "
         "cluster_t02->cluster_t08 3, cluster_t08->cluster_t02 3 (mon, tue, wed, thu, fri)") in t.warnings
 
 
@@ -610,7 +443,7 @@ SECTIONS = "effective_from, service_days, buses, no_service, notes"
 RUN_FIELDS = "days, path_variant, direction, start, start_stop, end, end_stop, at, note"
 
 
-def _shipped():
+def _small():
     return json.loads(TIMETABLE_FILE.read_text())
 
 
@@ -623,7 +456,7 @@ def _save(tmp_path, data):
 # R15: Stage 4's own case. E1 leaves KDOJ at 12:45 every weekday, Friday included. Spelt right,
 # no_service refuses it; misspelt, the file used to load and the Friday rule was gone.
 def test_r15_a_misspelt_no_service_does_not_drop_the_friday_rule(tmp_path):
-    data = _shipped()
+    data = _small()
     data["buses"]["E1"]["runs"][0]["at"] = ["07:00", "12:45"]
     assert _problems(_save(tmp_path, data)) == [
         "E1 leaves kdoj at 12:45 on ['fri'], inside the no-service window 12:40-14:00"]
@@ -634,7 +467,7 @@ def test_r15_a_misspelt_no_service_does_not_drop_the_friday_rule(tmp_path):
 # R15: a misspelt name is refused in every part of the file: the file itself, a bus, a run and
 # a no-service window. Each line says where.
 def test_r15_a_misspelt_name_is_refused_wherever_it_is(tmp_path):
-    data = _shipped()
+    data = _small()
     data["Notes"] = data.pop("notes")
     data["buses"]["E2"]["color"] = "blue"
     data["buses"]["E3"]["runs"][1]["nte"] = data["buses"]["E3"]["runs"][1].pop("note")
@@ -649,7 +482,7 @@ def test_r15_a_misspelt_name_is_refused_wherever_it_is(tmp_path):
 # R15: names starting with _ are for people and 'note' is allowed, in every part of the file;
 # they change nothing.
 def test_r15_notes_and_names_for_people_are_allowed(tmp_path):
-    data = _shipped()
+    data = _small()
     for part in (data["buses"]["E1"], data["buses"]["E1"]["runs"][0], data["no_service"][0]):
         part["note"] = part["_todo"] = "for people"
     data["_todo"] = "for people"
@@ -660,7 +493,7 @@ def test_r15_notes_and_names_for_people_are_allowed(tmp_path):
 # follows from it is listed as well (no "weekday is not in service_days" for every run).
 @pytest.mark.parametrize("section", ["effective_from", "service_days", "buses"])
 def test_r15_a_missing_section_is_listed(tmp_path, section):
-    data = _shipped()
+    data = _small()
     del data[section]
     assert _problems(_save(tmp_path, data)) == [f"no '{section}'"]
 
@@ -712,7 +545,7 @@ def test_r15_a_no_service_window_needs_its_fields(tmp_path):
 
 # R15: a bus on a route the routes file does not have is listed with everything else.
 def test_r15_a_bus_on_an_unknown_route_is_refused(tmp_path):
-    data = _shipped()
+    data = _small()
     data["buses"]["E1"]["corridor_id"] = "F"
     data["buses"]["E2"]["runs"][0]["at"] = ["7:10"]
     assert _problems(_save(tmp_path, data)) == [
@@ -733,7 +566,7 @@ def test_r15_a_bus_listed_twice_is_refused(tmp_path):
 # R15: a run with no times is refused. Before, its trips just vanished (106 legs, not 114).
 @pytest.mark.parametrize("times", [[], None])
 def test_r15_a_run_with_no_times_is_refused(tmp_path, times):
-    data = _shipped()
+    data = _small()
     data["buses"]["E1"]["runs"][0]["at"] = times
     assert _problems(_save(tmp_path, data)) == ["E1 run 1 (via_n24 0->7): no times ('at' is empty)"]
 
@@ -741,7 +574,7 @@ def test_r15_a_run_with_no_times_is_refused(tmp_path, times):
 # R15: Stage 4's own case: two mistakes in one file give two lines, each saying where. Before,
 # the bad time stopped the check and did not say which bus it was on.
 def test_r15_two_mistakes_give_two_lines(tmp_path):
-    data = _shipped()
+    data = _small()
     data["buses"]["E1"]["runs"][0]["at"][0] = "7:00"
     data["buses"]["E2"]["runs"][0]["direction"] = "outbond"
     assert _problems(_save(tmp_path, data)) == [
@@ -780,20 +613,6 @@ def test_loaded_values_are_frozen():
         with pytest.raises(FrozenInstanceError):
             setattr(obj, field, None)
     assert isinstance(t, Timetable)
-
-
-# R3, R15: the timetable gives a bus's path for the day: one per bus, on every day of today's file.
-def test_r3_the_path_a_bus_runs_on_a_day():
-    timetable = load_timetable()
-    for bus in ("E1", "E2", "E3", "E4", "E5"):
-        for day in WEEK:
-            assert timetable.path_variant(bus, day) in {
-                None, "via_n24", "via_jalan_amal", "via_n24_kdoj_only", "weekend_k9_10_via_n24"}
-    assert timetable.path_variant("E2", "mon") == "via_jalan_amal"
-    assert timetable.path_variant("E5", "mon") == "via_n24_kdoj_only"
-    assert timetable.path_variant("E1", "sat") == "weekend_k9_10_via_n24"
-    assert timetable.path_variant("E5", "sat") is None
-    assert timetable.path_variant("S1", "mon") is None
 
 
 # R3: two paths in one day are never picked between silently.

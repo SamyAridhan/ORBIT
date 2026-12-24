@@ -32,14 +32,8 @@ B_STOPS = ["kolej_perdana", "kolej_9_10", "cluster_t02", "cluster_t08"]
 # Bus C: K9/10 ↔ KTC ↔ CP ↔ Jln Amal
 C_STOPS = ["kolej_9_10", "ktc", "cp", "jalan_amal"]
 
-# Bus E: KDOJ / KLG / KDSE → Cluster. TWO PATHS (Oct 2026 driver sheets):
-#   E1, E3, E5:  … CP → N24 → KTC → Cluster
-#   E2, E4, E6:  … CP → Jalan Amal (D05) → KTC → Cluster
-# E5 and E6 are KDOJ-only supplementary buses.
-E_STOPS_VIA_N24        = ["kdoj", "klg", "kdse", "cp", "n24", "ktc",
-                          "cluster_t02", "cluster_t08"]
-E_STOPS_VIA_JALAN_AMAL = ["kdoj", "klg", "kdse", "cp", "jalan_amal", "ktc",
-                          "cluster_t02", "cluster_t08"]
+# Bus E: see "Bus E's real stops and road" below. Out via N24 (E1, E3, E5) or via
+# Jalan Amal (E2, E4); home the same way for all of them. E5 is KDOJ-only.
 
 # Bus F: KTR → KTHO → KTDI → Jln Amal → CP
 F_STOPS = ["ktr", "ktho", "ktdi", "jalan_amal", "cp"]
@@ -55,32 +49,78 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 
 **Weekend (task 5):** E1 runs KDOJ / KLG / KDSE → K9/10 via CP – N24 – KTC (`07`), path `weekend_k9_10_via_n24` (13 stops) with the new place `kolej_9_10`. KTC ↔ K9/10 = 4 min each way — a **placeholder Samy sets**. Cycle 46 min.
 
-**Bus D is not modelled yet.** The older reference had D as KDOJ – KLG – KDSE – PKU – CP – Jln Amal. The Oct 2026 D1 sheet shows CP → N24 → FKT (N29) → P19 → CP. The other D sheets are missing. PKU is not a Bus E stop either way.
+**Bus D is not modelled yet.** The older reference had D as KDOJ – KLG – KDSE – PKU – CP – Jln Amal. The Oct 2026 D1 sheet shows CP → N24 → FKT (N29) → P19 → CP. The other D sheets are missing. PKU is a Bus E stop too (Samy, 23 Dec 2026).
 
 **"Interchange node" is a routing word.** It means a stop that sits on more than one route's path. It says nothing about demand. The old rule that CP and Jalan Amal "never signal" is gone (`01_AGENT_DESIGN.md`); do not reuse this list for anything about counting people.
 
+### Bus E's real stops and road (Samy, 23 Dec 2026; tracker 3.28)
+
+> Collected with Samy from Google Maps and Street View. The data goes into `config/` with `CHATTY_TASK_B3_REAL_STOPS.md`. Older passages in this file that name `ktc`, `jalan_amal` or `kolej_9_10` on Bus E, a 15-stop cycle, or a way home through N24 or Jalan Amal describe what was built before it.
+
+**The stopping rule (Samy):** a place with a bus stop shelter is a proper stop. Any bus that passes it stops if someone is waiting there or wants to get off; otherwise it drives on. UTM's sheets list only the main stops, and they change often.
+
+**The road (Samy).** Jalan Amal is a one-way shortcut through the campus ring, from the CP side to the electrical faculty. A bus going out takes the ring past N24 **or** Jalan Amal, never both. Going home it takes neither: KTC, electrical junction, south of the ring, CP, Jalan Meranti, PKU, KDSE.
+
+| ID | Stop | Latitude, longitude | Circle | Where it comes from |
+|---|---|---|---|---|
+| `kdoj` | KDOJ | 1.5755777, 103.619678 | 80 m | Map pin. Where a waiting bus parks is not known |
+| `klg` | KLG | 1.5734724, 103.6204145 | 80 m | **Guess**, by the Tun Ghafar Baba sign |
+| `kdse_boys` | KDSE (boys) | 1.5680599, 103.6245776 | 80 m | Shelter, on the side going home to KLG (Samy's photo, 24 Dec 2026). 315 m from `kdse` |
+| `kdse` | KDSE | 1.5666244, 103.6270271 | 80 m | 2 shelters, one on each side of the road (Samy's photo, 24 Dec 2026) |
+| `pku` | PKU | 1.5585183, 103.6277156 | 80 m | Middle of 2 shelters, 33 m apart |
+| `ktf_1` | KTF 1 | 1.5579596, 103.6296758 | 80 m | Middle of 2 shelters, 85 m apart |
+| `ktf_2` | KTF 2 | 1.5590384, 103.6313271 | 100 m | Middle of 2 shelters, 132 m apart, both on the side towards CP |
+| `meranti` | Meranti | 1.559423, 103.6327846 | 80 m | Middle of 2 shelters, 33 m apart |
+| `cp` | CP | 1.5596991, 103.6347539 | 100 m | Map pin |
+| `ktdi` | KTDI | 1.5627121, 103.6365757 | 80 m | Shelter |
+| `n24` | N24 | 1.5626438, 103.6391773 | 80 m | Shelter |
+| `p19` | P19 | 1.560404, 103.6415172 | 80 m | Shelter |
+| `jalan_amal_1` | Jalan Amal 1 | 1.5612124, 103.6366122 | 80 m | Shelter (D01) |
+| `jalan_amal_2` | Jalan Amal 2 | 1.5609848, 103.6394018 | 80 m | Shelter near D06; probably the "D05" on UTM's sheet (Chatty's guess) |
+| `electrical` | Electrical | 1.5583152, 103.6402972 | 80 m | Junction. "People always wait here" |
+| `ktc_a` | KTC A | 1.554784, 103.6482129 | 100 m | One of 3 shelters; the others are 44 m and 60 m away |
+| `ktc_b` | KTC B | 1.5553366, 103.6465375 | 80 m | Shelter by S05 |
+| `ktc_c` | KTC C | 1.5551522, 103.6445915 | 80 m | Middle of 2 shelters, 57 m apart |
+| `ktc_d` | KTC D | 1.5565689, 103.6425893 | 80 m | Shelter, seen on the side going to the Cluster only |
+| `kolej_9` | K9 | 1.5586569, 103.6491731 | 80 m | Shelter; weekends, passed twice |
+| `kolej_10` | K10 | 1.5605172, 103.6488142 | 80 m | Shelter; weekends, where the bus turns round |
+| `cluster_t02` | Cluster T02 | 1.56442, 103.6533449 | 80 m | Shelter |
+| `cluster_t06` | Cluster T06 | 1.5625253, 103.6557588 | 80 m | Junction, "where they really pick up" |
+| `cluster_t08` | Cluster T08 | 1.5601057, 103.6557846 | 80 m | Shelter |
+
+Expect 10 to 20 m of error. Not stops: Arked Lestari, T03.
+
+**KDSE (boys) is a stop of its own (24 Dec 2026).** Samy's photo shows a real shelter there, so his stopping rule makes it one. It is on both the way out and the way home. E5 skips it, like KLG and KDSE (the same guess).
+
+**KLG's location is a guess.** OpenStreetMap has "KLG Bus Stop" at 1.57257, 103.62084, 110 m away. Samy to confirm.
+
+**The paths** (one full cycle each):
+- **Out via N24:** KDOJ, KLG, KDSE (boys), KDSE, PKU, KTF 1, KTF 2, Meranti, CP, KTDI, N24, P19, Electrical, KTC D, C, B, A, T02, T06, T08
+- **Out via Jalan Amal:** the same, with Jalan Amal 1 and 2 in place of KTDI, N24 and P19
+- **Home, every bus:** T08, round to T02, KTC A, B, C, D, Electrical, CP, Meranti, KTF 2, KTF 1, PKU, KDSE, KDSE (boys), KLG, KDOJ
+- **Weekend:** as via N24 to KTC A, then K9, K10, K9, KTC A, and home
+
+**T06 is on both stretches, like T08:** a bus at T06 is still on its way to T08, and students get on there to go home. So the way home starts at T06 (Chatty's reading, not confirmed by Samy).
+
+**No Bus E goes home from KTDI, N24, P19 or Jalan Amal.** A student there who picks a home college is "direction unknown" and gets no arrival time. The nearest stops with a bus home are Electrical and CP. **Open for the trip plan (Block 6 / 12):** tell them to walk there.
+
 ### Base travel times (all estimates — placeholders)
 
-**Bus E, outbound:**
+**Bus E.** One rule (Chatty, 24 Dec 2026): straight-line metres ÷ 276, rounded, at least 1 minute. 276 is the pace that keeps KDOJ → T08 via N24 at the 26 minutes already checked against the timetable. Every segment is 1 minute except:
 
-| Segment | Minutes | Path |
-|---|---|---|
-| KDOJ → KLG | 3 | both |
-| KLG → KDSE | 3 | both |
-| KDSE → CP | 6 | both |
-| CP → N24 | 4 | via N24 |
-| N24 → KTC | 3 | via N24 |
-| CP → Jalan Amal | 4 | via Jalan Amal |
-| Jalan Amal → KTC | 4 | via Jalan Amal |
-| KTC → Cluster T02 | 4 | both |
-| Cluster T02 → T08 | 3 | both |
+| Segment | Minutes |
+|---|---|
+| KLG ↔ KDSE (boys) | 3 (then KDSE (boys) ↔ KDSE is 1, so every total below stays the same) |
+| KDSE ↔ PKU | 3 |
+| Electrical → CP (home) | 2 |
+| KTC A ↔ Cluster T02 | 4 |
+| Cluster T08 → T02 | 2 |
+| KTC A ↔ K9 | 2 |
 
-- Via N24: 3+3+6+4+3+4 = **23 min** to T02, **26 min** to T08. This is what Block 0 built.
-- Via Jalan Amal: 3+3+6+4+4+4 = **24 min** to T02, **27 min** to T08. In the graph since Block 2 task 3 (PR #7): 9 stops, 9 edges, outbound.
-- Timetable check: each Bus E leaves KDOJ and leaves Cluster T02 30 minutes later. 23–26 minutes of driving plus a few minutes' wait fits. The placeholders look right.
-- **Return leg (Cluster → KDOJ) — built in Block 2 task 4 (PR #8):** each path in `config/routes.json` is one full cycle, KDOJ to KDOJ (15 stops; the return leaves from the second T02, index 8); 18 segments. Cycle: 52 min via N24, 54 via Jalan Amal. Each bus runs a 60-minute cycle, so the simulator needs it. **Assumption set by Samy (16 Dec 2026), until the real stop order is known:** the outbound path in reverse with the same times — **except at the Cluster**, where the loop is one-way (T02 → T08): the bus closes the loop T08 → T02 (placeholder, 3 min), leaves T02 for the return, then KTC → its own variant (N24 or Jalan Amal) → CP → KDSE → KLG → KDOJ. T02 is visited twice in one cycle.
+- Via N24: **24 min** to T02, **26** to T08. Via Jalan Amal: **23** and **25**. Home from T02: **22**. Cycle: 50 and 49 min. Weekend: 23 min to K10, 21 back.
+- Timetable check: each Bus E leaves KDOJ and leaves Cluster T02 30 minutes later. With the loop that is 28 min of driving via N24 and 27 via Jalan Amal. All 114 legs fit, with no warnings.
+- **Before the real stops — return leg as built in Block 2 task 4 (PR #8):** each path in `config/routes.json` is one full cycle, KDOJ to KDOJ (15 stops; the return leaves from the second T02, index 8); 18 segments. Cycle: 52 min via N24, 54 via Jalan Amal. Each bus runs a 60-minute cycle, so the simulator needs it. **Assumption set by Samy (16 Dec 2026), until the real stop order is known:** the outbound path in reverse with the same times — **except at the Cluster**, where the loop is one-way (T02 → T08): the bus closes the loop T08 → T02 (placeholder, 3 min), leaves T02 for the return, then KTC → its own variant (N24 or Jalan Amal) → CP → KDSE → KLG → KDOJ. T02 is visited twice in one cycle.
 - **Travel times are data** since task 4: `config/routes.json` → `E.edges` (`{"from", "to", "minutes"}`, optional `note`), read by `load_edges("E")`. Every placeholder now lives in `config/`.
-- `cluster_t06` is left out (T02 → T08 direct).
 
 **Bus B:**
 
@@ -102,7 +142,9 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 
 ### Arrival times (ETA) — the rule
 
-> **An arrival time is plain travel time, plus any hold that is left. Nothing else.**
+> **An arrival time is plain travel time, plus any hold that is left, plus the wait if the bus is parked before its next trip. Nothing else.**
+
+**The wait (Samy, 23 Dec 2026; tracker 3.27; built in Block 3 task 3).** A bus parked at the start of its next trip isn't leaving yet, so the time until its scheduled leave time is added. *E1 is at KDOJ at 10:00 and leaves at 11:00: KLG is about 63 min away, not 3.* Once the leave time has passed and it is still parked, only the driving time counts.
 
 1. Where PAJ's own ETA exists, use it.
 2. Otherwise: sum the base travel times from the bus's position to the stop along its path, and add `hold_remaining`.

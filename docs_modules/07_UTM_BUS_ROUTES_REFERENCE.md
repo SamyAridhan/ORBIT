@@ -28,7 +28,9 @@
 
 The route ORBIT is built on first.
 
-**Two paths:**
+**The sheets name only the main stops** (Samy, 23 Dec 2026). Bus E also passes PKU, KTF, Meranti, KTDI, P19, the electrical junction and several KTC shelters, and stops there if someone is waiting or wants to get off. Every stop, and the way home: `02`, "Bus E's real stops and road".
+
+**Two paths (as the sheets give them):**
 - **E1, E3, E5:** KDOJ – KLG – KDSE – CP – **N24** – KTC – Cluster (T02 – T08)
 - **E2, E4:** KDOJ – KLG – KDSE – CP – **Jalan Amal (D05)** – KTC – Cluster
 - E6: not running this semester (Samy, 17 Dec 2026). Earlier it ran via Jalan Amal.
@@ -63,8 +65,8 @@ What the sheets show:
 **What this means for ORBIT:**
 - UTM already adds buses — Bus E went from 2 to 5 (6 earlier this year). E5 is a fixed extra that runs whether anyone is waiting or not. In ORBIT's design, buses like these *can* become the **shared spare pool** (`01_AGENT_DESIGN.md`); the default fleet keeps them scheduled (Samy, 17 Dec).
 - A bus gets back to the terminus only a few minutes before its next departure. So "the next bus leaves early" is rarely possible — which is why the spare waits nearby instead.
-- Jalan Amal is a real stop on half of Bus E's trips.
-- PKU is **not** a Bus E stop.
+- Jalan Amal is a real stop on half of Bus E's trips to the Cluster, and on none going home (Samy, 23 Dec 2026).
+- PKU is a Bus E stop (Samy, 23 Dec 2026, reasoned from the road). This file said the opposite until 24 Dec.
 
 ---
 
@@ -170,8 +172,8 @@ Three routes: **Bus E** (built first), **Bus B**, **Bus F**. Buses, spares and t
 ## Still missing
 
 - The other Bus D sheets.
-- Bus E's return path from the Cluster to KDOJ (stop order) — Samy's assumption (16 Dec) stands in for it.
+- Whether Bus E really drives from T08 round to T02 before going home (Samy's assumption, 16 Dec). The rest of the way home is known (`02`).
 - Where FKE (P19a) sits on Bus F's loop.
-- Whether Cluster T04 / T06 are stops (left out for now: T02 → T08 direct).
+- Whether Cluster T04 is a stop. T06 is (Samy, 23 Dec 2026).
 
 Samy supplies these when convenient. Until then they are marked as assumptions in the config.

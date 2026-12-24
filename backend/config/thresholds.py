@@ -32,9 +32,10 @@ STOP_READINGS: int = 2
 
 #: How long a bus's place on its path is kept with no reading; after that ORBIT starts again,
 #: as for a bus just heard from (Block 3 task 2). It must stay below the shortest drive between
-#: two visits to one stop (6 min today: T02 round the loop to T02), or a bus could come back to
-#: a stop unnoticed; a test works that out from config/routes.json. PLACEHOLDER.
-PLACE_KEPT_FOR: timedelta = timedelta(minutes=5)
+#: two visits to one stop (2 min today: K9 to K10 and back to K9, at weekends), or a bus could
+#: come back to a stop unnoticed; a test works that out from config/routes.json. Today it is the
+#: same as POSITION_LIVE_FOR. PLACEHOLDER.
+PLACE_KEPT_FOR: timedelta = timedelta(seconds=90)
 
 #: A box around the campus, (lowest, highest) degrees. A stop outside it is a mistake in
 #: config/stops.json (lat and lng swapped, say); a GPS position outside it is not used.

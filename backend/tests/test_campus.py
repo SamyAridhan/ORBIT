@@ -6,8 +6,13 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from route_map.campus import Road, load_campus
-from route_map.campus_graph import ROUTES_FILE, build_graph, load_calls_at, load_directions, load_paths
-from route_map.stops import STOPS_FILE, load_stops
+from route_map.campus_graph import build_graph, load_calls_at, load_directions, load_paths
+from route_map.stops import load_stops
+from small_network import ROUTES_FILE, STOPS_FILE, small
+
+# The small, frozen network in place of config/ (tests/small_network.py).
+build_graph, load_calls_at, load_directions, load_paths, load_campus, load_stops = map(
+    small, (build_graph, load_calls_at, load_directions, load_paths, load_campus, load_stops))
 
 CAMPUS = load_campus()
 N24 = CAMPUS.road("E", "via_n24")
@@ -94,7 +99,7 @@ def test_tc174_the_closest_visit(stop, index, visit):
     ("ktc", "n24", 10), ("ktc", "cluster_t02", 6), ("cluster_t02", "ktc", 9), ("n24", "ktc", 5),
     ("kdse", "klg", 13), ("klg", "kdse", 2), ("n24", "cluster_t02", 6), ("cp", "klg", 13),
     (None, "ktc", None), ("ktc", "ktc", None), ("ktc", "".join(["k", "tc"]), None),
-    (None, "jalan_amal", None), ("ktc", "jalan_amal", None),
+    (None, "jalan_amal_1", None), ("ktc", "jalan_amal_1", None),
     (None, "cluster_t08", 7), ("ktc", "cluster_t08", 7), ("cluster_t08", "cluster_t08", 7),
     (None, "kdoj", 0), ("klg", "kdoj", 0),
 ])

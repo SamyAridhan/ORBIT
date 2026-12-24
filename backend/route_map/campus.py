@@ -66,8 +66,8 @@ class Road:
         TC175.
 
         A stop the path reaches once a cycle settles it alone. Otherwise it is the visit with
-        the shortest way from ``before`` to it: KTC then N24 is going home, KTC then T02 is
-        going out. ``None`` when that does not settle it: no ``before``, the same stop, two visits
+        the shortest way from ``before`` to it: KTC A then KTC B is going home, KTC B then
+        KTC A is going out. ``None`` when that does not settle it: no ``before``, the same stop, two visits
         equally far on, or a stop that is not on this path.
         """
         places = {self.place(k) for k in self.visits(stop)}
@@ -82,8 +82,9 @@ class Road:
         return places.pop() if len(places) == 1 else None
 
     def direction(self, index: int) -> str:
-        """The direction of a bus that has reached ``index``. Where the bus turns (T08; K9/10 at
-        weekends) is in both stretches, and a bus there is going home (Samy, 19 Dec 2026)."""
+        """The direction of a bus that has reached ``index``. The stops where a bus on
+        its way out picks people up to go home (T06 and T08; K10 at weekends) are in both
+        stretches, and a bus there is going home (Samy, 19 Dec 2026; TC192)."""
         return max((lo, name) for name, (lo, _) in self.stretches.items() if lo <= index)[1]
 
     def next_call(self, index: int) -> str | None:

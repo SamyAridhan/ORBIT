@@ -1,0 +1,731 @@
+"""Tests about the real data in config/: Bus E's stops, road, travel times, timetable, fleet and
+class schedule (Block 3; docs_modules/02 "Bus E's real stops and road"; 07; tracker 3.28).
+
+**When the data changes, this is the file that needs new numbers.** The tests of the code run on a
+small frozen network (small_network.py) and don't move.
+
+Every expected value is written out here from the modules and Samy's decisions, never copied from
+what the program says: the stops from 02's table (KLG from Samy's message of 24 Dec 2026), the road
+and the minutes from 02 and the brief of 24 Dec 2026, the leave times from 07's sheets. The rest is
+worked out from those by hand.
+"""
+
+import json
+import random
+from dataclasses import replace
+from datetime import datetime, timedelta
+from itertools import combinations, pairwise
+
+import networkx as nx
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from agents.bus_agent import arrival_minutes, starting_state
+from agents.bus_tracking import Fix, Tracking, receive
+from agents.stop_agent import build_stop_state
+from config.thresholds import PLACE_KEPT_FOR, STOP_READINGS
+from contracts.departure import CAMPUS_TIME
+from demand.expected_rule import NO_EXPECTED_STOP_IDS
+from demand.schedule_model import (
+    CLASS_SCHEDULE_FILE,
+    ScheduleError,
+    boarding_stops,
+    load_schedule_model,
+)
+from route_map.campus import load_campus
+from route_map.campus_graph import (
+    ROUTES_FILE,
+    both_ways_pairs,
+    build_corridor_e_graph,
+    direction_finder,
+    get_eta,
+    load_calls_at,
+    load_directions,
+    load_paths,
+    minutes_along,
+)
+from route_map.data_file import read_data_file
+from route_map.fleet import FLEET_FILE, ROLES, Bus, PeakPeriod, WaitingSpot, load_fleet
+from route_map.stops import STOPS_FILE, Stop, distance_m, load_stops
+from route_map.timetable import (
+    TIMETABLE_FILE,
+    WEEK,
+    NoService,
+    format_time,
+    load_timetable,
+    parse_time,
+)
+
+OUT, RET = "outbound", "return"
+N24, JA, E5, WEEKEND = "via_n24", "via_jalan_amal", "via_n24_kdoj_only", "weekend_k9_10_via_n24"
+
+# --- What the modules and the brief say ---
+
+# 02's table: ID, name, position, circle. KLG is OpenStreetMap's point, which Samy chose.
+STOPS_02 = {s.stop_id: s for s in (
+    Stop("kdoj", "KDOJ", 1.5755777, 103.619678, 80),
+    Stop("klg", "KLG", 1.57257, 103.62084, 80),
+    Stop("kdse_boys", "KDSE (boys)", 1.5680599, 103.6245776, 80),
+    Stop("kdse", "KDSE", 1.5666244, 103.6270271, 80),
+    Stop("pku", "PKU", 1.5585183, 103.6277156, 80),
+    Stop("ktf_1", "KTF 1", 1.5579596, 103.6296758, 80),
+    Stop("ktf_2", "KTF 2", 1.5590384, 103.6313271, 100),
+    Stop("meranti", "Meranti", 1.559423, 103.6327846, 80),
+    Stop("cp", "CP", 1.5596991, 103.6347539, 100),
+    Stop("ktdi", "KTDI", 1.5627121, 103.6365757, 80),
+    Stop("n24", "N24", 1.5626438, 103.6391773, 80),
+    Stop("p19", "P19", 1.560404, 103.6415172, 80),
+    Stop("jalan_amal_1", "Jalan Amal 1", 1.5612124, 103.6366122, 80),
+    Stop("jalan_amal_2", "Jalan Amal 2", 1.5609848, 103.6394018, 80),
+    Stop("electrical", "Electrical", 1.5583152, 103.6402972, 80),
+    Stop("ktc_a", "KTC A", 1.554784, 103.6482129, 100),
+    Stop("ktc_b", "KTC B", 1.5553366, 103.6465375, 80),
+    Stop("ktc_c", "KTC C", 1.5551522, 103.6445915, 80),
+    Stop("ktc_d", "KTC D", 1.5565689, 103.6425893, 80),
+    Stop("kolej_9", "K9", 1.5586569, 103.6491731, 80),
+    Stop("kolej_10", "K10", 1.5605172, 103.6488142, 80),
+    Stop("cluster_t02", "Cluster T02", 1.56442, 103.6533449, 80),
+    Stop("cluster_t06", "Cluster T06", 1.5625253, 103.6557588, 80),
+    Stop("cluster_t08", "Cluster T08", 1.5601057, 103.6557846, 80),
+)}
+
+# The road (02, the brief). A bus takes the ring or Jalan Amal going out, and neither going home.
+TO_CP = "kdoj klg kdse_boys kdse pku ktf_1 ktf_2 meranti cp".split()
+TO_KTC = "electrical ktc_d ktc_c ktc_b ktc_a".split()
+RING, SHORTCUT = "ktdi n24 p19".split(), "jalan_amal_1 jalan_amal_2".split()
+CLUSTER = "cluster_t02 cluster_t06 cluster_t08 cluster_t02".split()
+FROM_KTC = ("ktc_a ktc_b ktc_c ktc_d electrical cp meranti ktf_2 ktf_1 pku kdse kdse_boys klg "
+            "kdoj").split()
+PATHS = {
+    N24: (*TO_CP, *RING, *TO_KTC, *CLUSTER, *FROM_KTC),
+    JA: (*TO_CP, *SHORTCUT, *TO_KTC, *CLUSTER, *FROM_KTC),
+    WEEKEND: (*TO_CP, *RING, *TO_KTC, "kolej_9", "kolej_10", "kolej_9", *FROM_KTC),
+}
+PATHS[E5] = PATHS[N24]
+# Every segment is 1 minute but these.
+LONGER = {("klg", "kdse_boys"): 3, ("kdse_boys", "klg"): 3, ("kdse", "pku"): 3, ("pku", "kdse"): 3,
+          ("electrical", "cp"): 2, ("ktc_a", "cluster_t02"): 4, ("cluster_t02", "ktc_a"): 4,
+          ("cluster_t08", "cluster_t02"): 2, ("ktc_a", "kolej_9"): 2, ("kolej_9", "ktc_a"): 2}
+# Position of the last stop going out, first going home, start of the leg home, end of the cycle.
+TURNS = {N24: (19, 18, 20, 34), E5: (19, 18, 20, 34), JA: (18, 17, 19, 33), WEEKEND: (18, 18, 18, 33)}
+LEG = {N24: (26, 22), E5: (26, 22), JA: (25, 22), WEEKEND: (23, 21)}     # minutes out, minutes home
+
+STOPS, CAMPUS, P, S = load_stops(), load_campus(), load_paths("E"), load_directions("E")
+FIND = direction_finder()
+
+
+# --- The stops ---
+
+# R3, R15: the 24 stops are where Samy placed them, each with its circle.
+def test_r3_the_stops_are_where_samy_placed_them():
+    assert len(STOPS_02) == 24
+    assert load_stops() == STOPS_02
+
+
+# R3: a position is at one stop at a time. The only circles of one path that overlap are KTF 2
+# and Meranti's, by 12 m: there the nearest stop wins.
+def test_r3_only_ktf_2_and_meranti_overlap():
+    overlaps = {}
+    for path in PATHS.values():
+        for a, b in combinations(sorted(set(path)), 2):
+            here, there = STOPS[a], STOPS[b]
+            room = (distance_m(here.lat, here.lng, there.lat, there.lng)
+                    - here.geofence_radius_m - there.geofence_radius_m)
+            if room < 0:
+                overlaps[a, b] = -room
+    assert overlaps == {("ktf_2", "meranti"): pytest.approx(12, abs=1)}
+
+
+# --- The road ---
+
+# TC137, R15: the four paths, stop by stop.
+def test_tc137_the_paths_are_the_real_road():
+    assert load_paths("E") == PATHS
+    assert [len(PATHS[v]) for v in (N24, JA, E5, WEEKEND)] == [35, 34, 35, 34]
+
+
+# R13, R15: 41 segments with 02's travel times, and nothing on the map that no bus drives.
+def test_r13_every_segment_and_its_minutes():
+    hops = {hop for path in PATHS.values() for hop in pairwise(path)}
+    assert len(hops) == 41
+    assert dict(nx.get_edge_attributes(build_corridor_e_graph(), "base_time")) == {
+        hop: LONGER.get(hop, 1) for hop in hops}
+
+
+# TC192, R15: where each path turns: T06 and T08 on a weekday, and K10 at weekends, are in both
+# stretches.
+def test_tc192_where_each_path_turns():
+    assert load_directions("E") == {
+        variant: {OUT: (0, last), RET: (first, end)} for variant, (last, first, _, end) in TURNS.items()}
+    for variant, (last, first, _, end) in TURNS.items():
+        shared = ("kolej_10",) if variant == WEEKEND else ("cluster_t06", "cluster_t08")
+        assert (PATHS[variant][first : last + 1], PATHS[variant][end]) == (shared, "kdoj")
+
+
+# S2: an E5 drives past KLG, KDSE (boys) and KDSE both ways, and calls everywhere else. The others
+# call at every stop they pass.
+def test_s2_what_each_path_calls_at():
+    skipped = {"klg", "kdse_boys", "kdse"}
+    assert load_calls_at("E") == {
+        variant: frozenset(path) - (skipped if variant == E5 else set()) for variant, path in PATHS.items()}
+    graph, calls = build_corridor_e_graph(), load_calls_at("E")[E5]
+    for stop in skipped:
+        assert {get_eta(graph, PATHS[E5], at, stop, calls) for at in range(35)} == {None}
+
+
+# R13, TC137: 02's totals: to T08 and to CP, round the whole cycle, home from T02, and to K10 and back.
+def test_r13_02s_totals():
+    graph = build_corridor_e_graph()
+    minutes = {variant: [minutes_along(graph, path, a, b) for a, b in ((0, 8), (0, last), (0, end), (home, end))]
+               for variant, path in PATHS.items() for last, _, home, end in [TURNS[variant]]}
+    assert minutes == {N24: [12, 26, 50, 22], E5: [12, 26, 50, 22], JA: [12, 25, 49, 22],
+                       WEEKEND: [12, 23, 44, 21]}
+    assert (get_eta(graph, PATHS[N24], 0, "cluster_t02"), get_eta(graph, PATHS[JA], 0, "cluster_t02")) == (24, 23)
+
+
+# R3, R15: ORBIT keeps a bus's place for less than the shortest drive between two visits to one stop
+# (K9, K10 and back to K9: 2 min). Otherwise a bus could come back to a stop with ORBIT none the wiser.
+def test_r3_the_place_is_kept_for_less_than_the_shortest_way_back():
+    shortest = min(sum(road.minutes((a + k) % n) for k in range(b - a))
+                   for road in CAMPUS.roads.values() for n in [len(road.path) - 1]
+                   for a in range(n) for b in range(a + 1, a + n)
+                   if road.path[a] == road.path[b % n])
+    assert shortest == 2
+    assert timedelta(minutes=shortest) > PLACE_KEPT_FOR
+
+
+# --- Which way a student is going ---
+
+# TC157: no stop and destination fit both ways through different visits; and 128 of the 552 pairs have
+# no direction. The 128 is Chatty's count on another copy; the same pairs are worked out here a second
+# way, from the paths written out above.
+def test_tc157_the_pairs_that_fit_both_ways_and_neither():
+    assert both_ways_pairs(P, S) == []
+    unknown = {(a, b) for a in STOPS_02 for b in STOPS_02 if a != b and FIND("E", a, b) is None}
+    assert len(unknown) == 128
+    # The same by reading the road: b comes after a before the bus turns, or on the way home.
+    ahead = {(path[i], path[j]) for variant, path in PATHS.items() for last, first, _, end in [TURNS[variant]]
+             for lo, hi in ((0, last), (first, end)) for i in range(lo, hi) for j in range(i + 1, hi + 1)}
+    assert unknown == {(a, b) for a in STOPS_02 for b in STOPS_02 if a != b} - ahead
+
+
+# TC157, TC192, TC193: the pairs the brief and the test cases name, and a few the road settles.
+@pytest.mark.parametrize(("stop", "destination", "direction"), [
+    ("kdse_boys", "klg", RET), ("kdse_boys", "cluster_t02", OUT),
+    ("cluster_t06", "kdoj", RET), ("cluster_t06", "cluster_t08", RET), ("cluster_t08", "kdoj", RET),
+    ("cluster_t02", "cluster_t06", OUT), ("cluster_t02", "cluster_t08", OUT), ("cluster_t02", "kdoj", RET),
+    ("kolej_10", "kdoj", RET), ("kolej_9", "kolej_10", OUT), ("kolej_9", "kdoj", RET),
+    ("cp", "cluster_t02", OUT), ("cp", "kdoj", RET), ("electrical", "cp", RET), ("p19", "electrical", OUT),
+    ("n24", "kdoj", None), ("ktdi", "kdoj", None), ("p19", "kdoj", None),
+    ("jalan_amal_1", "kdoj", None), ("jalan_amal_2", "kdoj", None),
+    ("n24", "jalan_amal_1", None), ("cluster_t08", "kolej_10", None),
+])
+def test_tc157_the_direction_of_a_student(stop, destination, direction):
+    assert FIND("E", stop, destination) == direction
+
+
+# --- The timetable: UTM Fleet's sheets of 5 Oct 2026 (07) ---
+
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri")
+PATH_OF = {   # 07: which bus runs which path; E5 on its KDOJ-only variant
+    "E1": N24, "E3": N24, "E5": E5, "E2": JA, "E4": JA,
+}
+# 07 (v22), weekday sheets, both columns, as printed: "leaves KDOJ", "leaves Cluster T02".
+SHEET_07 = {
+    "E1": ("7:00 8:00 9:00 · 11:00 12:00 13:00* 14:00 · 16:30 17:30",
+           "7:30 8:30 9:30 · 11:30 12:30 13:30* 14:30 · 16:00 17:00 18:00"),
+    "E2": ("7:10 8:10 9:10 · 11:15 12:15 13:15* 14:15 · 16:45 17:45",
+           "7:40 8:40 9:40 · 11:45 12:45* 13:45* 14:45 · 16:15 17:15 18:15"),
+    "E3": ("7:20 8:20 9:20 · 11:30 12:30 13:30* 14:30 · 17:00 18:00",
+           "7:50 8:50 9:50 · 12:00 13:00* 14:00 15:00 · 16:30 17:30 18:30"),
+    "E4": ("7:30 8:30 9:30 · 11:45 12:45* 13:45* 14:45 · 17:15 18:15",
+           "8:00 9:00 10:00 · 12:15 13:15* 14:15 15:15 · 16:45 17:45 18:45"),
+    "E5": ("7:40 8:40 · 10:00 11:00 · 15:15 16:15 · 17:30",
+           "8:10 9:10 · 10:30 11:30 · 15:45 · 17:00 18:00"),
+}
+# 07 (v22), weekend sheets: "leaves KDOJ", "leaves K9/10".
+WEEKEND_07 = {
+    "E1": ("7:30 9:00 11:00 13:00 15:00 17:00", "8:00 9:30 11:30 13:30 15:30 17:30"),
+    "E2": ("8:00 10:00 12:00 14:00 16:00 18:00", "8:30 10:30 12:30 14:30 16:30 18:30"),
+}
+FRIDAY_GAP = ("12:40", "14:00")
+
+
+def _sheet(row, friday=False):
+    """07's row as "HH:MM" times; on a Friday, without the `*` ones."""
+    times = [t for t in row.split() if t != "·" and not (friday and t.endswith("*"))]
+    return [f"{int(t.rstrip('*').split(':')[0]):02d}:{t.rstrip('*').split(':')[1]}" for t in times]
+
+
+def _legs(t, day, bus, start_stop):
+    return [format_time(d.at) for d in t.on(day) if d.bus_id == bus and d.start_stop == start_stop]
+
+
+# R15: the timetable is data: it loads from config/timetable.json and says which semester.
+# 90 legs Monday to Thursday, 80 on Friday (10 `*`), 24 each weekend day (E1 and E2). Every leg
+# fits its bus's drive, so there is no warning.
+def test_r15_the_shipped_timetable_loads():
+    t = load_timetable()
+    assert TIMETABLE_FILE.name == "timetable.json"
+    assert t.effective_from == "2026-10-12"
+    assert len(t.departures) == 114
+    assert [len(t.on(day)) for day in WEEK] == [90, 90, 90, 90, 80, 24, 24]
+    assert t.warnings == ()
+
+
+# R15: Monday to Thursday, every leg is 07's sheet, both columns, nothing more.
+@pytest.mark.parametrize("day", WEEKDAYS[:4])
+def test_r15_weekday_legs_are_07s_sheets(day):
+    t = load_timetable()
+    assert {d.bus_id for d in t.on(day)} == set(SHEET_07)
+    for bus, (from_kdoj, from_cluster) in SHEET_07.items():
+        assert _legs(t, day, bus, "kdoj") == _sheet(from_kdoj)
+        assert _legs(t, day, bus, "cluster_t02") == _sheet(from_cluster)
+
+
+# R15 (07): on Friday every `*` leg is gone and every other leg runs; no Friday leg starts
+# in the 12:40-14:00 gap.
+def test_r15_friday_is_07s_sheets_without_the_starred_legs():
+    t = load_timetable()
+    for bus, (from_kdoj, from_cluster) in SHEET_07.items():
+        assert _legs(t, "fri", bus, "kdoj") == _sheet(from_kdoj, friday=True)
+        assert _legs(t, "fri", bus, "cluster_t02") == _sheet(from_cluster, friday=True)
+    gap = [parse_time(x) for x in FRIDAY_GAP]
+    assert [d for d in t.on("fri") if gap[0] <= d.at < gap[1]] == []
+    assert t.no_service == (NoService(frozenset({"fri"}), 760, 840),)
+
+
+# R15 (07): a Friday where one leg runs and the other doesn't: E2 leaves KDOJ at 12:15, but
+# its 12:45 from the Cluster doesn't run (Monday it does).
+def test_r15_friday_e2_1215_runs_and_its_1245_does_not():
+    t = load_timetable()
+    friday = [(d.start_stop, format_time(d.at)) for d in t.on("fri") if d.bus_id == "E2"]
+    assert ("kdoj", "12:15") in friday
+    assert ("cluster_t02", "12:45") not in friday
+    assert ("cluster_t02", "12:45") in [(d.start_stop, format_time(d.at))
+                                        for d in t.on("mon") if d.bus_id == "E2"]
+
+
+# R15 (07): every leg is one column: "leaves KDOJ" is outbound KDOJ -> T08, "leaves Cluster T02" is
+# return T02 -> KDOJ, at weekends KDOJ -> K10 and back; each at its place on its own path.
+def test_r15_every_leg_is_one_column_with_its_direction():
+    shapes = {(d.path_variant, d.direction, d.start, d.start_stop, d.end, d.end_stop)
+              for d in load_timetable().departures}
+    assert shapes == {
+        (N24, OUT, 0, "kdoj", 19, "cluster_t08"), (N24, RET, 20, "cluster_t02", 34, "kdoj"),
+        (E5, OUT, 0, "kdoj", 19, "cluster_t08"), (E5, RET, 20, "cluster_t02", 34, "kdoj"),
+        (JA, OUT, 0, "kdoj", 18, "cluster_t08"), (JA, RET, 19, "cluster_t02", 33, "kdoj"),
+        (WEEKEND, OUT, 0, "kdoj", 18, "kolej_10"), (WEEKEND, RET, 18, "kolej_10", 33, "kdoj"),
+    }
+
+
+# TC137, R13: E1 / E3 / E5 run via N24, E2 / E4 via Jalan Amal, every weekday leg; E5 on the
+# KDOJ-only variant of its road.
+def test_tc137_which_bus_runs_which_path():
+    for day in WEEKDAYS:
+        for d in load_timetable().on(day):
+            assert d.path_variant == PATH_OF[d.bus_id]
+            assert d.corridor_id == "E"
+
+
+# R3: a bus's path on a day, from its legs; None when it doesn't run.
+def test_r3_the_path_a_bus_runs_on_a_day():
+    t = load_timetable()
+    for bus in PATH_OF:
+        for day in WEEK:
+            weekend = WEEKEND if bus in ("E1", "E2") else None
+            assert t.path_variant(bus, day) == (PATH_OF[bus] if day in WEEKDAYS else weekend)
+    assert t.path_variant("S1", "mon") is None
+
+
+# R13: a leg reaches its end after the plain driving time along its stretch of path
+# (placeholders: 26 / 25 min to T08, 22 back from T02, 23 out and 21 back at weekends).
+def test_r13_a_leg_arrives_after_its_driving_time():
+    for d in load_timetable().departures:
+        out, back = LEG[d.path_variant]
+        assert d.arrives_at == d.at + (out if d.direction == OUT else back)
+
+
+# R15 (07): an evening that starts at T02: E1-E4 leave the Cluster at 16:00, 16:15, 16:30,
+# 16:45 with no leg from KDOJ in between their afternoon and that; each runs empty from
+# KDOJ first (E1: home at 14:52, 24 min to T02).
+def test_r15_the_evening_starts_at_the_cluster():
+    t = load_timetable()
+    for bus, first in [("E1", "16:00"), ("E2", "16:15"), ("E3", "16:30"), ("E4", "16:45")]:
+        evening = [d for d in t.on("mon") if d.bus_id == bus and d.at >= parse_time("15:30")]
+        assert (evening[0].start_stop, format_time(evening[0].at)) == ("cluster_t02", first)
+    e1 = [d for d in t.on("mon") if d.bus_id == "E1"]
+    before = e1[[d.at for d in e1].index(parse_time("16:00")) - 1]
+    assert (before.end_stop, format_time(before.arrives_at)) == ("kdoj", "14:52")
+
+
+# R15 (02): a bus leaves the Cluster 30 min after KDOJ. With the 2 min round from T08 to T02 that is 28
+# min of driving via N24 (E1: out 17:30, T08 17:56, back 18:00) and 27 via Jalan Amal (E2: out
+# 17:45, T08 18:10, back 18:15).
+@pytest.mark.parametrize(("bus", "out", "at_t08", "back", "to_spare"), [
+    ("E1", "17:30", "17:56", "18:00", 2), ("E2", "17:45", "18:10", "18:15", 3)])
+def test_r15_the_drive_fits_between_two_legs(bus, out, at_t08, back, to_spare):
+    legs = {(d.start_stop, format_time(d.at)): d for d in load_timetable().on("mon") if d.bus_id == bus}
+    assert format_time(legs["kdoj", out].arrives_at) == at_t08
+    assert parse_time(back) - parse_time(at_t08) - 2 == to_spare
+    assert ("cluster_t02", back) in legs
+
+
+# R15 (07): at weekends E1 and E2 run KDOJ -> K10 via CP - N24 - KTC and back; nothing else.
+@pytest.mark.parametrize("day", ["sat", "sun"])
+def test_r15_weekend_is_e1_and_e2_to_k10(day):
+    t = load_timetable()
+    assert {d.path_variant for d in t.on(day)} == {WEEKEND}
+    assert {d.bus_id for d in t.on(day)} == set(WEEKEND_07)
+    for bus, (from_kdoj, from_k10) in WEEKEND_07.items():
+        assert _legs(t, day, bus, "kdoj") == _sheet(from_kdoj)
+        assert _legs(t, day, bus, "kolej_10") == _sheet(from_k10)
+
+
+# R15 (07): a weekend E2 leg: it leaves K10 at 08:30 and is home at KDOJ at 08:51.
+def test_r15_a_weekend_e2_leg():
+    leg = next(d for d in load_timetable().on("sat")
+               if d.bus_id == "E2" and d.start_stop == "kolej_10" and d.at == parse_time("08:30"))
+    assert (leg.direction, leg.end_stop, format_time(leg.arrives_at)) == (RET, "kdoj", "08:51")
+    assert leg.days == frozenset({"sat", "sun"})
+
+
+# R15 (07): E6 doesn't run this semester and the night trips were F2's: no E6, and no Bus E
+# leg after E4's 18:45 from the Cluster.
+def test_r15_e6_is_not_in_the_file():
+    t = load_timetable()
+    assert "E6" not in json.loads(TIMETABLE_FILE.read_text())["buses"]
+    assert all(d.bus_id != "E6" for d in t.departures)
+    assert max((d.at, d.bus_id) for d in t.departures) == (parse_time("18:45"), "E4")
+
+
+# S2: a leg's start is a timing point: "scheduled to leave stop X at time T".
+def test_s2_a_leg_start_reads_as_a_scheduled_leave_time():
+    first_from_cluster = next(d for d in load_timetable().on("mon") if d.start_stop == "cluster_t02")
+    assert (first_from_cluster.bus_id, first_from_cluster.start_stop,
+            format_time(first_from_cluster.at)) == ("E1", "cluster_t02", "07:30")
+
+
+# R15: legs come in time order, ties by bus (E1 and E5 both leave at 11:00).
+def test_r15_legs_are_in_time_order():
+    t = load_timetable()
+    assert [d.at for d in t.departures] == sorted(d.at for d in t.departures)
+    assert [d.bus_id for d in t.on("mon") if d.at == parse_time("11:00")] == ["E1", "E5"]
+
+
+# --- The fleet: Samy's default (17 Dec 2026) ---
+
+# R15: the fleet is data: it loads from config/fleet.json, with nothing missing or guessed
+# beyond the placeholders its notes name (no warnings).
+def test_r15_the_shipped_fleet_loads():
+    assert FLEET_FILE.name == "fleet.json"
+    assert load_fleet().warnings == ()
+    assert ROLES == ("scheduled", "spare")
+
+
+# R15 (Samy, 17 Dec 2026): E1-E5 scheduled on Bus E, as the timetable runs them; one separate
+# spare, S1, with no 'serves' (Samy, 18 Dec 2026), so it serves every route: today, Bus E; no E6.
+def test_r15_e1_to_e5_are_scheduled_and_s1_is_the_one_spare():
+    assert "serves" not in json.loads(FLEET_FILE.read_text())["buses"][-1]
+    fleet = load_fleet()
+    assert [b.bus_id for b in fleet.with_role("scheduled")] == ["E1", "E2", "E3", "E4", "E5"]
+    assert {b.corridor_id for b in fleet.with_role("scheduled")} == {"E"}
+    assert fleet.with_role("spare") == [
+        Bus("S1", "spare", None, 28, 45, True, frozenset({"E"}),
+            (WaitingSpot("morning_peak", "kdoj"), WaitingSpot("evening_peak", "cluster_t02")))]
+    assert fleet.with_role("driver") == []
+
+
+# R4: every bus has 28 seats (the placeholder default; no bus gives its own number).
+def test_r4_every_shipped_bus_has_28_seats():
+    assert json.loads(FLEET_FILE.read_text())["seats_default"] == 28
+    assert {b.seats for b in load_fleet().buses} == {28}
+
+
+# R2: every bus has a door counter, the spare too (Samy, 23 Dec 2026: required for the full
+# system; the demo runs this way). An assumption: as far as we know UTM has none today.
+def test_r2_every_shipped_bus_has_a_door_counter():
+    assert {b.has_door_counter for b in load_fleet().buses} == {True}
+
+
+# R2: every bus holds 45, seats plus standing room (a placeholder; no bus gives its own number).
+def test_r2_every_shipped_bus_has_a_capacity_of_45():
+    assert json.loads(FLEET_FILE.read_text())["capacity_default"] == 45
+    assert {b.capacity for b in load_fleet().buses} == {45}
+
+
+# R9: control points and peak periods (02's sketch): KDOJ and Cluster T02 on Bus E; peaks
+# 07:00-09:30 and 16:30-18:15, Monday to Friday.
+def test_r9_control_points_and_peak_periods():
+    fleet = load_fleet()
+    assert fleet.control_points == {"E": ("kdoj", "cluster_t02")}
+    assert fleet.peak_periods == (PeakPeriod("morning_peak", frozenset(WEEKDAYS), 420, 570),
+                                  PeakPeriod("evening_peak", frozenset(WEEKDAYS), 990, 1095))
+
+
+# R6: the spare has a drive time from each waiting spot to every stop where a Bus E leg starts, and each
+# is the drive along Bus E's road (02): to T02 24, home from it 22, to K10 23, T02 to K10 4 + 2 + 1.
+def test_r6_the_spare_can_reach_every_bus_e_start_from_each_spot():
+    fleet = load_fleet()
+    assert fleet.drive_minutes == {"kdoj": {"kdoj": 0, "cluster_t02": 24, "kolej_10": 23},
+                                   "cluster_t02": {"kdoj": 22, "cluster_t02": 0, "kolej_10": 7}}
+    starts = {d.start_stop for d in load_timetable().departures}
+    for spot in fleet.bus("S1").waiting_spots:
+        assert set(fleet.drive_minutes[spot.stop]) == starts
+
+
+# --- The class schedule ---
+
+# (baseline, peak multiplier, weekend) from the brief; KDOJ, KLG, KDSE, T02, T08 and N24 as before.
+NUMBERS = {
+    OUT: {"kdoj": (3, 6, 2), "klg": (2, 5, 1), "kdse_boys": (2, 5, 1), "kdse": (2, 5, 1),
+          "pku": (1, 3, 1), "ktf_1": (1, 3, 1), "ktf_2": (1, 3, 1), "meranti": (1, 3, 1),
+          "ktdi": (1, 1, 1), "n24": (1, 1, 1), "p19": (1, 1, 1), "electrical": (1, 1, 1),
+          "ktc_a": (1, 1, 1), "ktc_b": (1, 1, 1), "ktc_c": (1, 1, 1), "ktc_d": (1, 1, 1),
+          "cluster_t02": (0, 1, 0), "kolej_9": (0, 1, 0)},
+    RET: {"cluster_t06": (2, 5, 0), "cluster_t08": (2, 5, 0), "cluster_t02": (3, 6, 0),
+          "ktc_a": (1, 4, 1), "ktc_b": (1, 4, 1), "ktc_c": (1, 4, 1), "ktc_d": (1, 4, 1),
+          "electrical": (2, 4, 1), "meranti": (1, 1, 1), "ktf_2": (1, 1, 1), "ktf_1": (1, 1, 1),
+          "pku": (1, 1, 1), "kdse": (1, 1, 1), "kdse_boys": (1, 1, 1), "klg": (1, 1, 1),
+          "kolej_9": (0, 1, 1), "kolej_10": (0, 1, 1)},
+}
+MODEL = load_schedule_model()
+JALAN_AMAL_AND_CP = {"cp", "jalan_amal_1", "jalan_amal_2"}
+
+
+# R15: the class-schedule pattern is data: it loads from config/class_schedule.json, with a
+# number for every stop and direction where people board (no warnings).
+def test_r15_the_class_schedule_has_the_numbers_of_the_brief():
+    assert MODEL.warnings == ()
+    assert {key: (p.baseline, p.peak_multiplier, p.weekend) for key, p in MODEL.patterns.items()} == {
+        (stop, "E", way): numbers for way, stops in NUMBERS.items() for stop, numbers in stops.items()}
+    assert all(set(p.windows) == set(WEEKDAYS) for p in MODEL.patterns.values())
+
+
+# R1, TC192: where people board, per direction: every stop with a number, and CP and Jalan Amal. Nobody
+# boards at T06, T08 or K10 going out (a bus there is the bus home), nor at KDOJ going home.
+def test_r1_boarding_stops_per_direction():
+    assert boarding_stops() == {"E": {OUT: frozenset(NUMBERS[OUT]) | JALAN_AMAL_AND_CP,
+                                      RET: frozenset(NUMBERS[RET]) | {"cp"}}}
+
+
+# TC108: no expected at CP or either Jalan Amal stop, either way, at a peak or not, any day. All three
+# are really stops of the route: a stop that is renamed can't quietly start getting a number.
+@pytest.mark.parametrize("stop", ["cp", "jalan_amal_1", "jalan_amal_2", "CP", "Jalan_Amal_2"])
+@given(direction=st.sampled_from([OUT, RET]),
+       when=st.datetimes(min_value=datetime(2026, 1, 1), max_value=datetime(2028, 12, 31)))
+def test_tc108_cp_and_jalan_amal_get_no_number(stop, direction, when):
+    assert MODEL.expected(stop, "E", direction, when) is None
+    assert stop.lower() in STOPS
+    assert NO_EXPECTED_STOP_IDS == JALAN_AMAL_AND_CP
+
+
+# TC192, R15: nobody boards at T06 going out, so a number for it is refused; so are the ring's going home.
+@pytest.mark.parametrize(("direction", "stop"), [
+    (OUT, "cluster_t06"), (OUT, "cluster_t08"), (OUT, "kolej_10"), (RET, "n24"), (RET, "ktdi"), (RET, "p19")])
+def test_tc192_a_number_where_nobody_boards_is_refused(tmp_path, direction, stop):
+    data = json.loads(CLASS_SCHEDULE_FILE.read_text())
+    data["routes"]["E"][direction]["stops"][stop] = {"baseline": 1, "peak_multiplier": 1, "weekend": 1}
+    copy = tmp_path / "class_schedule.json"
+    copy.write_text(json.dumps(data))
+    with pytest.raises(ScheduleError, match=f"{direction} {stop}"):
+        load_schedule_model(copy)
+
+
+# R1, R10: expected is never negative and never None for a stop, route and direction where
+# people board, at any time on any day.
+@given(key=st.sampled_from(sorted(MODEL.patterns)),
+       when=st.datetimes(min_value=datetime(2026, 1, 1), max_value=datetime(2028, 12, 31)))
+def test_r1_r10_property_expected_is_a_whole_number_0_or_more_where_people_board(key, when):
+    found = MODEL.expected(*key, when)
+    assert isinstance(found, int)
+    assert found >= 0
+
+
+# R1, R10: no stop is at its peak inside Friday's no-service gap, 12:40 up to 14:00 (Friday 25 Dec 2026).
+def test_r1_r10_nothing_peaks_inside_fridays_no_service_gap():
+    for minute in range(parse_time(FRIDAY_GAP[0]), parse_time(FRIDAY_GAP[1])):
+        when = datetime(2026, 12, 25, minute // 60, minute % 60)
+        for key, pattern in MODEL.patterns.items():
+            assert MODEL.expected(*key, when) == pattern.baseline, (key, when)
+
+
+# R1: "about 20 people normally wait at KDOJ for Bus E going to the Cluster at 7:45 on a Tuesday"
+# (3 x 6 = 18). And after the 8:00 lecture, at 8:55, people wait to go home: at Electrical and KTC A
+# (2 x 4 and 1 x 4), and at T06 (2 x 5), where nobody waits at weekends.
+def test_r1_a_tuesday_morning():
+    assert MODEL.expected("kdoj", "E", OUT, datetime(2026, 12, 22, 7, 45)) == 18
+    after = datetime(2026, 12, 22, 8, 55)
+    assert [MODEL.expected(stop, "E", RET, after) for stop in ("electrical", "ktc_a", "cluster_t06")] == [8, 4, 10]
+    assert MODEL.expected("cluster_t06", "E", RET, datetime(2026, 12, 26, 8, 55)) == 0
+
+
+# TC105, R10: 40 app signals at KDOJ on a quiet Saturday are flagged against the shipped number; at the
+# Tuesday peak they are not.
+def test_tc105_forty_signals_at_kdoj_on_a_quiet_saturday_are_flagged():
+    flagged = [build_stop_state("kdoj", "E", waiting_app=40, direction=OUT,
+                                expected=MODEL.expected("kdoj", "E", OUT, when)).flagged
+               for when in (datetime(2026, 12, 26, 10, 0), datetime(2026, 12, 22, 7, 45))]
+    assert flagged == [True, False]
+
+
+# --- The files ---
+
+# R15: every shipped file reads as plain JSON does, key order included.
+@pytest.mark.parametrize("path", [TIMETABLE_FILE, ROUTES_FILE, FLEET_FILE, CLASS_SCHEDULE_FILE, STOPS_FILE],
+                         ids=lambda p: p.name)
+def test_r15_the_shipped_files_read_as_plain_json(path):
+    assert json.dumps(read_data_file(path)) == json.dumps(json.loads(path.read_text()))
+
+
+# --- A bus on the real road ---
+
+EVERY = timedelta(seconds=10)
+FLEET = load_fleet()
+
+
+class Drive:
+    """A bus sending its position every 10 seconds, as it drives the real road in straight lines from
+    stop to stop. ``noise`` is the GPS error in metres (one standard deviation, each way)."""
+
+    def __init__(self, variant, seed=0, noise=0.0):
+        self.road = CAMPUS.road("E", variant)
+        self.state = replace(starting_state(FLEET.bus("E1")), path_variant=variant)
+        self.tracking, self.now = Tracking(), datetime(2026, 12, 23, 10, 0, tzinfo=CAMPUS_TIME)
+        self.random, self.noise = random.Random(seed), noise
+        self.end = len(self.road.path) - 1
+
+    def hop(self, index):
+        """The stops at position ``index`` of the path and at the next one."""
+        return (STOPS[stop] for stop in (self.road.path[index], self.road.path[min(index + 1, self.end)]))
+
+    def send(self, index, share=0.0):
+        """One position, ``share`` of the way from position ``index`` of the path to the next."""
+        here, there = self.hop(index)
+        lat, lng = (a + (b - a) * share + self.random.gauss(0, self.noise / 111_195)
+                    for a, b in ((here.lat, there.lat), (here.lng, there.lng)))
+        self.now += EVERY
+        self.state, self.tracking = receive(
+            self.state, self.tracking, Fix("paj_gps", lat, lng, self.now, self.now), CAMPUS)
+        return self
+
+    def at(self, *indexes):
+        for index in indexes:
+            for _ in range(STOP_READINGS):
+                self.send(index)
+        return self
+
+    def cycle(self, stops_at):
+        """The whole path once, stopping for 30 seconds where ``stops_at`` says so and driving past the
+        other stops. Yields, per reading: the position it last passed, and whether the direction ORBIT
+        gives is right (``None`` when it gives none)."""
+        for index in range(self.end):
+            for _ in range(3 if stops_at(index) else 0):
+                yield index, self.send(index).is_right(index)
+            readings = self.road.minutes(index) * 6
+            for k in range(readings):
+                yield index, self.send(index, k / readings).is_right(index, k / readings)
+
+    def is_right(self, index, share=0.0):
+        """Whether the direction is right for a bus really there. Between the first and the last stop
+        the two stretches share, either is. Within the next stop's circle (and the noise) the bus may
+        already count as there."""
+        here, there = self.hop(index)
+        to_go = (1 - share) * distance_m(here.lat, here.lng, there.lat, there.lng)
+        there_too = to_go <= there.geofence_radius_m + 2 * self.noise
+        (_, last_out), (first_home, _) = self.road.stretches[OUT], self.road.stretches[RET]
+        fine = set()
+        for k in {index, (index + there_too) % self.end}:
+            fine |= {OUT} if k < first_home else {OUT, RET} if k <= last_out else {RET}
+        return None if self.state.direction is None else self.state.direction in fine
+
+    def eta(self, target, direction=None):
+        return arrival_minutes(self.state, CAMPUS, target, direction)
+
+    @property
+    def where(self):
+        return self.state.position, self.state.path_index, self.state.direction
+
+
+# TC173, R13: halfway from KTC A to T02 (4 min), T02 is 2 min away and KTC A is not "0 min away": the
+# bus is there again on its way home, after T06, T08 and T02: 2 + 1 + 1 + 2 + 4 = 10.
+def test_tc173_halfway_from_ktc_a_to_t02():
+    bus = Drive(N24).at(0, 16)
+    assert (bus.where, bus.eta("ktc_a"), bus.eta("cluster_t02")) == (("ktc_a", 16, OUT), 0, 4)
+    bus.send(16, 0.5).send(16, 0.5)
+    assert bus.state.at_stop is False
+    assert bus.eta("cluster_t02") == pytest.approx(2, abs=0.01)
+    assert bus.eta("ktc_a") == pytest.approx(10, abs=0.01)
+
+
+# TC175, R3, R13: first heard at KTC A: the stop is known, the direction is not, and there are no
+# arrival times. Then KTC B: going home. (Then T02 instead: going out.)
+@pytest.mark.parametrize(("variant", "at_a", "then", "where"), [
+    (N24, 21, 22, ("ktc_b", 22, RET)), (JA, 20, 21, ("ktc_b", 21, RET)), (WEEKEND, 20, 21, ("ktc_b", 21, RET)),
+    (N24, 16, 17, ("cluster_t02", 17, OUT)), (WEEKEND, 16, 17, ("kolej_9", 17, OUT))])
+def test_tc175_first_heard_at_ktc_a(variant, at_a, then, where):
+    bus = Drive(variant).at(at_a)
+    assert (bus.where, bus.state.at_stop) == (("ktc_a", None, None), True)
+    assert {bus.eta(stop) for stop in STOPS} == {None}
+    assert bus.at(then).where == where
+
+
+# TC192, S4, R13: a student at T06 picks KDOJ: going home. A bus at P19 on its way out is 10 minutes away:
+# Electrical, KTC D, C, B, A (5 x 1), T02 (4), T06 (1).
+def test_tc192_a_bus_on_its_way_out_comes_to_t06_for_someone_going_home():
+    going = FIND("E", "cluster_t06", "kdoj")
+    bus = Drive(N24).at(0, 11)
+    assert (going, bus.where) == (RET, ("p19", 11, OUT))
+    assert bus.eta("cluster_t06", going) == 10
+
+
+# TC193, R13: an E2 on its way home at KTC A. Its next stops are KTC B, C, D, Electrical, CP: 6 min to
+# CP, 18 to KDOJ. It never comes to N24 or Jalan Amal, and a student at N24 who picks KDOJ is direction
+# unknown.
+def test_tc193_an_e2_going_home_passes_neither_n24_nor_jalan_amal():
+    bus = Drive(JA).at(19, 20)
+    assert (bus.where, bus.state.next_stop) == (("ktc_a", 20, RET), "ktc_b")
+    ahead = ["ktc_b", "ktc_c", "ktc_d", "electrical", "cp", "kdoj"]
+    assert [bus.eta(stop, RET) for stop in ahead] == [1, 2, 3, 4, 6, 18]
+    for stop in ("n24", "ktdi", "p19", "jalan_amal_1", "jalan_amal_2"):
+        assert (bus.eta(stop), bus.eta(stop, RET)) == (None, None)
+    assert FIND("E", "n24", "kdoj") is None
+
+
+# R3, TC177: every path, stop by stop, on the real coordinates: at each stop the right visit of it.
+@pytest.mark.parametrize("variant", sorted(PATHS))
+def test_r3_every_stop_of_every_path(variant):
+    bus, road = Drive(variant), CAMPUS.road("E", variant)
+    end = len(road.path) - 1
+    for index, stop in enumerate(road.path):
+        assert bus.at(index).where == (stop, index % end, road.direction(index % end))
+
+
+# R3, TC174: a whole drive with GPS noise, stopping at 3 stops in 5 and driving past the rest: the
+# direction is right in at least 99 of 100 readings. The wrong ones may only be just after the turn,
+# before a second stop on the way home has counted: as far as KTC B. (Chatty's 200 drives of each path:
+# 99.3%.) The seeds are fixed, so a red test is a change in the code or the data.
+@pytest.mark.parametrize("noise", [10, 25])
+@pytest.mark.parametrize("variant", sorted(PATHS))
+def test_r3_tc174_a_noisy_drive_past_some_of_the_stops(variant, noise):
+    road, seen = CAMPUS.road("E", variant), []
+    for seed in range(5):
+        bus, dice = Drive(variant, seed, noise), random.Random(seed)
+        stops_at = [k == 0 or dice.random() < 0.6 for k in range(len(road.path))]
+        seen += bus.cycle(stops_at.__getitem__)
+    wrong = [index for index, is_right in seen if is_right is False]
+    ktc_b_home = len(road.path) - 1 - 12
+    assert road.path[ktc_b_home] == "ktc_b"
+    assert set(wrong) <= set(range(road.stretches[OUT][1], ktc_b_home + 1))
+    assert len(wrong) <= 0.01 * len(seen)
+    assert sum(is_right is None for _, is_right in seen) <= 0.01 * len(seen)
+
+
+# R3, TC177: a bus that calls at every stop is never given the wrong direction, whatever the noise does.
+@settings(max_examples=12, deadline=None)
+@given(variant=st.sampled_from(sorted(PATHS)), seed=st.integers(0, 10**6))
+def test_r3_a_bus_that_stops_everywhere_is_always_right(variant, seed):
+    bus = Drive(variant, seed, noise=10)
+    for index, is_right in bus.cycle(lambda _: True):
+        assert is_right is not False, index

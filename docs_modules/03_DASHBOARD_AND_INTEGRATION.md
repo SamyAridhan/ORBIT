@@ -106,7 +106,7 @@ Published on `stops/{corridor_id}/{stop_id}/state`. **One state per direction** 
   "type": "bus_state",
   "data": {
     "bus_id": "E4", "role": "scheduled", "corridor_id": "E", "path_variant": "via_jalan_amal",
-    "position": "kdse", "position_source": "driver_device", "next_stop": "cp",
+    "position": "kdse", "position_source": "driver_device", "next_stop": "pku",
     "load": 45, "seats": 28, "capacity": 45, "load_source": "door_counter", "left_full": true,
     "status": "COMMUTING", "hold_remaining_s": 0, "on_break_since": null,
     "direction": "outbound", "last_heard_at": "2026-11-16T07:29:50+08:00",
@@ -212,7 +212,8 @@ Tables and log first (stops, buses, alerts, approval, log). Map second (Leaflet.
 const UTM_CENTER = [1.5586, 103.6370];
 const UTM_ZOOM = 16;
 
-// Placeholder coordinates — check each against a map before use
+// Bus E's stops: use backend/config/stops.json (real positions, 23 Dec 2026; `02`). The Bus E
+// numbers below are the old ones, up to 2.5 km wrong. The rest are unchecked placeholders.
 const STOP_COORDS = {
     "kdoj": [1.5548, 103.6285], "klg": [1.5538, 103.6295], "kdse": [1.5530, 103.6305],
     "cp": [1.5590, 103.6370], "n24": [1.5600, 103.6395], "ktc": [1.5612, 103.6408],

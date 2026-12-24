@@ -1,0 +1,46 @@
+{
+  "_about": "TEST DATA, not Bus E's road. A small network frozen from config/ as it was at f02b013 (24 Dec 2026), so that tests of the code don't change when the real stops, times or timetable do. See tests/small_network.py.",
+  "E": {
+    "edges": [
+      {"from": "kdoj", "to": "klg", "minutes": 3},
+      {"from": "klg", "to": "kdse", "minutes": 3},
+      {"from": "kdse", "to": "cp", "minutes": 6, "note": "for people"},
+      {"from": "cp", "to": "n24", "minutes": 4},
+      {"from": "n24", "to": "ktc", "minutes": 3},
+      {"from": "cp", "to": "jalan_amal_1", "minutes": 4},
+      {"from": "jalan_amal_1", "to": "ktc", "minutes": 4},
+      {"from": "ktc", "to": "cluster_t02", "minutes": 4},
+      {"from": "cluster_t02", "to": "cluster_t08", "minutes": 3},
+      {"from": "cluster_t08", "to": "cluster_t02", "minutes": 3},
+      {"from": "cluster_t02", "to": "ktc", "minutes": 4},
+      {"from": "ktc", "to": "n24", "minutes": 3},
+      {"from": "n24", "to": "cp", "minutes": 4},
+      {"from": "ktc", "to": "jalan_amal_1", "minutes": 4},
+      {"from": "jalan_amal_1", "to": "cp", "minutes": 4},
+      {"from": "cp", "to": "kdse", "minutes": 6},
+      {"from": "kdse", "to": "klg", "minutes": 3},
+      {"from": "klg", "to": "kdoj", "minutes": 3},
+      {"from": "ktc", "to": "kolej_9_10", "minutes": 4},
+      {"from": "kolej_9_10", "to": "ktc", "minutes": 4}
+    ],
+    "paths": {
+      "via_n24": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08",
+                  "cluster_t02", "ktc", "n24", "cp", "kdse", "klg", "kdoj"],
+      "via_jalan_amal": ["kdoj", "klg", "kdse", "cp", "jalan_amal_1", "ktc", "cluster_t02", "cluster_t08",
+                         "cluster_t02", "ktc", "jalan_amal_1", "cp", "kdse", "klg", "kdoj"],
+      "via_n24_kdoj_only": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "cluster_t02", "cluster_t08",
+                            "cluster_t02", "ktc", "n24", "cp", "kdse", "klg", "kdoj"],
+      "weekend_k9_10_via_n24": ["kdoj", "klg", "kdse", "cp", "n24", "ktc", "kolej_9_10",
+                                "ktc", "n24", "cp", "kdse", "klg", "kdoj"]
+    },
+    "calls_at": {
+      "via_n24_kdoj_only": ["kdoj", "cp", "n24", "ktc", "cluster_t02", "cluster_t08"]
+    },
+    "directions": {
+      "via_n24": {"outbound": [0, 7], "return": [7, 14]},
+      "via_jalan_amal": {"outbound": [0, 7], "return": [7, 14]},
+      "via_n24_kdoj_only": {"outbound": [0, 7], "return": [7, 14]},
+      "weekend_k9_10_via_n24": {"outbound": [0, 6], "return": [6, 12]}
+    }
+  }
+}
