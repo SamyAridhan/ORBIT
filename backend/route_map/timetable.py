@@ -6,9 +6,9 @@ UTM Fleet's sheets of 5 Oct 2026 (effective 12/10/2026) as module 07 gives them,
 columns of every Bus E sheet; its ``notes`` list every reading and placeholder.
 
 **A departure is one leg.** Each column on a sheet is one leg, not a full cycle: "leaves
-KDOJ" drives KDOJ -> Cluster T08 (positions 0 -> 7 on a weekday path), "leaves Cluster T02"
-drives T02 -> KDOJ (8 -> 14). A leg has a start and an end on its bus's path and says which
-way it runs (``outbound`` to the Cluster or K9/10, ``return`` to KDOJ). Its start is a
+KDOJ" drives KDOJ -> Cluster T08 (positions 0 -> 19 via N24), "leaves Cluster T02"
+drives T02 -> KDOJ (20 -> 34). A leg has a start and an end on its bus's path and says which
+way it runs (``outbound`` to the Cluster or K10, ``return`` to KDOJ). Its start is a
 timing point: the bus is scheduled to leave ``start_stop`` at ``at``.
 
 Shape (the file's own ``_about`` says the same):
@@ -19,7 +19,7 @@ Shape (the file's own ``_about`` says the same):
 - ``buses``: per bus, its corridor and its ``runs``. A run is a list of leg start times
   that share their days, their ``path_variant`` (a path in ``config/routes.json``), their
   ``direction`` and their ``start`` and ``end`` positions on that path; ``start_stop`` and
-  ``end_stop`` name the stops there, so a reader sees ``8`` is T02 and a typo is caught.
+  ``end_stop`` name the stops there, so a reader sees ``20`` is T02 and a typo is caught.
 
 The loader refuses a file with a real mistake in it, listing every problem it finds:
 
@@ -42,7 +42,7 @@ The loader refuses a file with a real mistake in it, listing every problem it fi
 
 **The timetable wins over guessed travel times** (Samy, 17 Dec 2026). A leg that starts
 before the bus's previous leg that day has ended **plus** the drive from where that leg
-ended to where this one starts (T08 -> T02 is the 3-minute loop; KDOJ -> T02 is an empty
+ended to where this one starts (T08 round to T02 is 2 minutes; KDOJ -> T02 is an empty
 run, the outbound driving time; the first leg of a day has no earlier leg) is UTM's
 official time against ORBIT's placeholder travel times. The file still loads, and
 ``Timetable.warnings`` says so: the bus, both legs, how many minutes short, and every

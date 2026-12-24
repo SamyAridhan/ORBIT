@@ -21,7 +21,7 @@ FILES = [TIMETABLE_FILE, ROUTES_FILE, FLEET_FILE, CLASS_SCHEDULE_FILE]
 
 # R15: a good file reads as plain JSON does, key order included.
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
-def test_r15_the_shipped_files_read_as_plain_json(path):
+def test_r15_a_good_file_reads_as_plain_json(path):
     assert json.dumps(read_data_file(path)) == json.dumps(json.loads(path.read_text()))
 
 

@@ -76,8 +76,8 @@ placeholders, never presented as settled:
 | Strange-count rule | > 3× `expected` **and** ≥ 10 people | Starting values; no `expected` → never flagged |
 | How long a GPS position is live; how long a source may be silent | 90 s | Starting value (`POSITION_LIVE_FOR`) |
 | Readings in a row before a stop counts, or is left | 2 | Starting value (`STOP_READINGS`) |
-| How long a bus's place is kept with no position | 5 min | Starting value (`PLACE_KEPT_FOR`); must stay below the shortest drive between two visits to one stop (6 min) |
-| Stop coordinates and radii (80 m; 100 m at CP) | `config/stops.json` | Not checked against a map; some circles overlap |
+| How long a bus's place is kept with no position | 90 s | Starting value (`PLACE_KEPT_FOR`); must stay below the shortest drive between two visits to one stop (2 min: K9, K10, K9) |
+| Stop coordinates and radii (80 m; 100 m at CP, KTF 2, KTC A) | `config/stops.json` | Placed by Samy on a map (23 and 24 Dec 2026), 10 to 20 m of error; KTF 2 and Meranti overlap by 12 m |
 | The box around the campus | lat 1.53–1.58, lng 103.61–103.66 | Starting value (`CAMPUS_LAT`, `CAMPUS_LNG`) |
 | All travel times (`02`), spare pool size and waiting spots | — | Estimates / data files |
 

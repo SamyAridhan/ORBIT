@@ -99,7 +99,7 @@ def test_tc174_the_closest_visit(stop, index, visit):
     ("ktc", "n24", 10), ("ktc", "cluster_t02", 6), ("cluster_t02", "ktc", 9), ("n24", "ktc", 5),
     ("kdse", "klg", 13), ("klg", "kdse", 2), ("n24", "cluster_t02", 6), ("cp", "klg", 13),
     (None, "ktc", None), ("ktc", "ktc", None), ("ktc", "".join(["k", "tc"]), None),
-    (None, "jalan_amal", None), ("ktc", "jalan_amal", None),
+    (None, "jalan_amal_1", None), ("ktc", "jalan_amal_1", None),
     (None, "cluster_t08", 7), ("ktc", "cluster_t08", 7), ("cluster_t08", "cluster_t08", 7),
     (None, "kdoj", 0), ("klg", "kdoj", 0),
 ])

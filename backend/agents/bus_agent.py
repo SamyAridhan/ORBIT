@@ -268,7 +268,7 @@ def arrival_minutes(state: BusState, campus: Campus, target: str,
 
     At a stop, that is :meth:`Road.eta` from there. Once the bus has left it, it is what is left
     of the segment it is on, plus :meth:`Road.eta` from the next position. So a stop it has just
-    left is not "0 min away", and halfway from KDSE to CP (6 min), CP is 3 min away.
+    left is not "0 min away", and halfway from KTC A to T02 (4 min), T02 is 2 min away.
 
     Args:
         state: the bus's record.

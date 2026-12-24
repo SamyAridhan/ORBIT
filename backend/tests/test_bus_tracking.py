@@ -2,7 +2,7 @@
 to TC177, the live half of TC134).
 
 The stops here are made up and well apart (about 670 m), so a bus really is "between" two of them.
-With config/stops.json's placeholders the circles of neighbours overlap.
+The real ones are in test_shipped_data.py.
 """
 
 from dataclasses import FrozenInstanceError, replace
@@ -47,7 +47,7 @@ EVERY = timedelta(seconds=10)
 PAJ, TABLET = GPS_SOURCES
 
 # Column (0.006 degrees, about 670 m, each) and row of every stop.
-GRID = {"kdoj": (0, 0), "klg": (1, 0), "kdse": (2, 0), "cp": (3, 0), "n24": (4, 0), "jalan_amal": (4, 1),
+GRID = {"kdoj": (0, 0), "klg": (1, 0), "kdse": (2, 0), "cp": (3, 0), "n24": (4, 0), "jalan_amal_1": (4, 1),
         "ktc": (5, 0), "cluster_t02": (6, 0), "cluster_t08": (7, 0), "kolej_9_10": (5, 2)}
 STOPS = {s: Stop(s, s, 1.54 + 0.006 * row, 103.612 + 0.006 * col, 80) for s, (col, row) in GRID.items()}
 CAMPUS = replace(load_campus(), stops=STOPS)
@@ -134,7 +134,9 @@ def test_tc172_the_limit(source):
 def test_tc172_tc134_the_record_follows_the_source():
     ride = Ride().at("kdoj")
     assert (ride.where, ride.state.position_source) == (("kdoj", 0, "outbound"), PAJ)
-    ride.wait(POSITION_LIVE_FOR - 5 * SECOND).send("kdoj", TABLET)       # PAJ is now too old
+    ride.wait(POSITION_LIVE_FOR - 15 * SECOND).send("kdoj", TABLET)
+    assert (ride.where, ride.state.position_source) == (("kdoj", 0, "outbound"), PAJ)
+    ride.send("kdoj", TABLET)                                            # PAJ is now too old
     assert (ride.where, ride.state.position_source) == (("kdoj", 0, "outbound"), TABLET)
     assert ride.eta("klg") == 3
     ride.wait(POSITION_LIVE_FOR + SECOND)
@@ -226,8 +228,8 @@ def test_tc172_bad_coordinates_are_not_used(where):
     assert (ride.tracking.fixes[PAJ], ride.where) == (newest, ("kdoj", 0, "outbound"))
     assert ride.state.last_heard_at == ride.now
     # A bad PAJ position does not stand in the way of a good one from the tablet.
-    ride.wait(POSITION_LIVE_FOR).send("kdoj", TABLET).send(where)
-    assert ride.state.position_source == TABLET
+    ride.wait(POSITION_LIVE_FOR - 2 * EVERY).send("kdoj", TABLET).send(where)
+    assert (ride.where, ride.state.position_source) == (("kdoj", 0, "outbound"), TABLET)
 
 
 # TC172: a time with no zone is campus time, and the two kinds can be mixed.
@@ -267,6 +269,19 @@ def test_tc172_the_second_best_source_does_not_move_the_bus():
     assert (ride.state.position_source, ride.tracking.place.in_a_row) == (TABLET, 1)
     assert ride.wait(SECOND).wait(SECOND).tracking.place.in_a_row == 1
     assert ride.send("klg", TABLET).where == ("klg", 1, "outbound")
+
+
+# TC172, R3: PAJ goes quiet on the way home and the tablet takes over. The direction is not lost,
+# however often the tablet sends and with nothing but its messages to go by (no tick in between).
+@pytest.mark.parametrize("every", [10, 35, 45, 90])
+def test_tc172_the_direction_survives_a_change_of_source(every):
+    ride = Ride().at("cluster_t08", "cluster_t02", "ktc")
+    quiet = ride.now
+    while ride.state.position_source != TABLET:
+        ride.now += every * SECOND - EVERY
+        ride.send("ktc", TABLET)
+        assert ride.where == ("ktc", 9, "return")
+    assert POSITION_LIVE_FOR < ride.now - quiet <= POSITION_LIVE_FOR + every * SECOND
 
 
 # TC172: a better source that lags does not take the bus back in time.
@@ -426,13 +441,23 @@ def test_tc175_first_heard_at_a_stop_passed_once(stop):
     assert Ride().at(stop).state.path_index == {"kdoj": 0, "cluster_t08": 7}[stop]
 
 
-# R3: a gap of up to the limit costs nothing: the place is back with the first position. In
-# between there is no live position, so the record gives none.
+# R3: a gap of up to the limit costs nothing: the next position carries on from the old place.
 def test_r3_a_short_gap():
     ride = Ride().at("kdoj", "klg", "kdse")
     ride.wait(PLACE_KEPT_FOR - EVERY)
-    assert ride.where == NOWHERE
     assert ride.send("kdse").where == ("kdse", 2, "outbound")
+
+
+# R3: with no live position the record gives no place. If a position from inside the limit then
+# comes in late, the old place is back with it, up to and including the limit.
+@pytest.mark.parametrize(("sent_after", "where"), [
+    (PLACE_KEPT_FOR, ("kdse", 2, "outbound")), (PLACE_KEPT_FOR + SECOND, NOWHERE)])
+def test_r3_a_late_position_brings_the_place_back(sent_after, where):
+    ride = Ride().at("kdoj", "klg", "kdse")
+    last = ride.now
+    ride.wait(POSITION_LIVE_FOR + SECOND)
+    assert ride.where == NOWHERE
+    assert ride.send("kdse", sent=last + sent_after).where == where
 
 
 # R3, TC175: after a longer gap the bus is as good as just heard from.
@@ -442,17 +467,6 @@ def test_r3_a_long_gap():
     assert ride.where == NOWHERE
     ride.at("kdse")
     assert ride.where == ("kdse", None, None)
-
-
-# R3, R15: the place is kept for less than the shortest drive between two visits to one stop, by
-# the times in routes.json. Otherwise a bus could come back to a stop with ORBIT none the wiser.
-def test_r3_the_place_is_kept_for_less_than_the_shortest_way_back():
-    shortest = min(sum(road.minutes((a + k) % n) for k in range(b - a))
-                   for road in load_campus().roads.values() for n in [len(road.path) - 1]
-                   for a in range(n) for b in range(a + 1, a + n)
-                   if road.path[a] == road.path[b % n])
-    assert shortest == 6
-    assert timedelta(minutes=shortest) > PLACE_KEPT_FOR
 
 
 # R3: a bus put on another path starts again: a place on the old one means nothing on it.
@@ -465,8 +479,8 @@ def test_r3_another_path():
 
 # R3: only stops on the bus's own path count: an E1 at Jalan Amal is at no stop.
 def test_r3_a_stop_off_the_path_does_not_count():
-    assert Ride("via_n24").at("cp", "jalan_amal").where == ("cp", None, None)
-    assert Ride("via_jalan_amal").at("cp", "jalan_amal").where == ("jalan_amal", 4, "outbound")
+    assert Ride("via_n24").at("cp", "jalan_amal_1").where == ("cp", None, None)
+    assert Ride("via_jalan_amal").at("cp", "jalan_amal_1").where == ("jalan_amal_1", 4, "outbound")
 
 
 # S2, R3: position is the last stop passed on the road, next_stop the next one it calls at.

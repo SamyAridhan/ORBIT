@@ -5,7 +5,7 @@
   "kdse": {"name": "KDSE", "lat": 1.5530, "lng": 103.6305, "geofence_radius_m": 80},
   "cp": {"name": "CP", "lat": 1.5590, "lng": 103.6370, "geofence_radius_m": 100},
   "n24": {"name": "N24", "lat": 1.5600, "lng": 103.6395, "geofence_radius_m": 80},
-  "jalan_amal": {"name": "Jalan Amal", "lat": 1.5575, "lng": 103.6400, "geofence_radius_m": 80},
+  "jalan_amal_1": {"name": "Jalan Amal", "lat": 1.5575, "lng": 103.6400, "geofence_radius_m": 80},
   "ktc": {"name": "KTC", "lat": 1.5612, "lng": 103.6408, "geofence_radius_m": 80},
   "cluster_t02": {"name": "Cluster T02", "lat": 1.5625, "lng": 103.6420, "geofence_radius_m": 80},
   "cluster_t08": {"name": "Cluster T08", "lat": 1.5635, "lng": 103.6430, "geofence_radius_m": 80},

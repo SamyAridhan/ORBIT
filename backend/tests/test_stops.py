@@ -30,15 +30,6 @@ def refused(path):
     return str(caught.value).splitlines()
 
 
-# R3, R15: the shipped file loads: the 10 Bus E stops, 80 m, and 100 m at CP.
-def test_r3_the_shipped_stops():
-    stops = load_stops()
-    assert set(stops) == {s for path in load_paths("E").values() for s in path}
-    assert len(stops) == 10
-    assert stops["cp"] == Stop("cp", "CP", 1.5590, 103.6370, 100)
-    assert {s.geofence_radius_m for k, s in stops.items() if k != "cp"} == {80}
-
-
 # R15: a stop's record never changes in place.
 def test_r15_a_stop_is_frozen():
     with pytest.raises(FrozenInstanceError):

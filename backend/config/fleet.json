@@ -19,8 +19,8 @@
   },
   "control_points": {"E": ["kdoj", "cluster_t02"]},
   "drive_minutes": {
-    "kdoj": {"kdoj": 0, "cluster_t02": 23, "kolej_9_10": 23},
-    "cluster_t02": {"kdoj": 23, "cluster_t02": 0, "kolej_9_10": 8}
+    "kdoj": {"kdoj": 0, "cluster_t02": 24, "kolej_10": 23},
+    "cluster_t02": {"kdoj": 22, "cluster_t02": 0, "kolej_10": 7}
   },
   "notes": [
     "Default set by Samy, 17 Dec 2026: the Bus E buses are scheduled, exactly as the timetable runs them, E1-E5 (E6 does not run this semester), plus one separate spare, S1. Turning E5 into a spare (what 07 calls making the fixed extras smart) is a simulator scenario for Block 7, not this file.",
@@ -28,7 +28,7 @@
     "PLACEHOLDER: capacity, 45 on every bus (capacity_default): seats plus standing room. Not a measured number; the observation months should correct it from the highest loads the door counters see. A bus with a different number gets its own 'capacity'.",
     "PLACEHOLDER SAMY SETS: the spare pool, one spare (S1). Pool size is not known.",
     "PLACEHOLDER SAMY SETS: the spare's waiting spots, KDOJ in the morning peak and Cluster T02 in the evening peak (02's sketch; 01 'At peak it waits where trouble is most likely'). Where it waits off peak is not set.",
-    "PLACEHOLDER SAMY SETS: the drive times. Each is copied from config/routes.json's placeholder travel times along Bus E's road (KDOJ <-> T02 23 min via N24; KDOJ -> K9/10 23 min; T02 -> KTC -> K9/10 4 + 4 min). An empty spare may take another road; the real numbers come from UTM Fleet.",
+    "PLACEHOLDER SAMY SETS: the drive times. Each is copied from config/routes.json's placeholder travel times along Bus E's road (KDOJ -> T02 24 min via N24; T02 -> KDOJ 22; KDOJ -> K10 23; T02 -> KTC A -> K9 -> K10 4 + 2 + 1). An empty spare may take another road; the real numbers come from UTM Fleet.",
     "Set by Samy, 23 Dec 2026: has_door_counter is true on every bus, the spare included. Door counters are required for the full system and optional to start, and the demo runs with them. This is an assumption, not a fact about UTM: as far as we know UTM's buses have none today. A bus without one gets false; the driver's tap is the backup.",
     "PLACEHOLDER SAMY SETS: the peak periods (02's sketch: 07:00-09:30 and 16:30-18:15, Monday to Friday) and the control points (02's sketch: KDOJ and Cluster T02 for Bus E). They serve holding (Block 10) and the Block 3 timing points.",
     "Not here yet: drivers and their breaks (Blocks 3 and 9); Buses B and F (no routes for them in config/routes.json yet); direction of travel (next task)."

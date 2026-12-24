@@ -16,17 +16,19 @@ The answer is a whole number of people, 0 or more, or ``None``. ``0`` means "nob
 here"; ``None`` means "ORBIT produces no number here", and the strange-count rule flags nothing
 against it. ``None`` comes back:
 
-- at CP and Jalan Amal (01 Stop Agent Rule 3; TC108): :func:`demand.expected_rule.produces_expected`;
+- at CP and both Jalan Amal stops (01 Stop Agent Rule 3; TC108):
+  :func:`demand.expected_rule.produces_expected`;
 - when the direction is unknown (TC160), or names no direction;
-- for a stop and direction where nobody can board (T08 going outbound: the outbound stretch ends
-  there; KDOJ going home), and for a route or stop the model has no numbers for.
+- for a stop and direction where nobody can board (T06 and T08 going outbound: a bus there is
+  already the bus home, TC192; KDOJ going home; N24 going home: no bus passes it that way), and
+  for a route or stop the model has no numbers for.
 
 The pattern is data, not code (principle 14): ``config/class_schedule.json``. Per route and
 direction it names the window that direction peaks in (going to the Cluster peaks **before**
-lectures, at the colleges; going home peaks **after** lectures, at the Cluster and KTC), and per
-stop a ``baseline``, a ``peak_multiplier`` and a flat ``weekend`` number. Each lecture day has
-its own list of lecture slots (Friday has none at midday: Friday prayers). On a lecture day the
-answer is the baseline, or baseline x peak_multiplier inside the window; on any other day, the
+lectures, at the colleges; going home peaks **after** lectures, at the Cluster, KTC and
+Electrical), and per stop a ``baseline``, a ``peak_multiplier`` and a flat ``weekend`` number.
+Each lecture day has its own list of lecture slots (Friday has none at midday: Friday prayers).
+On a lecture day the answer is the baseline, or baseline x peak_multiplier inside the window; on any other day, the
 weekend number. The pattern takes no notice of when buses run (a proposal for Samy; the file's
 notes say why).
 
@@ -150,8 +152,8 @@ def _fields(record: dict, known: tuple[str, ...], kind: str = "field") -> list[s
 def boarding_stops(routes_file: Path = ROUTES_FILE) -> dict[str, dict[str, frozenset[str]]]:
     """Per route in the routes file, per direction, every stop where someone can board going
     that way: a stop from which some destination lies ahead inside that direction's stretch
-    on a path of the route (the route map's direction rule). CP and Jalan Amal are in it:
-    people board there; they just get no ``expected``."""
+    on a path of the route (the route map's direction rule). CP and the Jalan Amal stops are
+    in it: people board there; they just get no ``expected``."""
     found = {}
     for name in load_routes(routes_file):
         paths, stretches = load_paths(name, routes_file), load_directions(name, routes_file)
