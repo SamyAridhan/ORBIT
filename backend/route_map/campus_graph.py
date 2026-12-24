@@ -57,7 +57,7 @@ model's ``NO_EXPECTED_STOP_IDS``, in ``demand/``, is a different set, for a diff
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from itertools import pairwise
+from itertools import permutations
 from pathlib import Path
 
 import networkx as nx
@@ -231,9 +231,8 @@ def load_directions(corridor_id: str, routes_file: Path = ROUTES_FILE) -> dict[s
 
     Raises ``ValueError``, listing every problem, when a path has no ``directions``, an entry
     names a path that does not exist, a direction is not one of :data:`DIRECTIONS`, or the
-    stretches do not cover the whole path in order. Each runs forward, starts after the one
-    before it starts and ends after it ends, and leaves no position out between them; they may
-    share positions.
+    stretches do not cover the whole path in order: together they hold every position and none
+    off the path, each runs forward, and neither lies inside the other. They may share positions.
     """
     given = load_routes(routes_file)[corridor_id]["directions"]
     return {name: {direction: (lo, hi) for direction, (lo, hi) in spans.items()}
@@ -244,11 +243,10 @@ def _stretch_problem(spans: dict[str, list[int]], length: int) -> str | None:
     """What is wrong with one path's stretches; ``None`` if nothing is."""
     if not spans or not set(spans) <= set(DIRECTIONS):
         return f"directions {sorted(spans)} are not some of {', '.join(DIRECTIONS)}"
-    ordered = sorted(tuple(span) for span in spans.values())
-    if (ordered[0][0] != 0 or ordered[-1][1] != length - 1
-            or any(lo >= hi for lo, hi in ordered)
-            or any(not (before[0] < after[0] <= before[1] + 1 and before[1] < after[1])
-                   for before, after in pairwise(ordered))):
+    held = [set(range(lo, hi + 1)) for lo, hi in spans.values()]
+    if (set().union(*held) != set(range(length))                        # a gap, or off the path
+            or any(len(positions) < 2 for positions in held)            # a leg goes somewhere
+            or any(not one - other for one, other in permutations(held, 2))):   # one inside the other
         return f"stretches {dict(spans)} do not cover positions 0 to {length - 1} in order"
     return None
 

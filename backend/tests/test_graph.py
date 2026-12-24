@@ -629,6 +629,8 @@ def test_r15_load_directions_reads_the_given_file(tmp_path):
      "p: stretches {'outbound': [0, 2], 'return': [0, 3]} do not cover positions 0 to 3 in order"),
     ({"p": {"outbound": [0, 3], "return": [1, 3]}},
      "p: stretches {'outbound': [0, 3], 'return': [1, 3]} do not cover positions 0 to 3 in order"),
+    ({"p": {"outbound": [0, 3], "return": [0, 3]}},
+     "p: stretches {'outbound': [0, 3], 'return': [0, 3]} do not cover positions 0 to 3 in order"),
     ({"p": {"outbound": [0, 3], "return": [1, 2]}},
      "p: stretches {'outbound': [0, 3], 'return': [1, 2]} do not cover positions 0 to 3 in order"),
     ({"p": {"outbound": [1, 2], "return": [2, 3]}},

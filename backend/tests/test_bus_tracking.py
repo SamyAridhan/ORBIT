@@ -169,10 +169,11 @@ def test_tc172_a_fast_clock_does_not_keep_a_dead_tablet_alive():
 def test_tc172_a_frozen_tracker_is_not_live(ahead):
     ride = Ride().at("kdoj")
     stuck = ride.now + ahead
-    ride.send("kdoj", sent=stuck)
+    first = ride.send("kdoj", sent=stuck).tracking.fixes[PAJ]
     for _ in range(POSITION_LIVE_FOR // EVERY + 3):
-        ride.send("kdoj", sent=stuck)
+        ride.send("kdoj", sent=stuck + timedelta(0))         # equal, not the same object: a new message
     assert (ride.state.position, ride.state.last_heard_at) == (None, ride.now)
+    assert ride.tracking.fixes[PAJ] is first
 
 
 # TC172: a message that was delayed never replaces a newer one, but it does say the bus is there.
