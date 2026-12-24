@@ -51,7 +51,7 @@
 | 1 — Stop Agent | **Closed.** Merged to `main` at `3a59c73` (confirmed). Testing Session confirmed |
 | ★ Quality gate (Stages 0–2) | **Done** (3–8 Dec 2026). The gate runs in CI on every pull request and `main` is protected. From now on every task goes through it (Stage 3) |
 | 2 — Route data: both Bus E paths, timetable file, fleet file, ETA rule | **All build tasks on `main`** (`a82beec`, 22 Dec). **Closed** (23 Dec, `9df1261`): Testing Session, gate Stage 4 and the loader task all merged |
-| 3 — Bus Agent: state, sources, driver answers | **In progress.** Samy's decisions are made (23 Dec); task 1 is on `main` (PR #21, `6002f9e`); task 2's brief is written |
+| 3 — Bus Agent: state, sources, driver answers | **In progress.** Samy's decisions are made (23 Dec); task 1 is on `main` (PR #21, `6002f9e`); task 2 is reviewed and waits for Samy's merge (PR #22) |
 | 4 — Coordinator I: route totals, confirmed overflow, observation mode | Not started — needs Samy's confirmation first |
 | 5 — MQTT integration and fallback to the timetable | Not started |
 | 6 — API and WebSocket | Not started |
@@ -200,6 +200,8 @@ Data foundations. Small, and safe to do before anything else changes.
 - [x] Trip key (`departure_id`): identifies one trip of one bus; must also work for a spare's extra trip
 - [ ] A departure's `direction` comes from the leg the bus is on. **At T08 a bus is turning** (Samy, 19 Dec: it picks up there going home): a bus leaving T08 is going home, `return`, even though its outbound leg ended there. The same applies at K9/10 on weekends (Chatty, 19 Dec)
 - [ ] A guard that a bus's stretches belong to its own path: weekend stretches with a weekday path give a wrong arrival time or an `IndexError` today (Coddy, Stage 4)
+- [ ] **A parked bus must not look like it left** (Chatty, 23 Dec; found reviewing PR #22; for task 5). `at_stop` turns false after 2 readings outside the circle. In Chatty's test, a bus parked 7 minutes at KDOJ, 60 m from the stop's pin with 25 m of GPS noise, "left" every time; 40 m from the pin, 42% of the time; within 20 m, 2% or less. Spacing the stops out doesn't fix it (40% at 40 m). Taken as a departure, it would remove waiting students as boarded while the bus is still there. So `at_stop` going false is not enough by itself, whatever `bus_tracking.py`'s docstring says: task 5 needs stronger evidence, such as the bus being clearly on its way to the next stop
+- [ ] **GPS must report about every 10 seconds** (Coddy, 23 Dec). At one reading every 30 seconds a bus can pass a stop without the two readings it needs (15 to 20% wrong on his weekend drives). For the feeds in Block 5 and the injector in Block 7
 - [ ] Publish the departure facts in the shape of `01`'s contract (`left_full`, `boarded`, `turned_people_away`, `departed_at`)
 - [ ] Breaks: start, end (tapped, or the bus drives off), the silent 30-minute question (tracker 3.25) — TC171
 - [ ] Instruction handling: deliver only while stopped; never to a driver on a break; "OK, going" / "Can't"; no answer = "Can't" — TC127, TC128, TC129
@@ -215,9 +217,13 @@ Data foundations. Small, and safe to do before anything else changes.
 - [ ] **A bus waiting at a terminus gets an arrival time that is too early** (Chatty, 23 Dec; Samy to decide before task 3). The ETA is driving time only, so a bus parked at KDOJ until its next trip looks like it is leaving now. By the timetable and today's travel times, E1 is back at KDOJ at 9:53 and leaves at 11:00; all that time KLG would show "3 min". Chatty's suggestion: add the wait until the scheduled leave time. It changes R13's "plain travel time plus any hold, nothing else", so it is Samy's call
 - [ ] Late driver answers: `record_departure` ignores a second message with the same `departure_id`, so a "Yes" that arrives after the bus has left is lost (Chatty ran it on `9df1261`, 23 Dec)
 
+- [ ] **V&V enforced by the gate** (Samy, 23 Dec 2026; `16`): only real IDs count, every requirement has a row, a block can't close without its test cases and Samy's sign-off. Its own pull request, after task 2 is merged (`CHATTY_TASK_GATE_VV.md`, new Coddy session). Red on integrity by design; Samy bypasses
+
 **Testing Session:** coverage; Hypothesis on the source-priority rules; mutation run.
 
-**Status (23 Dec 2026):** all of Block 3's open decisions are made. Task 1's brief is written (`CHATTY_TASK_B3_T1_BUS_RECORD.md`, new Coddy session, with docs v27): the bus record, the trip ID, `capacity` and `has_door_counter` in the fleet file, `TurnedAway` as a plain enum. *Built: `c189f90` (docs v27), `21f232d`, `4b0c11c`, `bfbccee`, `6b61a27`, `21da36b` on `claude/b3-bus-record`, **PR #21** — confirmed on origin by Chatty's fetch (23 Dec). On Chatty's checkout: 794 tests; the 488 legs of a real week give 488 different trip IDs; odd bus IDs, impossible records and bad capacities are all refused; the fast gate is **green**, integrity included (1093 killed, 0 new survivors, the same as Coddy's; 10.03 min on 2 cores). CI fast 8.96 min, green (Coddy reports). **Merged by Samy as `6002f9e` (23 Dec) — confirmed on `origin/main` by Chatty's fetch; 794 tests pass there.*** **For task 2:** `direction`, `path_index` and `last_heard_at` on the record and in the bus message, and `on_break_since` in the message (`01`, `03`; Coddy's findings); PR #21's CI row in `GATE-LOG.md` (run `51225279451`, `21da36b`, fast, 8.96 min, green); the old working branch still named in the root `CLAUDE.md`. **Task 2's brief is written** (`CHATTY_TASK_B3_T2_POSITION.md`, new Coddy session, docs v28; TC172–TC177 and the live half of TC134). Chatty tried the stop-matching rules on simulated drives first: "take the next visit ahead" had weekday buses in the wrong place about 80% of the time with 10 m of GPS noise; "two different stops decide the direction, a tie goes forward, two readings in a row" had none wrong at 25 m. Decided: door counters, and the four-part fallback (tracker 3.19); no GPS means no assumed departures (3.20); the driver's one-tap card, including late answers (3.21); a fixed tablet in every bus (3.22); "full" means seats plus standing room (3.23); a driver has 1 minute to answer (3.24); breaks (3.25). Chatty's task order: (1) bus record and trip ID; (2) position from GPS; (3) timetable estimate; (4) load; (5) "bus left" report; (6) the driver's question; (7) instructions; (8) manager controls; (9) Testing Session.
+**From this block on, a block closes only with Samy's sign-off** (`16`). Block 3's sign-off also looks back at Blocks 1 and 2.
+
+**Status (23 Dec 2026):** all of Block 3's open decisions are made. Task 1's brief is written (`CHATTY_TASK_B3_T1_BUS_RECORD.md`, new Coddy session, with docs v27): the bus record, the trip ID, `capacity` and `has_door_counter` in the fleet file, `TurnedAway` as a plain enum. *Built: `c189f90` (docs v27), `21f232d`, `4b0c11c`, `bfbccee`, `6b61a27`, `21da36b` on `claude/b3-bus-record`, **PR #21** — confirmed on origin by Chatty's fetch (23 Dec). On Chatty's checkout: 794 tests; the 488 legs of a real week give 488 different trip IDs; odd bus IDs, impossible records and bad capacities are all refused; the fast gate is **green**, integrity included (1093 killed, 0 new survivors, the same as Coddy's; 10.03 min on 2 cores). CI fast 8.96 min, green (Coddy reports). **Merged by Samy as `6002f9e` (23 Dec) — confirmed on `origin/main` by Chatty's fetch; 794 tests pass there.*** **For task 2:** `direction`, `path_index` and `last_heard_at` on the record and in the bus message, and `on_break_since` in the message (`01`, `03`; Coddy's findings); PR #21's CI row in `GATE-LOG.md` (run `51225279451`, `21da36b`, fast, 8.96 min, green); the old working branch still named in the root `CLAUDE.md`. **Task 2's brief is written** (`CHATTY_TASK_B3_T2_POSITION.md`, new Coddy session, docs v28; TC172–TC177 and the live half of TC134). Chatty tried the stop-matching rules on simulated drives first: "take the next visit ahead" had weekday buses in the wrong place about 80% of the time with 10 m of GPS noise; "two different stops decide the direction, a tie goes forward, two readings in a row" had none wrong at 25 m. *Built: `50cf5a1` (docs v28) to `5941b91` on `claude/dreamy-faraday-wnzfjw`, **PR #22** — confirmed on origin by Chatty's fetch (23 Dec). On Chatty's checkout: 933 tests; TC172 to TC177 behave as written when positions go in as messages; the fast gate is **green**, integrity included (1815 killed, 0 new survivors, the same as Coddy's; 13.35 min on 2 cores). CI fast 8.7 min, green, run `51268764893` (Coddy reports). Accepted: his change to rule 5 (two stops in a row behind the bus are placed together, as when first heard), which cut wrong readings after a missed KDOJ from 43% to 9% (Coddy reports). Nothing to change; waits for Samy's merge. When the merge is fetched, tick "Where a bus is on its path", the weekend-stretches guard and "Stop locations"; the position line waits for task 3's timetable half. The V&V brief comes next, then task 3.* Decided: door counters, and the four-part fallback (tracker 3.19); no GPS means no assumed departures (3.20); the driver's one-tap card, including late answers (3.21); a fixed tablet in every bus (3.22); "full" means seats plus standing room (3.23); a driver has 1 minute to answer (3.24); breaks (3.25). Chatty's task order: (1) bus record and trip ID; (2) position from GPS; (3) timetable estimate; (4) load; (5) "bus left" report; (6) the driver's question; (7) instructions; (8) manager controls; (9) Testing Session.
 
 ---
 
@@ -398,18 +404,7 @@ Replaces the old "prototype reconciliation" block. The prototypes in the repo st
 
 ## Cross-reference: test case → block
 
-| TC | Block |
-|---|---|
-| TC101, TC102, TC103, TC105, TC107, TC108, TC109, TC110, TC142, TC143, TC150, TC151, TC152, TC153, TC154, TC156 | 1 |
-| TC136, TC137, TC141 | 2 |
-| TC127, TC128, TC129, TC130, TC133, TC134, TC146, TC161, TC163, TC166, TC167, TC168, TC169, TC170, TC171, TC172, TC173, TC174, TC175, TC176, TC177 | 3 |
-| TC106, TC111, TC113, TC114, TC124, TC126, TC144, TC145, TC147, TC148, TC153, TC155, TC162 | 4 |
-| TC135 | 5 |
-| TC104, TC139 | 6 |
-| TC164 | 7 |
-| TC138, TC140, TC165 | 8 |
-| TC112, TC115, TC116, TC117, TC118, TC119, TC120, TC121, TC122, TC123, TC125 | 9 |
-| TC131, TC132, TC149 | 10 |
+Moved to `16_VERIFICATION_VALIDATION.md`, "Test cases by block", on 23 Dec 2026, because the gate reads it there.
 
 ---
 

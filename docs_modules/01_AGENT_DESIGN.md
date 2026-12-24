@@ -254,7 +254,8 @@ Rules for every instruction (D2–D4, N6):
 Scheduled bus:  IDLE (at terminus) → COMMUTING → BOARDING → COMMUTING → … → IDLE
                                          ↘ HOLDING (at a control point) ↗
 Spare bus:      STANDBY (at its waiting spot) → on an extra trip (same states as above) → STANDBY
-Any bus:        ON_BREAK, OFFLINE
+Any bus:        ON_BREAK
+                ("offline" is not a status: it is worked out from last_heard_at)
 ```
 
 ### State
@@ -266,23 +267,25 @@ path_variant: str | None      # e.g. Bus E "via_n24" or "via_jalan_amal"
 position: str | None          # last stop passed; None = don't know
 position_source: Literal["paj_gps", "driver_device", "timetable"] | None
 next_stop: str | None
-direction: Literal["outbound", "return"] | None   # to add in Block 3 task 2 (Coddy, 23 Dec)
-path_index: int | None        # its place on its path: most stops are passed twice per cycle. Task 2
-last_heard_at: datetime | None    # when ORBIT last heard from the bus. Task 2, see below
+direction: Literal["outbound", "return"] | None
+path_index: int | None        # its place on its path: most stops are passed twice per cycle
+at_stop: bool | None          # still at `position`, or has left it. Not in the message
+segment_left: float | None    # between two stops: share of the way still ahead, 0 to 1. Not in the message
+last_heard_at: datetime | None    # when ORBIT last heard from the bus, see below
 load: int | None
 load_source: Literal["door_counter", "driver_tap", "rider_taps"] | None
 left_full: bool | None        # set when the bus leaves a stop; None = "don't know" (tracker 3.19)
 turned_people_away: Literal["yes", "no", "not_sure"] | None   # the driver's answer; None = not asked or no answer
 seats: int                    # 28 placeholder, from fleet data
 capacity: int                 # seats plus standing room; 45 placeholder, from fleet data. "Full" means this
-status: BusStatus
+status: BusStatus | None      # what it was last known to be doing; None = never heard from
 hold_remaining_s: int
 on_break_since: datetime | None   # set only while ON_BREAK (tracker 3.25)
 scheduled_departure: datetime | None
 current_job_id: str | None    # spare only
 ```
 
-**What the bus is doing, and whether ORBIT can hear it, are two facts** (found by Coddy, 23 Dec 2026). With `OFFLINE` as a status, a tablet that goes quiet during a break would wipe out "on a break". Chatty's suggestion for task 2: `status` keeps what the bus was last known to be doing, and `last_heard_at` says how old that is; "offline" is worked out from it. A bus never heard from has neither, and a bus ORBIT can't hear is never offered a job.
+**What the bus is doing, and whether ORBIT can hear it, are two facts** (found by Coddy, 23 Dec 2026). With `OFFLINE` as a status, a tablet that goes quiet during a break would wipe out "on a break". Built in Block 3 task 2 (PR #22): `status` keeps what the bus was last known to be doing, and `last_heard_at` says how old that is; "offline" is worked out from it. A bus never heard from has neither, and a bus ORBIT can't hear is never offered a job.
 
 ### Departure facts — the contract between the three agents
 Every time a bus leaves a stop, these facts exist. Tests on any one agent fake the others' parts with this shape, so all three are built to it.
@@ -614,6 +617,22 @@ requirement in module 14. Wording can be sharpened as each block is built.
 | TC175 | ORBIT restarts and first hears a bus at KTC; its next stop is N24 | At KTC: the stop is known, the direction is not, and no arrival times are given. At N24: going home | R3, R13 |
 | TC176 | A driver is on a break and his tablet goes quiet | Still on a break, and shown as not heard from | D3 |
 | TC177 | A bus reaches T08; later it reaches KDOJ at the end of its cycle | At T08 its direction is `return`; at KDOJ it is `outbound` again | S2, R13 |
+
+### Added 23 Dec 2026 — one for each requirement that had none (written by Chatty)
+| TC | Input | Expected | Req |
+|---|---|---|---|
+| TC178 | Arrival information for a bus with a known load, then for one with none | The first carries how full the bus is and the source; the second says "don't know", never "empty" | S3 |
+| TC179 | An extra trip is sent; a bus starts a 2-minute hold | People waiting on that route are told "Extra Bus E at KDOJ, 7:32"; people waiting for the held bus are told "holding 2 min" | S7 |
+| TC180 | A rider taps how full the bus is; the bus has no counter and no driver tap, then it gets a driver tap | The rider's tap is used first, with `load_source` = `rider_taps`; the driver's tap then replaces it | S8 |
+| TC181 | An instruction reaches a stopped bus | The driver screen shows one big message with a sound and two buttons, "OK, going" and "Can't" | D2 |
+| TC182 | Every planning report, over a week with "don't know" and "Can't" answers | No report has a number per driver, and none names a driver | D5 |
+| TC183 | The dashboard connects while 5 buses run and one is not heard from | Every stop and every bus is shown; the quiet bus is shown as not heard from, not left out | M1 |
+| TC184 | A flagged count of 40 on a quiet Saturday | The dashboard shows the 40 with its flag | M6 |
+| TC185 | One of each decision: sent, skipped, no spare, "Can't", would have sent | Each has one log entry with its reason, and the dashboard shows it | M7 |
+| TC186 | At one stop the door counter sees 40 board and 10 app users board; another stop has no counter data | The learned share is 0.25 at the first; no share is given for the second | R12 |
+| TC187 | The same recorded demand is replayed against today's timetable and a proposed one | Both runs use exactly the same people arriving; each gives its own result | R16 |
+| TC188 | Search the student app, dashboard, backend, log text and app messages for arrival compression and its symptom ("14 min → 7 min") | Nothing found | N3 |
+| TC189 | The strange-count detector says "strange" for every count | Only the flag changes; no decision depends on it except as a flag, and no other machine learning is used in the decision path | N9 |
 
 ### What happened to TC01–TC17
 

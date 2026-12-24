@@ -1,0 +1,115 @@
+$ python gate/run full --base 38b384b      # main, 38b384b, the old gate
+
+ORBIT gate — full — 38b384b vs 38b384b (38b384b) — 23.87 min
+#  check        result     time  detail
+1  integrity    PASS       0.0s  gate files changed 0, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      51.4s  933 passed, 0 failed, 0 skipped
+4  flaky        PASS     185.0s  10 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.4s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS     1189.9s  12 file(s): 100.0% after exclusions (2485 killed, 0 new survivors, 0 timed out); raw 76.5%, no hints 99.4%
+                                killed 2485 + timed out 0 + survived 14 (approved 14, new 0) + type-hint 748 + incompetent 0 = generated 3247
+                                agents/bus_agent.py: killed 169, timed out 0, approved 0, new survivors 0, type-hint 99, incompetent 0 of 268; mutated: full gate: every gated file; own tests first: test_bus_agent.py, test_bus_tracking.py
+                                agents/bus_tracking.py: killed 252, timed out 0, approved 0, new survivors 0, type-hint 77, incompetent 0 of 329; mutated: full gate: every gated file; own tests first: test_bus_tracking.py
+                                agents/stop_agent.py: killed 433, timed out 0, approved 14, new survivors 0, type-hint 253, incompetent 0 of 700; mutated: full gate: every gated file; own tests first: test_stop_agent.py, test_demand.py
+                                contracts/departure.py: killed 43, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 43; mutated: full gate: every gated file; own tests first: test_departure_contract.py, test_bus_agent.py, test_bus_tracking.py, test_demand.py, test_stop_agent.py, test_trip_id.py
+                                demand/expected_rule.py: killed 0, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 0; mutated: full gate: every gated file; own tests first: test_demand.py, test_stop_agent.py, test_data_file.py
+                                demand/schedule_model.py: killed 237, timed out 0, approved 0, new survivors 0, type-hint 22, incompetent 0 of 259; mutated: full gate: every gated file; own tests first: test_demand.py, test_data_file.py
+                                route_map/campus.py: killed 140, timed out 0, approved 0, new survivors 0, type-hint 88, incompetent 0 of 228; mutated: full gate: every gated file; own tests first: test_campus.py, test_bus_agent.py, test_bus_tracking.py
+                                route_map/campus_graph.py: killed 352, timed out 0, approved 0, new survivors 0, type-hint 110, incompetent 0 of 462; mutated: full gate: every gated file; own tests first: test_campus.py, test_graph.py, test_data_file.py, test_demand.py, test_fleet.py, test_stop_agent.py, test_stops.py, test_timetable.py, test_bus_agent.py, test_bus_tracking.py, test_departure_contract.py, test_trip_id.py
+                                route_map/data_file.py: killed 30, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 30; mutated: full gate: every gated file; own tests first: test_data_file.py, test_bus_agent.py, test_bus_tracking.py, test_campus.py, test_demand.py, test_departure_contract.py, test_fleet.py, test_graph.py, test_stop_agent.py, test_stops.py, test_timetable.py, test_trip_id.py
+                                route_map/fleet.py: killed 187, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 187; mutated: full gate: every gated file; own tests first: test_fleet.py, test_bus_agent.py, test_bus_tracking.py, test_data_file.py
+                                route_map/stops.py: killed 184, timed out 0, approved 0, new survivors 0, type-hint 11, incompetent 0 of 195; mutated: full gate: every gated file; own tests first: test_stops.py, test_bus_tracking.py, test_campus.py, test_bus_agent.py
+                                route_map/timetable.py: killed 458, timed out 0, approved 0, new survivors 0, type-hint 88, incompetent 0 of 546; mutated: full gate: every gated file; own tests first: test_timetable.py, test_data_file.py, test_fleet.py, test_trip_id.py, test_bus_agent.py, test_bus_tracking.py, test_demand.py
+7  requirement  PASS       5.3s  0 new tests, 0 without an ID; 350/463 name an ID; 3 say 'no requirement'
+
+RESULT: PASS   (report: gate/out/gate-report.json)
+before exit 0
+
+$ python gate/run full --base origin/main  # this change, c09d3bf
+
+ORBIT gate — full — c09d3bf vs origin/main (38b384b) — 22.61 min
+#  check        result     time  detail
+1  integrity    FAIL       0.0s  gate files changed 4, new markers 0
+2  lint         PASS       0.0s  0 warnings (pass mark 0)
+3  tests        PASS      45.1s  933 passed, 0 failed, 0 skipped
+4  flaky        PASS     185.3s  10 random orders, 0 flips, 0 missing
+5  coverage     PASS       0.3s  changed lines n/a of 0; branch 100.0%; line 100.0%
+6  mutation     PASS     1125.3s  12 file(s): 100.0% after exclusions (2485 killed, 0 new survivors, 0 timed out); raw 76.5%, no hints 99.4%
+                                killed 2485 + timed out 0 + survived 14 (approved 14, new 0) + type-hint 748 + incompetent 0 = generated 3247
+                                agents/bus_agent.py: killed 169, timed out 0, approved 0, new survivors 0, type-hint 99, incompetent 0 of 268; mutated: full gate: every gated file; own tests first: test_bus_agent.py, test_bus_tracking.py
+                                agents/bus_tracking.py: killed 252, timed out 0, approved 0, new survivors 0, type-hint 77, incompetent 0 of 329; mutated: full gate: every gated file; own tests first: test_bus_tracking.py
+                                agents/stop_agent.py: killed 433, timed out 0, approved 14, new survivors 0, type-hint 253, incompetent 0 of 700; mutated: full gate: every gated file; own tests first: test_stop_agent.py, test_demand.py
+                                contracts/departure.py: killed 43, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 43; mutated: full gate: every gated file; own tests first: test_departure_contract.py, test_bus_agent.py, test_bus_tracking.py, test_demand.py, test_stop_agent.py, test_trip_id.py
+                                demand/expected_rule.py: killed 0, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 0; mutated: full gate: every gated file; own tests first: test_demand.py, test_stop_agent.py, test_data_file.py
+                                demand/schedule_model.py: killed 237, timed out 0, approved 0, new survivors 0, type-hint 22, incompetent 0 of 259; mutated: full gate: every gated file; own tests first: test_demand.py, test_data_file.py
+                                route_map/campus.py: killed 140, timed out 0, approved 0, new survivors 0, type-hint 88, incompetent 0 of 228; mutated: full gate: every gated file; own tests first: test_campus.py, test_bus_agent.py, test_bus_tracking.py
+                                route_map/campus_graph.py: killed 352, timed out 0, approved 0, new survivors 0, type-hint 110, incompetent 0 of 462; mutated: full gate: every gated file; own tests first: test_campus.py, test_graph.py, test_data_file.py, test_demand.py, test_fleet.py, test_stop_agent.py, test_stops.py, test_timetable.py, test_bus_agent.py, test_bus_tracking.py, test_departure_contract.py, test_trip_id.py
+                                route_map/data_file.py: killed 30, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 30; mutated: full gate: every gated file; own tests first: test_data_file.py, test_bus_agent.py, test_bus_tracking.py, test_campus.py, test_demand.py, test_departure_contract.py, test_fleet.py, test_graph.py, test_stop_agent.py, test_stops.py, test_timetable.py, test_trip_id.py
+                                route_map/fleet.py: killed 187, timed out 0, approved 0, new survivors 0, type-hint 0, incompetent 0 of 187; mutated: full gate: every gated file; own tests first: test_fleet.py, test_bus_agent.py, test_bus_tracking.py, test_data_file.py
+                                route_map/stops.py: killed 184, timed out 0, approved 0, new survivors 0, type-hint 11, incompetent 0 of 195; mutated: full gate: every gated file; own tests first: test_stops.py, test_bus_tracking.py, test_campus.py, test_bus_agent.py
+                                route_map/timetable.py: killed 458, timed out 0, approved 0, new survivors 0, type-hint 88, incompetent 0 of 546; mutated: full gate: every gated file; own tests first: test_timetable.py, test_data_file.py, test_fleet.py, test_trip_id.py, test_bus_agent.py, test_bus_tracking.py, test_demand.py
+7  requirement  PASS       0.3s  0 new tests, 0 without an ID; 352/463 name an ID; 3 say 'no requirement'
+                                requirements: 0 finished, 18 started, 29 not started; Block 3: 7 of 20 test cases named; 0 to fix
+
+requirements (docs_modules/16):
+  S1  partly covered  walkthrough; Block 12 to close
+  S2  partly covered  missing TC166; walkthrough; Block 12 to close
+  S3  not started     missing TC178; walkthrough; Block 12 to close
+  S4  partly covered  Block 6 to close
+  S5  partly covered  walkthrough; Block 12 to close
+  S6  partly covered  walkthrough; Block 12 to close
+  S7  not started     missing TC179; walkthrough; Block 12 to close
+  S8  not started     missing TC180; walkthrough; Block 12 to close
+  S9  not started     missing TC104; Block 6 to close
+  D1  partly covered  missing TC146, TC161, TC167, TC169, TC170; walkthrough; Block 12 to close
+  D2  not started     missing TC181; walkthrough; Block 12 to close
+  D3  partly covered  missing TC128, TC129, TC168, TC171; walkthrough; Block 12 to close
+  D4  not started     missing TC127; Block 9 to close
+  D5  not started     missing TC182; Block 8 to close
+  M1  not started     missing TC183; walkthrough; Block 13 to close
+  M2  not started     missing TC162; walkthrough; Block 13 to close
+  M3  not started     missing TC120; walkthrough; Block 13 to close
+  M4  not started     missing TC120, TC121, TC122, TC123; walkthrough; Block 13 to close
+  M5  not started     missing TC133; walkthrough; Block 13 to close
+  M6  not started     missing TC184; walkthrough; Block 13 to close
+  M7  not started     missing TC185; walkthrough; Block 13 to close
+  M8  not started     missing TC138, TC165; walkthrough; Block 13 to close
+  R1  partly covered  Block 5 to close
+  R2  partly covered  missing TC130, TC161, TC163; Block 3 to close
+  R3  partly covered  missing TC166; Block 3 to close
+  R4  partly covered  missing TC111; Block 4 to close
+  R5  partly covered  missing TC112, TC113, TC144, TC155, TC162, TC167; Block 9 to close
+  R6  partly covered  missing TC112, TC115, TC116; Block 9 to close
+  R7  not started     missing TC117; Block 9 to close
+  R8  not started     missing TC118, TC119; Block 9 to close
+  R9  partly covered  missing TC131, TC132, TC149; Block 10 to close
+  R10 partly covered  missing TC106; Block 11 to close
+  R11 not started     missing TC124, TC140, TC164; Block 8 to close
+  R12 not started     missing TC186; Block 8 to close
+  R13 partly covered  missing TC131; Block 10 to close
+  R14 not started     missing TC139; Block 6 to close
+  R15 partly covered  missing TC126; Block 4 to close
+  R16 not started     missing TC187; Block 7 to close
+  N1  not started     missing TC115, TC125; Block 9 to close
+  N2  not started     missing TC133; Block 9 to close
+  N3  not started     missing TC188; Block 13 to close
+  N4  partly covered  missing TC145; Block 4 to close
+  N5  not started     missing TC111, TC114; Block 4 to close
+  N6  not started     missing TC128, TC129; Block 3 to close
+  N7  not started     missing TC147, TC148; Block 4 to close
+  N8  not started     missing TC135; Block 5 to close
+  N9  not started     missing TC189; Block 11 to close
+
+to fix (4):
+  [integrity] gate/gate.toml — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+  [integrity] gate/run — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+  [integrity] gate/requirement_rules.py — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+  [integrity] ../docs_modules/16_VERIFICATION_VALIDATION.md — a gate file changed in this change
+      next: gate files change only with Samy's approval; revert it, or ask Samy
+
+RESULT: FAIL   (report: gate/out/gate-report.json)
+after exit 1

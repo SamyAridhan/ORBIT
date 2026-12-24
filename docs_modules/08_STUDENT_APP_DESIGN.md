@@ -96,7 +96,7 @@ A web app cannot check location while it is closed. If the app is closed during 
 - **Arrival time:** plain travel time plus any hold. If the bus's position is only a timetable estimate, show "approximate".
 - **How full:** from the best source — door counter, driver tap, rider taps. Shown as a simple level (plenty of room / fairly full / full). When the source is weak, say so lightly ("reported by riders").
 - **Last seen at:** the last stop the bus passed. Not a moving dot.
-- **Freshness:** no update for 5 minutes, or no GPS at all → **"No live tracking. Due about 7:30 (timetable)."** Say it plainly and never present the timetable as live (Samy, 23 Dec 2026; the wording can still change).
+- **Freshness:** no update for 5 minutes (the backend now stops calling a position live after 90 seconds, a setting; settle one number with Samy in Block 12), or no GPS at all → **"No live tracking. Due about 7:30 (timetable)."** Say it plainly and never present the timetable as live (Samy, 23 Dec 2026; the wording can still change).
 - **Colour level** of the stop (green / yellow / orange / red) is information only.
 
 ### 4. Notices
@@ -187,6 +187,8 @@ A screen inside the same web app — not a separate app. In the full system it r
    "corridors": ["A", "C", "D", "E", "F", "G", "H"]}
 ]
 ```
+**Built differently in the backend** (Block 3 task 2, PR #22): `backend/config/stops.json` is keyed by stop ID, so a stop listed twice is caught; it has `name`, `lat`, `lng` and `geofence_radius_m`, and no `corridors` list, because `routes.json` already says which route uses which stop.
+
 There is no `is_interchange` flag that silences a stop. A student at CP who picks a bus is counted like anyone else.
 
 ### Signals the app sends

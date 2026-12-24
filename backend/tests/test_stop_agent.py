@@ -112,8 +112,8 @@ def test_demand_level_is_ordered():
     assert DemandLevel.LOW < DemandLevel.MEDIUM < DemandLevel.HIGH < DemandLevel.CRITICAL
 
 
+# TC102: a negative count raises rather than being bucketed as LOW.
 def test_negative_queue_count_raises():
-    # TC102: a negative count raises rather than being bucketed as LOW.
     with pytest.raises(ValueError):
         classify_demand(-1)
 
@@ -169,10 +169,10 @@ def test_tc108_other_stops_keep_expected():
     assert build_stop_state("kdoj", "E", waiting_app=4, expected=22, direction=OUT).expected == 22
 
 
+# S6 (the half of TC107 that lives in the Stop Agent): a student at CP who picks
+# Bus E is counted for Bus E at CP, at every level. Nothing is silenced.
 @pytest.mark.parametrize("count", [0, 3, 9, 20, 45])
 def test_cp_signals_count_like_anywhere_else(count):
-    # S6 (the half of TC107 that lives in the Stop Agent): a student at CP who picks
-    # Bus E is counted for Bus E at CP, at every level. Nothing is silenced.
     state = build_stop_state("cp", "E", waiting_app=count, direction=OUT)
     assert state.waiting_app == count
     assert state.level == classify_demand(count)
@@ -424,8 +424,8 @@ def test_waiting_app_from_book_expires_then_counts_without_changing_the_book():
     assert set(book.records) == {"stale", "fresh"}     # the caller's book is untouched
 
 
+# R1: the per-tick state carries the real waiting count. 7 tokens at KDSE -> 7, MEDIUM.
 def test_real_count_feeds_stop_state():
-    # R1: the per-tick state carries the real waiting count. 7 tokens at KDSE -> 7, MEDIUM.
     book = _book_with("kdse", "E", [f"t{i}" for i in range(7)], T0)
     state = build_stop_state("kdse", "E", waiting_app=waiting_app_from_book(book, T0 + MIN), direction=OUT)
     assert state.waiting_app == 7
@@ -1324,6 +1324,7 @@ def MACHINE_LOOKUP(corridor_id, stop_id, destination):
     return {"cluster_t02": OUT, "kdoj": RET}.get(destination)
 
 
+# TC150, TC157, TC160: one person is never in two books at once (the section comment above).
 class OnePersonOneBook(RuleBasedStateMachine):
     """Model: per token, absent or [book key, waiting | boarded, started_waiting_at,
     destination]."""

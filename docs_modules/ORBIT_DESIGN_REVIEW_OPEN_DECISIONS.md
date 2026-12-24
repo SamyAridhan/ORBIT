@@ -269,6 +269,12 @@ Raised by Coddy's sync report (a late "still waiting" tap would have been droppe
 - **Making it worth it:** say thanks and name the result only when it really happened ("Extra bus sent to KLG"); show drivers as a group what their reports changed; no scores, no ranking, no punishment for skipping (D5).
 - Evidence: bus terminals that allow messages only while stationary (https://www.masstransitmag.com/safety-security/article/12308676/april-may-best-practices-operator-safety); Baltimore's boards showing drivers what was done with their feedback (https://transitcenter.org/?p=7276); Calgary's under-used button (precedents file, section 6). Search extracts; re-open before citing.
 
+### 3.26 V&V is enforced, not just planned — DECIDED (Samy, 23 Dec 2026)
+- Samy: QA, verification and validation, and requirement validation must be "really enforced".
+- He said yes to four parts: (1) only real requirement and test case IDs count; (2) one table of all 47 requirements, read by the gate; (3) his own sign-off before a block closes; (4) full-system validation with pass marks he picks before the run. Module `16`.
+- Built after Block 3 task 2, before Block 4.
+- Why: the gate checked that each new test names an ID, but not that every requirement has a test; 12 of 47 had no test case at all.
+
 ### 3.25 A driver who forgets to end his break — DECIDED (Samy, 23 Dec 2026)
 - The break ends when he taps "Back", or by itself when the bus drives off.
 - Still parked after **30 minutes** (a setting): the tablet shows "Still on break?" with no sound. No answer = still on break; ORBIT doesn't guess.

@@ -22,6 +22,7 @@ tests = "tests"
 protected = [
     "gate/gate.toml",
     "gate/run",
+    "gate/requirement_rules.py",
     "gate/baseline.json",
     "gate/exclusions.md",
     "ruff.toml",
@@ -29,6 +30,8 @@ protected = [
     "tools/cr_batch.py",
     "tools/gate_pytest.py",
     "../.github/workflows/gate.yml",
+    # Which test cases each block needs, and Samy's sign-off (Samy, 23 Dec 2026).
+    "../docs_modules/16_VERIFICATION_VALIDATION.md",
 ]
 
 [pass_marks]

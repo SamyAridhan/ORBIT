@@ -26,10 +26,10 @@ def test_facts_defaults_and_frozen():
         f.left_full = False  # type: ignore[misc]
 
 
+# TC158: a departure's direction is one of the timetable's two words, never unknown.
 @pytest.mark.parametrize("bad", [{"departure_id": ""}, {"boarded": -1}, {"direction": "inbound"},
                                  {"direction": None}, {"direction": "Outbound"}])
 def test_facts_reject_bad_values(bad):
-    # TC158: a departure's direction is one of the timetable's two words, never unknown.
     with pytest.raises(ValueError):
         _facts(**bad)
 
@@ -38,8 +38,9 @@ def test_boarded_zero_is_allowed_and_is_not_none():
     assert _facts(boarded=0).boarded == 0
 
 
+# D1: "Not sure" or no answer is unknown, never "nobody was left". TC146 also needs the screen to
+# ask by itself, which is not built yet, so this test does not claim it.
 def test_no_and_unknown_stay_distinguishable():
-    # "Not sure" or no answer is unknown, never "nobody was left" (D1, TC146).
     no, unsure, silent = (_facts(turned_people_away=TurnedAway.NO),
                           _facts(turned_people_away=TurnedAway.NOT_SURE), _facts())
     assert no.turned_people_away is TurnedAway.NO

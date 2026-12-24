@@ -284,6 +284,7 @@ Simulation scope: Bus B, E and F. Bus E is built first.
 | `15_GATE_MASTER_PROMPT.md` | ORBIT's quality gate: the prompt Coddy follows to build and run it, setup table filled in (adopted 3 Dec 2026) | Testing, and every build session once the gate exists |
 | `13_GIT_PERSISTENCE_PROTOCOL.md` | Fetch at start, push at end, "reported" vs "confirmed" | Every build session |
 | `14_SYSTEM_REQUIREMENTS.md` | What ORBIT must do, with IDs | Design, tests, PSM2 documents |
+| `16_VERIFICATION_VALIDATION.md` | How every requirement is checked, which test cases are due in which block, Samy's sign-off, full-system validation (23 Dec 2026) | Closing a block; adding a requirement or test case; every review |
 | `ORBIT_DESIGN_REVIEW_OPEN_DECISIONS.md` | The locked decisions and their reasons | "Why is it like this?" |
 | `ORBIT_REAL_WORLD_PRECEDENTS.md` | Real transport systems that work this way | Justifying the design |
 | `CODDY_CATCHUP_BRIEF.md` | The note that brings Claude Code up to date | When the build resumes |

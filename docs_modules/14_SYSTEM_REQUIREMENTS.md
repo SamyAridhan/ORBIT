@@ -10,6 +10,11 @@
 
 ---
 
+> How each requirement is checked, and in which block it is finished: `16_VERIFICATION_VALIDATION.md`.
+> A new requirement here needs a row there.
+
+---
+
 ## In one sentence (wording not yet confirmed by Samy)
 
 > ORBIT turns students' trip requests into a live picture of where people are waiting, and uses
