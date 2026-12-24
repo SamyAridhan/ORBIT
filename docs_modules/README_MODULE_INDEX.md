@@ -3,6 +3,11 @@
 > module on 13 Nov 2026. Replaces the July 2026 index.
 > Refined the same afternoon after Coddy's sync report (three ways to know people were left behind,
 > late "still waiting" taps, the prompted driver question, hold needs GPS) — see `00` design change log.
+> **24 Dec 2026, afternoon — what changed in one place:** rules for the watching stages, the fair
+> contest, and three things adopted from Singapore's bus operators (tracker 3.29 and 3.30; `01`, `02`, `03`,
+> `14`, `16`; TC194 to TC203); real systems studied in detail (precedents file, sections 7 to 10); Traps 17
+> and 18 (`05`); new viva answers (ARCHIVE); and how the 3D map is used (`ORBIT_3D_MAP.md`, `02`, `03`).
+> `09`, `11`, `13` and `15` did not need a change.
 > If any other document — an older chat, the thesis, the prototypes, `CLAUDE.md` or `docs_modules/`
 > in the repo before Coddy syncs them — disagrees with a module dated 13 Nov 2026, the module wins.
 
@@ -27,6 +32,7 @@
 | `13_GIT_PERSISTENCE_PROTOCOL.md` | Unchanged on 13 Nov. **Rewritten 8 Dec 2026** for one branch per task, pull requests, and Samy merging into a protected `main`; the incident lessons kept. | Every build session |
 | `claude/14_SYSTEM_REQUIREMENTS.md` | **New.** What ORBIT must do, with IDs; maps the PSM1 use cases to the new design. | Design, tests, PSM2 documents |
 | `16_VERIFICATION_VALIDATION.md` | **New, 23 Dec 2026.** The requirements table, test cases by block, block sign-off, full-system validation. | Closing a block; every review |
+| `claude/17_3D_MAP_QA.md` | **New, 24 Dec 2026.** What the 3D map must do, how each item is checked, and Samy's walkthrough. | Changing the 3D map |
 | `15_GATE_MASTER_PROMPT.md` | **New, 3 Dec 2026.** Samy's Gate Master Prompt, with ORBIT's setup table filled in. Same evening, after Stage 0: the pass marks Samy chose, what the gate covers, and the Stage 0 baseline. 7 Dec, after Stage 1: what the gate is made of, the timing finding, and how the gate reaches `main` in Stage 2. 8 Dec: the `main` ruleset, Stage 2's results, and how a task runs in Stage 3. | Testing; every build session once the gate exists |
 | `ARCHIVE_PSM1_REPORT_AND_PANEL.md` | **Updated.** Viva answers rewritten for the new design; new answers added. | PSM2 report or viva prep only |
 | `README_MODULE_INDEX.md` | This file. | Rarely |
@@ -36,8 +42,10 @@
 | File | What it is |
 |---|---|
 | `claude/ORBIT_DESIGN_REVIEW_OPEN_DECISIONS.md` | The decisions locked on 11 Nov 2026 and their reasons; what is still open; assumptions Samy sets; the Oct 2026 timetable facts. The "why" behind the modules. |
-| `claude/ORBIT_REAL_WORLD_PRECEDENTS.md` | Real transport systems that work this way, with links. |
+| `claude/ORBIT_REAL_WORLD_PRECEDENTS.md` | Real transport systems that work this way, with links. Sections 7 to 10 (24 Dec): is a spare realistic for UTM, which system to copy, NUS in detail, Singapore and ComfortDelGro. |
 | `claude/CODDY_CATCHUP_BRIEF.md` | The note that brings Claude Code up to date before the build resumes. |
+| `claude/ORBIT_3D_MAP.md` | The true-size 3D UTM map: what it does, which block should use it for what, how code drives it, what is measured. |
+| `claude/ORBIT_TRACKING_CHECK_24DEC.md` | ORBIT's real tracking code tested on the 3D map's pretend buses: slow GPS, KLG, parked buses. |
 
 New files written by Chatty land in `claude/` — that is how the Project tool names them. In the repo's `docs_modules/` they sit beside the others.
 
@@ -59,12 +67,16 @@ The Project's own instructions were replaced on 13 Nov 2026 (Samy pasted the new
 | What must ORBIT do? | `claude/14_SYSTEM_REQUIREMENTS.md` |
 | What exactly happens when a bus leaves people behind? | `01` — "What happens — three cases" |
 | Why a spare pool? Why confirmed-first? | `claude/ORBIT_DESIGN_REVIEW_OPEN_DECISIONS.md` 3.1; `01` |
-| Is there a real system like this? | `claude/ORBIT_REAL_WORLD_PRECEDENTS.md`; `06` Part 11 |
+| Is there a real system like this? | `claude/ORBIT_REAL_WORLD_PRECEDENTS.md`, section 8 first; `06` Part 11 |
+| Would this hold up with a real fleet manager? | The tracker, 3.29; ARCHIVE's viva answers; `05` Trap 17 |
+| When may ORBIT stop watching and act? | `01` — "Rules for the watching stages" |
+| How do we judge if the service got better? | `01` — "excess wait"; `02` — "The fair contest" |
 | How do students come to use the app? | `08` — "How students come to use it"; sources in `06` Part 12 |
 | What is the current UTM timetable? | `07` |
 | What is built, and what's next? | `12` |
 | Is this an old rule? | `05` Trap 12; `00` design change log |
 | What does ORBIT assume but not build? | `00` — "Deployment assumptions"; `14` |
+| How do I show or watch ORBIT on a map? | `claude/ORBIT_3D_MAP.md` |
 | What's still undecided? | `00` — "Still open or deferred"; the tracker, section 4 |
 
 ---

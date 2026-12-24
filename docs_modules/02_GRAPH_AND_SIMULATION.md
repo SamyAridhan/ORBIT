@@ -55,7 +55,7 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 
 ### Bus E's real stops and road (Samy, 23 Dec 2026; tracker 3.28)
 
-> Collected with Samy from Google Maps and Street View. The data goes into `config/` with `CHATTY_TASK_B3_REAL_STOPS.md`. Older passages in this file that name `ktc`, `jalan_amal` or `kolej_9_10` on Bus E, a 15-stop cycle, or a way home through N24 or Jalan Amal describe what was built before it.
+> Collected with Samy from Google Maps and Street View. The data is in `config/` since PR #24 (24 Dec 2026). Older passages in this file that name `ktc`, `jalan_amal` or `kolej_9_10` on Bus E, a 15-stop cycle, or a way home through N24 or Jalan Amal describe what was built before it.
 
 **The stopping rule (Samy):** a place with a bus stop shelter is a proper stop. Any bus that passes it stops if someone is waiting there or wants to get off; otherwise it drives on. UTM's sheets list only the main stops, and they change often.
 
@@ -64,7 +64,7 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 | ID | Stop | Latitude, longitude | Circle | Where it comes from |
 |---|---|---|---|---|
 | `kdoj` | KDOJ | 1.5755777, 103.619678 | 80 m | Map pin. Where a waiting bus parks is not known |
-| `klg` | KLG | 1.5734724, 103.6204145 | 80 m | **Guess**, by the Tun Ghafar Baba sign |
+| `klg` | KLG | 1.57257, 103.62084 | 80 m | Shelter by blocks X1–X2. OpenStreetMap's point; it matches Samy's Street View screenshots (24 Dec 2026, photos from Jul 2016). Replaces the guess 1.5734724, 103.6204145, 110 m away |
 | `kdse_boys` | KDSE (boys) | 1.5680599, 103.6245776 | 80 m | Shelter, on the side going home to KLG (Samy's photo, 24 Dec 2026). 315 m from `kdse` |
 | `kdse` | KDSE | 1.5666244, 103.6270271 | 80 m | 2 shelters, one on each side of the road (Samy's photo, 24 Dec 2026) |
 | `pku` | PKU | 1.5585183, 103.6277156 | 80 m | Middle of 2 shelters, 33 m apart |
@@ -90,9 +90,11 @@ INTERCHANGE_NODES = ["cp", "jalan_amal", "n24", "ktc"]
 
 Expect 10 to 20 m of error. Not stops: Arked Lestari, T03.
 
-**KDSE (boys) is a stop of its own (24 Dec 2026).** Samy's photo shows a real shelter there, so his stopping rule makes it one. It is on both the way out and the way home. E5 skips it, like KLG and KDSE (the same guess).
+**Found by comparing with Samy's photos on the 3D map (24 Dec 2026):** `ktf_2`'s point is the middle between two shelters, so nothing stands there. The eastern one (green, with a red bay) is near 1.55939, 103.63192; the 100 m circle covers both, so nothing has to change. **K10's shelter is on the east side** of the road: the weekend bus turns round first and then stops.
 
-**KLG's location is a guess.** OpenStreetMap has "KLG Bus Stop" at 1.57257, 103.62084, 110 m away. Samy to confirm.
+**KDSE (boys) is a stop of its own (24 Dec 2026).** Until then it was "not a stop, just the roadside". Samy's photo shows a real shelter there, so his stopping rule makes it one. It is too far for `kdse`'s circle, so without it a boy waiting there would never be counted. *Built in PR #24.*
+- It is on **both** the way out and the way home. The shelter is on the way-home side; going out, no shelter was seen, and boys stand by the road or walk to KDSE's shelter towards PKU (Chatty's reading, not confirmed by Samy).
+- E5 skips it, like KLG and KDSE (the same guess).
 
 **The paths** (one full cycle each):
 - **Out via N24:** KDOJ, KLG, KDSE (boys), KDSE, PKU, KTF 1, KTF 2, Meranti, CP, KTDI, N24, P19, Electrical, KTC D, C, B, A, T02, T06, T08
@@ -110,7 +112,7 @@ Expect 10 to 20 m of error. Not stops: Arked Lestari, T03.
 
 | Segment | Minutes |
 |---|---|
-| KLG ↔ KDSE (boys) | 3 (then KDSE (boys) ↔ KDSE is 1, so every total below stays the same) |
+| KLG ↔ KDSE (boys) | 3 (then KDSE (boys) ↔ KDSE is 1, so every total below stays the same. With KLG's real point the rule would give 2; kept at 3 until a real ride is timed) |
 | KDSE ↔ PKU | 3 |
 | Electrical → CP (home) | 2 |
 | KTC A ↔ Cluster T02 | 4 |
@@ -144,11 +146,15 @@ Expect 10 to 20 m of error. Not stops: Arked Lestari, T03.
 
 > **An arrival time is plain travel time, plus any hold that is left, plus the wait if the bus is parked before its next trip. Nothing else.**
 
-**The wait (Samy, 23 Dec 2026; tracker 3.27; built in Block 3 task 3).** A bus parked at the start of its next trip isn't leaving yet, so the time until its scheduled leave time is added. *E1 is at KDOJ at 10:00 and leaves at 11:00: KLG is about 63 min away, not 3.* Once the leave time has passed and it is still parked, only the driving time counts.
+**The wait (Samy, 23 Dec 2026; tracker 3.27; built in Block 3 task 3).** A bus parked at the start of its next trip isn't leaving yet, so the time until its scheduled leave time is added. *E1 is at KDOJ at 10:00 and leaves at 11:00: KLG is 61 min away, not 1.* Once the leave time has passed and it is still parked, only the driving time counts. Details worked out by Chatty on a copy of the code (24 Dec 2026), for task 3:
+- **Which trip:** the first of its trips from that place whose following trip hasn't started yet. "The next leave time" would be wrong: a bus still there at 8:02 on its 8:00 trip would show 59 minutes.
+- **No trip left today: no arrival time** (TC204).
+- **"Parked"** means its place is the trip's start and it is within twice the stop's circle (placeholder). With the circle alone, a bus parked 60 m from the pin showed a wrong short time in 178 of 200 waits (TC205).
+- **Open, for Samy:** a bus on its way out also has a wait ahead of it at T02 or K10, usually 2 to 3 min on weekdays, 7 at weekends, and 62 for E3's 12:30 on a Friday. His rule says a moving bus is unchanged, so a student going home is told a time that is too short. Chatty suggests adding that wait too.
 
 1. Where PAJ's own ETA exists, use it.
 2. Otherwise: sum the base travel times from the bus's position to the stop along its path, and add `hold_remaining`.
-3. If the position is only a timetable estimate, label the result "approximate".
+3. If the position is only a timetable estimate, label the result "approximate". **Task 3's rules (Chatty, 24 Dec 2026):** with no live position the arrival time is the timetable's own time at that stop, with the time it is due. A due time that has just passed stays for 5 minutes (placeholder), because ORBIT doesn't know the bus left. Between two trips that don't start where the last one ended, ORBIT gives no place at all. An estimate never becomes a departure and never influences the GPS tracking (TC206).
 
 **"Along its path" means the bus's own stop list, never a shortest path across the shared graph.** A bus drives its route (no rerouting), so its arrival time follows the stops its `path_variant` lists. A shortest path can pick the other variant. *Example:* CP → KTC is 4 + 3 = 7 min via N24 and 4 + 4 = 8 min via Jalan Amal. A shortest-path ETA for an E2 bus (via Jalan Amal) would say 7 min and skip the stop it really calls at. On one path the two agree; from Block 2 task 3 (TC137) they don't.
 
@@ -228,6 +234,8 @@ Adding a bus is adding a record. Changing the timetable for a new semester is sw
   "peak_periods": [{"from": "07:00", "to": "09:30"}, {"from": "16:30", "to": "18:15"}]
 }
 ```
+**Drive times are needed to every stop, not only to route starts (24 Dec 2026; tracker 3.30).** The extra bus joins at the first stop where people were left (`01`). They can be worked out from the route map instead of typed in. *Not built: `config/fleet.json` still has route starts only. Due with Block 9, or in Block 4 if the log says which stop the spare would have joined.*
+
 Every number in these examples is a placeholder. The real timetable pattern is in `07_UTM_BUS_ROUTES_REFERENCE.md`.
 
 **The default fleet (Samy, 17 Dec 2026):** the Bus E buses are **scheduled**, as today's timetable runs them — **E1–E5**, since E6 doesn't run this semester — plus **one separate spare** (S1). Pool size, waiting spots and drive times are placeholders. Re-designating E5 as a spare is a simulator scenario (compare the same demand with E5/E6 on fixed trips and as spares), not the default.
@@ -400,6 +408,23 @@ For the FYP, the simulator plays the months a real deployment would spend watchi
 3. Compare with what happened: did that bus really leave people behind?
 4. The report reads: "ORBIT would have sent a spare 9 times; on 8 the bus really did leave people behind."
 5. The same runs give the app share per stop and the first planning reports.
+6. **The rules for the watching stages apply here too** (Samy, 24 Dec 2026; `01`): the pretend spare is busy for the whole trip and the drive back; each case records how long the people waited and which waiting place would have been in time; the report says whether the marks for moving on are met, and which overflows repeat on most days.
+
+The simulator can check something real life can't: the true number left behind, against what ORBIT thought.
+
+### The fair contest (Samy, 24 Dec 2026; TC199)
+The same recorded people, three runs: (1) today's timetable; (2) the timetable plus one bus and driver on fixed extra trips, as many as fit in the duty hours, at the worst times; (3) the same bus, driver and hours as a spare. Compare people left behind, excess wait and driver hours. The report names the best, even when it isn't the spare. Runs 1 and 2 can be done after Block 7; run 3 needs Block 9.
+
+---
+
+## The 3D map as the simulator's window (24 Dec 2026)
+
+A true-size 3D UTM (`ORBIT_3D_MAP.md`). It is **not** the simulator and ORBIT never reads from it. What it can lend, if Samy wants it:
+- **A picture of a run:** the injector or the message bridge sends it bus positions and queues, and it draws them. A run can be recorded and played again.
+- **Lateness:** its traffic rules and travel times run without the page (`traffic.js`, `travel_times.mjs`).
+- **Checking data by eye:** stop circles over real shelters. This is how KLG, KTF 2 and K10 were found.
+
+Its own "pretend day" uses made-up people and its own rules. Never quote its passenger numbers as ORBIT's.
 
 ---
 
@@ -411,6 +436,8 @@ Framed as software validation: the system meets its requirements under simulated
 |---|---|
 | People left behind | Count per departure and per day |
 | Wait after being left behind | Minutes until the next seat |
+| Excess wait | How much longer people waited than the timetable promises, counting every bus and counting only buses with room (`01`) |
+| Helped | Of the real cases, how often the spare came at least 3 minutes before the next bus with room |
 | Empty runs | Trips that ran with almost nobody on board |
 | Spare trips | How many, and how many were needed |
 | Observation hit rate | Of the times ORBIT would have acted, how often it was right |
