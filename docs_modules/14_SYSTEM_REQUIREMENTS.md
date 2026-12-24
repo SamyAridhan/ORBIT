@@ -82,7 +82,7 @@
 - **R10** Flag a count that looks wrong, keep it, and don't act on it alone. Believe it if the driver or door counter agrees.
 - **R11** Run in observation mode: decide, log, don't act. Report how often it would have been right.
 - **R12** Learn what share of riders use the app at each stop, by comparing app counts with door counts.
-- **R13** Give arrival times from plain travel times plus any hold. A busy stop never gets a shorter time because it is busy.
+- **R13** Give arrival times from plain travel times plus any hold, plus the wait when a bus is parked before its next trip (Samy, 23 Dec 2026). A busy stop never gets a shorter time because it is busy.
 - **R14** Keep history only as anonymous totals per stop, route and time slot. Delete raw signals after 2 hours.
 - **R15** Read the timetable, the buses, the drivers and the spare pool from data files. Adding a bus is adding a record.
 - **R16** Let the simulator replay a timetable and a demand history, so a proposed timetable can be tried against recorded demand.

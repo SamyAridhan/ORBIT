@@ -269,6 +269,26 @@ Raised by Coddy's sync report (a late "still waiting" tap would have been droppe
 - **Making it worth it:** say thanks and name the result only when it really happened ("Extra bus sent to KLG"); show drivers as a group what their reports changed; no scores, no ranking, no punishment for skipping (D5).
 - Evidence: bus terminals that allow messages only while stationary (https://www.masstransitmag.com/safety-security/article/12308676/april-may-best-practices-operator-safety); Baltimore's boards showing drivers what was done with their feedback (https://transitcenter.org/?p=7276); Calgary's under-used button (precedents file, section 6). Search extracts; re-open before citing.
 
+### 3.28 Bus E's real stops and road (Samy, 23 Dec 2026)
+Samy's facts, from Google Maps, Street View and riding the route. The full tables are in `02`, "Bus E's real stops and road".
+- **The stopping rule:** a place with a bus stop shelter is a proper stop. Any bus that passes it stops if someone is waiting there or wants to get off. UTM's sheets list only the main stops.
+- **Going home, Bus E doesn't pass N24 or Jalan Amal.** This replaces the 16 Dec assumption that it retraces its outbound stops.
+- **PKU is a Bus E stop** (his reasoning from the road). This reverses the Sept 2026 correction.
+- E5 skipping KLG and KDSE, and the drive from T08 round to T02 before going home, stay guesses.
+
+Filled in by Chatty, 24 Dec 2026. **Not confirmed by Samy; he can change any of them:**
+- Every new travel time (one rule, in `02`), and 100 m circles at KTF 2 and KTC A, where the shelters are far apart.
+- A student at **T06** going home is counted as going home, as at T08 (from Samy's "where they really pick up").
+- **KTF 2 and KTC D stay on the way home**, although a shelter was seen on one side only: the bus drives past both, and leaving them off made ORBIT think a homebound bus was going out.
+
+### 3.27 A parked bus's arrival time includes its wait — DECIDED (Samy, 23 Dec 2026: "follow the best recommendation")
+- A bus parked before its next trip: arrival time = **the wait until its scheduled leave time + driving time** (+ any hold). *E1 is at KDOJ at 10:00 and leaves at 11:00: KLG shows about 63 min, not 3.*
+- Its leave time has passed and it is still parked: driving time only, because it could go any second.
+- A moving bus: unchanged.
+- It amends "plain travel time plus any hold, nothing else" (R13). What that rule protects still holds: a queue never changes an arrival time.
+- It uses the timetable only for when a bus is **due** to leave. The timetable still never counts as "the bus left" (3.20).
+- Built in Block 3 task 3.
+
 ### 3.26 V&V is enforced, not just planned — DECIDED (Samy, 23 Dec 2026)
 - Samy: QA, verification and validation, and requirement validation must be "really enforced".
 - He said yes to four parts: (1) only real requirement and test case IDs count; (2) one table of all 47 requirements, read by the gate; (3) his own sign-off before a block closes; (4) full-system validation with pass marks he picks before the run. Module `16`.
