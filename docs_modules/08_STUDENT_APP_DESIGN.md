@@ -101,7 +101,7 @@ A web app cannot check location while it is closed. If the app is closed during 
 
 ### 4. Notices
 - **Holding:** "Bus E is holding 2 min at KDOJ to keep buses evenly spaced." Shown to people on board and people waiting. The arrival time already includes it.
-- **Extra bus:** "Extra Bus E at KDOJ, 7:32." Shown to everyone waiting for that route.
+- **Extra bus:** "Extra Bus E at KDOJ, 7:32." Shown to everyone waiting for that route. The extra bus joins at the first stop where people were left (24 Dec 2026, `01`), so the notice names that stop, and people waiting at stops **before** it must not be told it is coming for them.
 - **No promise it can't keep:** when no spare is available the app says nothing special — it shows the next scheduled bus honestly.
 - Never any wording that suggests a bus "sped up" for someone. That mechanism does not exist (`05_GROUNDING_CHECKLIST.md` Trap 11).
 
@@ -270,7 +270,7 @@ The app is voluntary and ORBIT doesn't depend on it. But the more students use i
    - OneBusAway (Seattle): 92% of riders reported higher satisfaction; riders with real-time information waited almost two minutes less, and their sense of how long they waited matched the real wait. A New York study found a median 1.7% rise in weekday ridership on routes with real-time information.
    - LSU: its bus tracking app got a little over 5,000 hits at launch and more than 66,000 within three months (hits, not riders).
 2. **No install, no login.** ORBIT is a link.
-   - NUS: bus arrival works as a guest, without login.
+   - NUS: bus arrival works as a guest, without login. Its app shows the next three arrivals with a colour for how crowded each bus is, the same two things ORBIT leads with.
    - UConn (2019): students liked the new tracking app but complained about the extra download — "I don't understand why they had to make a separate app"; "pretty inconvenient that you need to download a new app just to track the busses".
 3. **Be at the point of need.** The QR code goes where a student is standing, wondering where the bus is.
    - Rutgers: QR codes at all campus bus stops, and notices inside the buses.

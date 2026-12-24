@@ -154,6 +154,8 @@ Published on `stops/{corridor_id}/{stop_id}/state`. **One state per direction** 
 ```
 `kind` is one of `extra_trip`, `leave_early`, `hold`, `release`, `return_to_schedule`.
 
+**Where the extra bus joins (24 Dec 2026; `01`, tracker 3.30).** Case 1's extra trip starts at the first stop where people were left, so an `extra_trip` instruction also needs that stop (proposed name `join_stop`) and its text names it: "Extra trip — Bus E from KDSE. Go now." The proposal's reason and the app's notice name the same stop. The examples above, which say KDOJ, describe a spare already waiting there; under the new rule, people left only at KDSE means the spare goes to KDSE.
+
 **Log entry**
 ```json
 {
@@ -197,7 +199,10 @@ Ready-made, with proper charts and the working shown, exportable weekly and per 
 - Load per departure; departures that left people behind; empty runs
 - Spacing between buses per route; trends over the semester
 - Spare use: how often, where, and how many were really needed
-- Observation report: "would have sent a spare 9 times; on 8 the bus really did leave people behind"
+- **Excess wait** per stop, route and time slot: how much longer students waited than the timetable promises, counting every bus and counting only buses with room (24 Dec 2026; `01`)
+- Observation report: "would have sent a spare 9 times; on 8 the bus really did leave people behind; on 6 the spare would have helped", whether the marks for moving on are met, and the cases where no spare was free (24 Dec 2026)
+- **Repeats:** overflows that happen on most days, listed as "needs a permanent trip", apart from the surprises
+- **The fair contest:** timetable, fixed extra trips and spare side by side, with the best named (from the simulator; `02`)
 - **Suggested trips per hour** — riders per route per hour ÷ seats per bus (170 ÷ 28 ≈ 6 → a bus every 10 minutes). Demand that shows up most days goes into the timetable; occasional surges are left to the spare pool.
 - **Where the spare should wait** at peak
 - Before / after a timetable change
@@ -206,6 +211,9 @@ Which statistics and formats, exactly, is still open with Samy. AI commentary on
 
 ### Build order for the dashboard
 Tables and log first (stops, buses, alerts, approval, log). Map second (Leaflet.js, bus markers per route, stop colours). Reports third. The existing dashboard prototype shows the old flow and is reworked later (`10_PROTOTYPE_STATUS.md`).
+
+### The 3D map and the dashboard map are two different things
+The **dashboard map** (Leaflet, flat) is the fleet manager's tool and part of ORBIT. The **3D map** (`ORBIT_3D_MAP.md`) is for building, testing and showing ORBIT. Both can draw the same messages: a small bridge (Block 5, suggested) sends `buses/+/state` and `stops/+/+/state` to the 3D map's `/state`. The 3D map only receives. It never sends anything to an agent, and the dashboard must not depend on it.
 
 ### Map settings (for the map stage)
 ```javascript

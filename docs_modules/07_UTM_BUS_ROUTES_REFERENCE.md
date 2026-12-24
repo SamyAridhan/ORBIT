@@ -169,8 +169,16 @@ Three routes: **Bus E** (built first), **Bus B**, **Bus F**. Buses, spares and t
 
 ---
 
+## Seeing the routes (24 Dec 2026)
+Bus E's real road and stops can be driven and walked on the 3D map (`ORBIT_3D_MAP.md`, with every leg in metres). **The bus park:** Samy always sees many buses at the car park by the stadium ("if I'm not mistaken"); by road it is about 3.6 km, 8 minutes, from KDOJ.
+
+**What the timetable leaves open on Bus E:** from KDOJ there is no bus between 7:40 and 8:00, or between 8:40 and 9:00, where E6 used to run. A crowd left there every day needs a timetable trip, not a spare.
+
+---
+
 ## Still missing
 
+- **How many students are left behind, on which bus and how often.** No numbers were found (24 Dec 2026, English and Malay). Samy's own memory of riding Bus E would be a better start for the simulator than made-up crowds.
 - The other Bus D sheets.
 - Whether Bus E really drives from T08 round to T02 before going home (Samy's assumption, 16 Dec). The rest of the way home is known (`02`).
 - Where FKE (P19a) sits on Bus F's loop.

@@ -87,4 +87,6 @@ The July 2026 note here planned to rebuild the demo around Early Departure. **Th
 
 **When:** after the backend core exists. Tracked as Blocks 12 (student app and driver mode) and 13 (dashboard) in `12_BUILD_MILESTONES.md`. The UI redesign is a design task to do with Samy first — he puts heavy weight on usability.
 
+**The 3D map is not one of these prototypes (24 Dec 2026).** It is a separate tool, built by Chatty to the current design, with no arrival compression in it (`ORBIT_3D_MAP.md`). It doesn't replace the student app or the dashboard. In Blocks 12 and 13 it can run beside them, so all three can be seen to agree.
+
 **Also stale in the repo** (for Coddy to flag, not for this Project to edit): `AGENTS.md`, `AGENTS_DASHBOARD.md`, `context_modules/`, `context_modules_2/` describe the old demo; `CLAUDE.md` (root and `backend/`) and `docs_modules/` describe the July 2026 rules until Coddy syncs them from the 13 Nov module set.

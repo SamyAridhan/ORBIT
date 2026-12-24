@@ -67,25 +67,25 @@
 | M5 | Test + walkthrough | TC133 | 13 |
 | M6 | Test + walkthrough | TC184 | 13 |
 | M7 | Test + walkthrough | TC185 | 13 |
-| M8 | Test + walkthrough | TC138, TC165 | 13 |
+| M8 | Test + walkthrough | TC138, TC165, TC195, TC197, TC202 | 13 |
 | R1 | Test | TC101, TC102, TC108, TC157, TC160 | 5 |
 | R2 | Test | TC130, TC161, TC163 | 3 |
-| R3 | Test | TC134, TC166, TC172, TC174, TC175 | 3 |
+| R3 | Test | TC134, TC166, TC172, TC174, TC175, TC206 | 3 |
 | R4 | Test | TC111 | 4 |
 | R5 | Test | TC112, TC113, TC143, TC144, TC153, TC154, TC155, TC158, TC160, TC162, TC167, TC191 | 9 |
-| R6 | Test | TC112, TC115, TC116 | 9 |
+| R6 | Test | TC112, TC115, TC116, TC200, TC201 | 9 |
 | R7 | Test | TC117 | 9 |
-| R8 | Test | TC118, TC119 | 9 |
-| R9 | Test | TC131, TC132, TC149 | 10 |
+| R8 | Test | TC118, TC119, TC194 | 9 |
+| R9 | Test | TC131, TC132, TC149, TC203 | 10 |
 | R10 | Test | TC105, TC106 | 11 |
-| R11 | Test | TC124, TC140, TC164 | 8 |
+| R11 | Test | TC124, TC140, TC164, TC194, TC195, TC196, TC198 | 8 |
 | R12 | Test | TC186 | 8 |
-| R13 | Test | TC131, TC136, TC137, TC159, TC173, TC175, TC177, TC190, TC192, TC193 | 10 |
+| R13 | Test | TC131, TC136, TC137, TC159, TC173, TC175, TC177, TC190, TC192, TC193, TC204, TC205 | 10 |
 | R14 | Test | TC139 | 6 |
 | R15 | Test | TC126, TC141 | 4 |
-| R16 | Test | TC187 | 7 |
+| R16 | Test | TC187, TC199 | 9 |
 | N1 | Test | TC115, TC125 | 9 |
-| N2 | Test | TC133 | 9 |
+| N2 | Test | TC133, TC200 | 9 |
 | N3 | Test | TC188 | 13 |
 | N4 | Test | TC105, TC145 | 4 |
 | N5 | Test | TC111, TC114 | 4 |
@@ -104,14 +104,14 @@ The block where the test case must pass. If part of a test case is a screen ("th
 |---|---|
 | 1 | TC101, TC102, TC103, TC105, TC107, TC108, TC109, TC110, TC142, TC143, TC150, TC151, TC152, TC154, TC156 |
 | 2 | TC136, TC137, TC141, TC157, TC158, TC159, TC160 |
-| 3 | TC128, TC129, TC130, TC133, TC134, TC146, TC161, TC163, TC166, TC167, TC168, TC169, TC170, TC171, TC172, TC173, TC174, TC175, TC176, TC177, TC190, TC191, TC192, TC193 |
-| 4 | TC106, TC111, TC113, TC114, TC124, TC126, TC144, TC145, TC147, TC148, TC153, TC155, TC162 |
+| 3 | TC128, TC129, TC130, TC133, TC134, TC146, TC161, TC163, TC166, TC167, TC168, TC169, TC170, TC171, TC172, TC173, TC174, TC175, TC176, TC177, TC190, TC191, TC192, TC193, TC204, TC205, TC206 |
+| 4 | TC106, TC111, TC113, TC114, TC124, TC126, TC144, TC145, TC147, TC148, TC153, TC155, TC162, TC194 |
 | 5 | TC135 |
 | 6 | TC104, TC139, TC178, TC180 |
 | 7 | TC164, TC187 |
-| 8 | TC138, TC140, TC165, TC182, TC186 |
-| 9 | TC112, TC115, TC116, TC117, TC118, TC119, TC120, TC121, TC122, TC123, TC125, TC127 |
-| 10 | TC131, TC132, TC149 |
+| 8 | TC138, TC140, TC165, TC182, TC186, TC195, TC196, TC197, TC198, TC202 |
+| 9 | TC112, TC115, TC116, TC117, TC118, TC119, TC120, TC121, TC122, TC123, TC125, TC127, TC199, TC200, TC201 |
+| 10 | TC131, TC132, TC149, TC203 |
 | 11 | TC189 |
 | 12 | TC179, TC181 |
 | 13 | TC183, TC184, TC185, TC188 |
@@ -133,6 +133,8 @@ One row per requirement marked "Test + walkthrough", when its block closes.
 
 *Example.* "The 7:30 leaves KDOJ full. 5 students tap 'still waiting'. The 7:40 leaves with room. At 7:42 a sixth student taps. ORBIT recorded 6 left behind and sent no spare. Right?"
 
+**Show it, where that helps.** A situation can be played on the 3D map with ORBIT's real answers on screen (`ORBIT_3D_MAP.md`, "ORBIT check"). The scene must come from a run. The "Spare bus" scenes are the plan, written by hand, so they are never evidence for a sign-off.
+
 | Block | Closed | Signed by | Situations shown | Result |
 |---|---|---|---|---|
 | 0 | before this rule | - | - | setup only |
@@ -146,6 +148,7 @@ One row per requirement marked "Test + walkthrough", when its block closes.
 The simulator plays the same day twice with exactly the same people: timetable only, and with ORBIT acting. The checks are in `02` "Validation checks" (people left behind, wait for the next seat, empty runs, spare trips, how often ORBIT was right, bunching, timetable kept).
 
 - After Block 7 ORBIT can only observe, so this run checks the measuring and the simulator, and gives the "timetable only" numbers. The run with ORBIT acting needs Block 9.
+- **After Block 9 there is a third run: the fair contest** (Samy, 24 Dec 2026; `01` "Rules for the watching stages", rule 6). The same bus and driver hours as fixed extra trips instead of a spare. The report names the best of the three, even when it isn't the spare.
 - **Samy picks the pass marks before the run, not after seeing the numbers.** Until then they are open.
 - One pass mark is already fixed by the design: no scheduled departure removed or made later (N1).
 - It includes the bad days: no door counters, drivers who don't answer, no GPS, no app users.

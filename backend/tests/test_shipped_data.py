@@ -22,6 +22,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from agents.bus_agent import arrival_minutes, starting_state
+from agents.bus_timetable import arrival, refresh_with_timetable
 from agents.bus_tracking import Fix, Tracking, receive
 from agents.stop_agent import build_stop_state
 from config.thresholds import PLACE_KEPT_FOR, STOP_READINGS
@@ -729,3 +730,112 @@ def test_r3_a_bus_that_stops_everywhere_is_always_right(variant, seed):
     bus = Drive(variant, seed, noise=10)
     for index, is_right in bus.cycle(lambda _: True):
         assert is_right is not False, index
+
+
+# --- The timetable's wait and estimate (Block 3 task 3) ---
+
+TIMETABLE = load_timetable()
+MONDAY = datetime(2026, 12, 21, tzinfo=CAMPUS_TIME)
+
+
+def _on(day, clock):
+    """A time in the week of Monday 21 Dec 2026."""
+    return MONDAY + timedelta(days=WEEK.index(day), minutes=parse_time(clock))
+
+
+def _bus(day, clock, bus, *indexes):
+    """A bus with live GPS that has just been at those positions of its path, the last one now."""
+    drive = Drive(TIMETABLE.path_variant(bus, day))
+    drive.state = replace(drive.state, bus_id=bus)
+    drive.now = _on(day, clock) - EVERY * STOP_READINGS * len(indexes)
+    drive.at(*indexes)
+    assert (drive.now, drive.state.path_index, drive.state.at_stop) == (_on(day, clock), indexes[-1], True)
+    return drive
+
+
+def _arrival(drive, target, direction):
+    found = arrival(drive.state, drive.tracking, TIMETABLE, drive.now, CAMPUS, target, direction)
+    assert found is None or (found.approximate, found.due) == (False, None)
+    return found and found.minutes
+
+
+# TC190, R13: the brief's table: the time until its trip leaves, and the drive. E1 is home at 9:52 and leaves at
+# 11:00: at 10:00 KLG is 61 min away, not 1; at 11:02, still there, 1. E3 is at the Cluster at 12:56 on a
+# Friday, and its next trip leaves at 14:00. The last three are not in the brief: at 15:50 E1 is at T02 for its 16:00
+# (its 14:30 was home at 14:52); so is E2 at KDOJ on a Friday for its 14:15, after its 12:15; and at 15:10 E1 is
+# at KDOJ, and comes to KTC A with the 16:00 from T02, before its 16:30 from KDOJ.
+@pytest.mark.parametrize(("day", "clock", "bus", "at", "target", "direction", "minutes"), [
+    ("mon", "06:40", "E1", (0,), "klg", OUT, 21), ("mon", "08:02", "E1", (0,), "klg", OUT, 1),
+    ("mon", "08:52", "E1", (0,), "klg", OUT, 9), ("mon", "10:00", "E1", (0,), "klg", OUT, 61),
+    ("mon", "11:02", "E1", (0,), "klg", OUT, 1), ("mon", "15:10", "E1", (0,), "klg", OUT, 81),
+    ("mon", "07:28", "E1", (19, 20), "ktc_a", RET, 6), ("fri", "13:00", "E3", (19, 20), "ktc_a", RET, 64),
+    ("sat", "07:53", "E1", (18,), "ktc_a", RET, 10),
+    ("mon", "15:50", "E1", (19, 20), "ktc_a", RET, 14), ("fri", "13:30", "E2", (0,), "klg", OUT, 46),
+    ("mon", "15:10", "E1", (0,), "ktc_a", RET, 54)])
+def test_tc190_a_parked_bus_on_the_real_timetable(day, clock, bus, at, target, direction, minutes):
+    assert _arrival(_bus(day, clock, bus, *at), target, direction) == minutes
+
+
+# TC190, R13 (Samy's "turn yes", 24 Dec 2026): the wait ahead of a bus on its way out counts too: T02 at 7:28
+# for its 7:30, K10 at 7:54 for its 8:00, and T02 at 12:58 on a Friday for its 14:00. Late, it doesn't wait.
+@pytest.mark.parametrize(("day", "clock", "bus", "at", "drive_only", "minutes"), [
+    ("mon", "07:12", "E1", (0, 8), 20, 22), ("mon", "07:20", "E1", (0, 8), 20, 20),
+    ("sat", "07:45", "E1", (0, 10), 12, 18), ("fri", "12:42", "E3", (0, 8), 20, 82)])
+def test_tc190_the_wait_at_the_turn_on_the_real_timetable(day, clock, bus, at, drive_only, minutes):
+    drive = _bus(day, clock, bus, *at)
+    assert (drive.eta("ktc_a", RET), _arrival(drive, "ktc_a", RET)) == (drive_only, minutes)
+
+
+# TC204, R13: Monday 18:30, E1 is parked at KDOJ and its last trip is done: no arrival time for any stop.
+def test_tc204_after_the_last_trip_on_the_real_timetable():
+    drive = _bus("mon", "18:30", "E1", 0)
+    assert {_arrival(drive, stop, way) for stop in STOPS for way in (OUT, RET)} == {None}
+
+
+# TC205, R13: E1 waits at KDOJ for its 11:00, parked 60 m from the pin with 25 m of GPS error, for 7 minutes:
+# KLG keeps the wait the whole time. By at_stop alone it seems to have left in most of these waits. (Chatty's
+# 200 waits: 178.) The seeds are fixed.
+def test_tc205_parked_away_from_the_pin_on_the_real_road():
+    seemed_gone = 0
+    for seed in range(20):
+        dice, drive, kdoj = random.Random(seed), _bus("mon", "10:00", "E1", 0), STOPS["kdoj"]
+        out_of_circle = False
+        for _ in range(42):
+            drive.now += EVERY
+            lat, lng = (60 + dice.gauss(0, 25)) / 111_195, dice.gauss(0, 25) / 111_195
+            fix = Fix("paj_gps", kdoj.lat + lat, kdoj.lng + lng, drive.now, drive.now)
+            drive.state, drive.tracking = receive(drive.state, drive.tracking, fix, CAMPUS)
+            to_go = (_on("mon", "11:00") - drive.now) / timedelta(minutes=1)
+            assert _arrival(drive, "klg", OUT) == pytest.approx(to_go + 1)
+            out_of_circle |= not drive.state.at_stop
+        seemed_gone += out_of_circle
+    assert seemed_gone >= 10
+
+
+# TC134, R3, R13, S2: the brief's table with no live position: the place, the time due and the minutes. E5 drives
+# past KLG, and doesn't run on a Saturday. At T08 at 7:26 the bus is still on its outbound leg.
+@pytest.mark.parametrize(("day", "clock", "bus", "place", "target", "direction", "expected"), [
+    ("mon", "06:40", "E1", None, "klg", OUT, ("07:01", 21)),
+    ("mon", "07:05", "E1", ("kdse", 3, 1), "kdoj", OUT, ("07:00", 0)),
+    ("mon", "07:06", "E1", ("kdse", 3, 2 / 3), "kdoj", OUT, ("08:00", 54)),
+    ("mon", "07:10", "E1", ("ktf_2", 6, 1), "cp", OUT, ("07:12", 2)),
+    ("mon", "07:10", "E1", ("ktf_2", 6, 1), "ktc_a", RET, ("07:34", 24)),
+    ("mon", "07:10", "E1", ("ktf_2", 6, 1), "cluster_t08", RET, ("07:26", 16)),
+    ("mon", "07:27", "E1", ("cluster_t08", 19, 0.5), "ktc_a", RET, ("07:34", 7)),
+    ("mon", "10:00", "E1", ("kdoj", 0, None), "klg", OUT, ("11:01", 61)),
+    ("mon", "15:10", "E1", None, "ktc_a", RET, ("16:04", 54)),
+    ("mon", "18:30", "E1", None, "klg", OUT, None),
+    ("mon", "07:45", "E5", ("kdse", 3, 1), "klg", OUT, None),
+    ("fri", "13:00", "E3", ("cluster_t02", 20, None), "ktc_a", RET, ("14:04", 64)),
+    ("sat", "10:00", "E5", None, "cp", OUT, None)])
+def test_tc134_the_estimate_on_the_real_timetable(day, clock, bus, place, target, direction, expected):
+    start = replace(starting_state(FLEET.bus(bus)), path_variant=TIMETABLE.path_variant(bus, day))
+    now = _on(day, clock)
+    state, tracking = refresh_with_timetable(start, Tracking(), TIMETABLE, now, CAMPUS)
+    if place is None:
+        assert state == start
+    else:
+        assert (state.position, state.path_index, state.segment_left) == (*place[:2], pytest.approx(place[2]))
+        assert (state.position_source, state.at_stop) == ("timetable", None)
+    found = arrival(state, tracking, TIMETABLE, now, CAMPUS, target, direction)
+    assert (found and (f"{found.due:%H:%M}", found.minutes, found.approximate)) == (expected and (*expected, True))

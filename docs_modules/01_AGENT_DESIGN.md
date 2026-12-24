@@ -224,7 +224,7 @@ Where the bus has a door counter it also reports how many boarded at that stop.
 ### Holding — to keep buses spaced (R9)
 A bus that has caught up too close to the bus ahead on the same route waits a minute or two.
 
-- Only at a control point (a terminus or a major stop, listed per route in config).
+- Only at a control point (a terminus or a major stop, listed per route in config), and only one **with room to stand without blocking other buses** (24 Dec 2026; tracker 3.30. Singapore holds only where nothing is obstructed; its drivers reported held buses blocking the bay).
 - Only at peak frequency.
 - Based on the gap to the bus ahead — not on being ahead of the timetable.
 - **Only when both buses' positions come from GPS** (PAJ or the driver's device). If either is a timetable estimate, the "gap" is just what the timetable says, so there is nothing real to act on.
@@ -316,7 +316,7 @@ Watch each route's total against the coming bus, own the spare pool, and decide 
 - UTM re-designates some of its existing supplementary buses as a shared pool. No new buses.
 - A spare belongs to no route and can serve any route.
 - At peak it waits where trouble is most likely (for example KDOJ in the morning, the Cluster in the late afternoon), chosen from the planning data. Like an ambulance: it waits where it is most likely needed and goes wherever it is called.
-- Pool size, waiting spots and the drive time from each waiting spot to each route start are data in a fleet file.
+- Pool size, waiting spots and the drive time from each waiting spot to each route start are data in a fleet file. Drive times to the other stops are needed too, since 24 Dec 2026 (where the extra bus joins); they can be worked out from the route map.
 
 ### Counting the whole route (R4)
 One stop looking fine doesn't mean the route is fine.
@@ -391,7 +391,14 @@ A driver's "No" does not cancel students' taps — they say they are there. A di
 
 An extra trip drives the route's normal path. It is not a reroute. (N2)
 
-**Open detail in Case 2 — to settle with Samy before Block 9 is built.** Between the overflow and the pull-forward instruction, time passes: the manager's approval, the spare driver's answer. The next bus may already have left on time. So the Coordinator must check that there is still enough time before it proposes Case 2, and again before it tells the next bus to leave early. What happens when the window has closed (fall back to Case 1 at the spare's real arrival time, or to Case 3) is not decided. In ask-first mode the manager's answer time eats into this window.
+**Where the extra bus joins (24 Dec 2026; tracker 3.30).** It joins at the **first stop, in route order, where people were left behind**, and drives the normal path from there. It doesn't go to the route's start first unless that is where they were left. Singapore's operators and NUS add buses mid-route the same way. *Example:* people are left at KDSE and the spare is at the bus park. Straight to KDSE is about 6 minutes; by way of KDOJ about 11. In Case 2 the spare still goes to the route's start, because it takes over a scheduled departure.
+
+**Open detail in Case 2 — to settle with Samy before Block 9 is built.** Between the overflow and the pull-forward instruction, time passes: the manager's approval, the spare driver's answer. The next bus may already have left on time. So the Coordinator must check that there is still enough time before it proposes Case 2, and again before it tells the next bus to leave early. What happens when the window has closed (fall back to Case 1 at the spare's real arrival time, or to Case 3) is not decided. In ask-first mode the manager's answer time eats into this window. *Both endings can be watched on the 3D map: "Spare bus", scene 4 (`ORBIT_3D_MAP.md`).*
+- **Chatty's suggestion (24 Dec 2026, not decided):** look at the bus that left on time. If it left with room, the overflow is closed and the spare turns back. If it left full too, the spare leaves as soon as it arrives (Case 1).
+
+**Open: what "nearby" means (found by Chatty, 24 Dec 2026, writing the map's scenes; for Samy before Block 4).** Step 5 below picks Case 1 whenever the spare can reach the start before the next scheduled bus leaves. A spare that can cover the 7:40 can by definition be there by 7:40, so Case 2 would almost never be chosen, although the example above expects it.
+- *Example:* the spare is 7 minutes away. By step 5 it arrives at 7:38 and leaves at once as an extra bus, two minutes before the 7:40. In Case 2 the 7:40 leaves at 7:35 with the people left behind, and the spare takes the 7:40.
+- **Chatty's suggestion (not decided):** choose the one that gets the left-behind people moving sooner, and pull the next bus forward only if it saves at least a few minutes (a setting, say 3).
 
 ### Steps the Coordinator follows
 
@@ -404,7 +411,8 @@ Confirmed overflow on route R
      Rollout stage = alert?                  → alert the manager, stop.
   4. Manager setting = Off?                  → log, stop.
   5. Pick a free spare (not on a job, driver not on a break, bus stopped).
-       Can it reach the route's start before the next scheduled bus leaves?   → Case 1
+       Can it reach the joining stop (the first stop where people were left)
+       before the next scheduled bus gets there?                              → Case 1
        Else: is the next bus at the terminus, and can the spare be there by
        that bus's original time?                                              → Case 2
        Else                                                                   → Case 3
@@ -464,6 +472,22 @@ A deployment setting, not a manager toggle.
 | 4 Automatic | `act` + Automatic | Full flow, the manager is told. |
 
 UTM gets value even if it only ever adopts stages 0–2. For the FYP, the simulator plays the observation months.
+
+### Rules for the watching stages (Samy, 24 Dec 2026; tracker 3.29)
+1. **When ORBIT may move on from watching.** At least 4 weeks watched, and in at least 8 of every 10 "would have sent" cases people really were left behind. Both numbers are settings and starting values. ORBIT reports whether the marks are met; a person changes the stage, never ORBIT.
+2. **What it records for each case.** How long the left-behind people really waited (until a bus with room left their stop), and for each waiting place (KDOJ, T02, the bus park) whether a spare from there would have arrived in time, answer times included.
+3. **The pretend spare is busy too.** After a "would have sent", that spare counts as on a job for the whole trip and the drive back (about 45 minutes for Bus E). A second overflow in that time is logged as "would have sent, but no spare was free".
+4. **Repeats go to the timetable.** An overflow at the same departure on most days is reported as "needs a permanent trip", separately from the surprises a spare is for. What "most days" means is a setting (Chatty's starting value: 3 of 5 weekdays, not confirmed).
+5. **Would it have helped?** Being right is not enough: ORBIT only says "would have sent" after an overflow is confirmed, so rule 1's mark is easy to reach. A case **helped** if the spare would have picked the people up at least 3 minutes before the next bus with room left their stop. To move on from watching, at least 5 of every 10 real cases must have helped. The 3 minutes and the 5 of 10 are settings (Chatty's starting values, not confirmed).
+6. **A fair contest, in the simulator.** The same recorded people, played three times: today's timetable; the timetable plus the same bus and driver **on fixed extra trips**, as many as fit in the same duty hours, at the worst times; and the same bus and driver, same duty hours, as a **spare**. The report shows people left behind, their wait and the driver's hours for all three, and names the best one, **even when it isn't the spare**.
+
+*Example.* Four weeks, 10 times "would have sent", 9 of them real: the mark is met. But 7 of the 9 were the 7:40 from KDOJ, so the report says "add a trip around 7:40", and the spare is judged on the other 2.
+
+### How good the service is: excess wait (24 Dec 2026; tracker 3.30)
+The number London and Singapore use to judge frequent buses. **Excess wait = how long students really waited on average, minus what the timetable promises.** 0 is perfect; Singapore calls about 1 minute good and 2 satisfactory. It needs only the departures, so it works with zero app users.
+- Average wait at a stop = the sum of each gap squared, divided by twice the sum of the gaps. *Example:* the timetable gives gaps of 10, 10, 10: a 5-minute wait. The real gaps were 5, 15, 10: 5.8 minutes. Excess wait: 0.8.
+- **Shown twice:** counting every bus, and counting only buses that had room. The difference is what full buses cost students. (The second is ORBIT's own addition.) A departure where ORBIT doesn't know is counted as "don't know", never as "had room".
+- When the timetable's gap is over 15 minutes, use the share on time instead: at most 2 minutes early and 5 late (Singapore's limits; settings).
 
 ### Why a spare pool beats fixed extra buses
 1. Demand moves from day to day; a fixed extra can't follow it.
@@ -626,6 +650,31 @@ requirement in module 14. Wording can be sharpened as each block is built.
 | TC191 | A bus fills up at KDSE and drives past PKU without stopping; 6 app users are waiting at PKU | A departure from PKU is recorded: left full, nobody boarded. The 6 stay in the count, and a driver who has to be asked is asked about PKU at the next stop where the bus stands | R5, D1 |
 | TC192 | A student at Cluster T06 picks KDOJ; a bus on its way out is at P19 | Counted as going home; the arrival time is for that bus's coming visit to T06 | S4, R13 |
 | TC193 | An E2 is on its way home at KTC A; a student at N24 picks KDOJ | The bus's next stops are KTC B, C, D, Electrical, then CP, and it gives no arrival time for N24 or Jalan Amal. The student at N24 is direction unknown: no Bus E passes N24 going home | R13 |
+
+### Added 24 Dec 2026 — the watching stages (rules by Samy, wording by Chatty)
+| TC | Input | Expected | Req |
+|---|---|---|---|
+| TC194 | Stage observe, one spare; overflows at 7:30 and 7:40, one trip takes 45 minutes | The 7:30 is logged as "would have sent"; the 7:40 as "would have sent, but no spare was free"; no instruction leaves the Coordinator | R11, R8 |
+| TC195 | A "would have sent" case at KDOJ at 7:30; the next bus with room leaves at 7:50; spares could wait at KDOJ, T02 or the bus park | The record says they waited 20 minutes, and for each waiting place whether a spare would have been in time, answer times included | R11, M8 |
+| TC196 | 4 weeks watched, 10 cases, 9 real, 6 of them helped; then the same after 3 weeks; then 4 weeks with 7 of 10 real; then 4 weeks with 9 real but only 3 helped | Marks met; not met (too short); not met (too few real); not met (too few helped). The stage never changes by itself | R11 |
+| TC197 | The 7:40 from KDOJ overflows on 4 of 5 weekdays, the 9:00 once in 4 weeks | The 7:40 is reported as needing a permanent trip; the 9:00 is not | M8 |
+| TC198 | The 7:30 from KDOJ leaves people behind; the next bus with room leaves at 7:40. A spare would have picked them up at 7:32; another time only at 7:39 | The first is recorded as "helped" (8 minutes sooner); the second as real, but not helped (1 minute) | R11 |
+| TC199 | The same recorded people played three times: today's timetable, fixed extra trips, a spare; the two extras get the same bus and the same duty hours. In this recording the 7:40 overflows every day and nothing else does | All three runs have exactly the same people arriving; the report shows left behind, wait and driver hours for each, and names the fixed trips as best | R16 |
+
+### Added 24 Dec 2026 — taken from Singapore's bus operators (written by Chatty)
+| TC | Input | Expected | Req |
+|---|---|---|---|
+| TC200 | The 7:30 leaves people at KDSE only; the spare is at the bus park (KDSE 6 minutes, KDOJ 8); the next bus reaches KDSE in 13 minutes | The spare is sent straight to KDSE, then drives the normal path to the Cluster; it doesn't go to KDOJ | R6, N2 |
+| TC201 | The same bus leaves people at KLG and at KDSE | The spare joins at KLG, the first of the two in route order | R6 |
+| TC202 | Timetable gaps of 10, 10, 10 minutes at a stop; the real gaps were 5, 15, 10 | The report shows an excess wait of 0.8 minutes, with the working | M8 |
+| TC203 | A bus catches up at a control point marked as having no room to stand | No hold there | R9 |
+
+### Added 24 Dec 2026 — the wait and the timetable estimate (Block 3 task 3; written by Chatty)
+| TC | Input | Expected | Req |
+|---|---|---|---|
+| TC204 | Monday 18:30: E1 is parked at KDOJ and its last trip of the day is done | It gives no arrival time for any stop, never "KLG 1 min" | R13 |
+| TC205 | E1 waits at KDOJ at 10:00 for its 11:00 trip, parked 60 m from the stop's pin, with 25 m of GPS error | KLG's arrival time keeps the wait the whole time; it never drops to the drive only | R13 |
+| TC206 | With no GPS the timetable puts E1 at one place; then GPS comes back and shows it at another | The live position is used, and the estimate has no influence on where ORBIT places the bus | R3 |
 
 ### Added 23 Dec 2026 — one for each requirement that had none (written by Chatty)
 | TC | Input | Expected | Req |

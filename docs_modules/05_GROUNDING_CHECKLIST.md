@@ -93,6 +93,22 @@ The whole-route count and app numbers are for display, logging and reports. An e
 - The decision path stays rule-based. The planning analyst's "AI commentary" idea is a draft, outside the control loop, left out of the PSM2 report unless Samy says otherwise.
 - The submitted thesis and the prototypes are not edited from here. Only context modules, and backend code through Coddy.
 
+### ACTIVE — Trap 17: saying more than we know (24 Dec 2026)
+| ❌ Don't say | ✅ Say |
+|---|---|
+| "UTM's buses leave many students behind" as a fact | "Students know some buses fill up; I found no numbers on it. ORBIT's first job is to measure it." |
+| "ORBIT's spare bus is a new idea" | "Winnipeg and the University of Illinois' bus company already send spare buses. ORBIT adds knowing where and when." |
+| "NUS has 92% satisfaction because of extra buses" | It is a well-run service: the exam timetable and priority over tourists came in around the same time |
+| "8 of 10 were right, so the spare is worth it" | Being right is not the same as helping. Ask whether it came clearly sooner than the next bus with room |
+| "The spare bus is the answer" | "A spare bus is one option. If a fixed extra trip does better in the fair contest, ORBIT says so." |
+
+### ACTIVE — Trap 18: the 3D map is a picture, not proof (24 Dec 2026)
+- Its "pretend day" has made-up people. Its "Spare bus" scenes are the plan, written by hand. Neither shows that ORBIT works, and neither can close a block (`16`).
+- Only "ORBIT check" plays answers from ORBIT's real code, and only for the scenes it was run on.
+- No agent, test or requirement may depend on the map. If it is lost, ORBIT loses nothing but a view.
+- Google Maps and Street View are only looked at, never traced or copied.
+- When a rule in `01` changes, check the map's scenes. An old rule on screen is worse than no scene.
+
 ---
 
 ## Scope creep red flags
@@ -109,6 +125,9 @@ The whole-route count and app numbers are for display, logging and reports. An e
 | "Build the door counter / driver tablet hardware" | Assumed, simulated |
 | "Add real-time traffic data" | Not needed on a closed campus |
 | "Score drivers on their taps or refusals" | ORBIT's data is for planning, not for judging drivers |
+| "Copy Singapore's control centre, bonuses and fines" | Proven there, too big for UTM. Take the simple parts (tracker 3.30) |
+| "Use AI to choose where the spare goes" | In the Nashville study a smarter method beat a plain rule by only about 2%, in simulation |
+| "Make every building on the 3D map perfect" | Start with what people see from Bus E. The map is a tool, not the project |
 
 ---
 
@@ -151,5 +170,6 @@ Task detail: `12_BUILD_MILESTONES.md`.
 4. The spare's driver screen pings: "Extra trip — Bus E from KDOJ." — "OK, going".
 5. The app announces "Extra Bus E at KDOJ, 7:32". No scheduled bus changed its time.
 6. Show the same morning with the setting on Automatic, and one where the driver taps "Can't".
-7. Show the observation report and a planning report with suggested trips per hour.
+7. Show the observation report and a planning report with suggested trips per hour. Then the fair contest: timetable, fixed extra trip, spare.
+   *On screen while this runs: the 3D map, once Block 5's bridge exists. Until then its "Spare bus" scenes can explain the plan, labelled as the plan.*
 8. State one limit plainly: when no spare can make it, ORBIT moves nothing — it alerts and logs.

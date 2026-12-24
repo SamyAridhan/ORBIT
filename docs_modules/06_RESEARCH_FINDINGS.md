@@ -270,6 +270,14 @@ citing any of it. In short, it covers:
 - **How full is the bus:** door counters feeding passenger apps; riders reporting crowding in an app; operators showing crowd levels to passengers.
 - **Door counters for planning:** load per trip as the standard evidence for timetable changes.
 
+**Added 24 Dec 2026** (precedents file, sections 7 to 10; read as page extracts, re-open before citing):
+- **Winnipeg Transit, Dec 2026:** seven standby buses on busy school routes avoided a jump in people left behind, and become permanent trips. The nearest thing to a before-and-after result.
+- **Champaign-Urbana MTD** (University of Illinois campus, 2009): calls a back-up bus when students are left; its own manager says the problem is not knowing where it will be needed.
+- **Nashville WeGo** (arXiv 2403.03339, ICCPS 2024 best paper): about 5 reserve buses; a smarter method beat the plain rule "send one when those left reach 5% of capacity" by about 2%, in simulation. Supports ORBIT's simple rule.
+- **Singapore's Bus Service Reliability Framework (from 2014):** excess wait time as the measure; holding for a minute or two and standby buses that join mid-route as the tools. 27 of 34 services improved in May to Nov 2015. The best-measured example. Modelled on London's scheme.
+- **NUS and ComfortDelGro:** door counters (infrared, 3D), driver touchscreens, extra buses added mid-route from live occupancy, a separate class-change service.
+- **UTM itself:** only a 2009 study of Kolej 15 and 16 (long waits), and an undated student survey that concludes students are generally satisfied. No counts for the current timetable.
+
 Use: these justify that ORBIT's parts are things real operators already do. ORBIT's contribution is putting them together for a campus, with the app supplying what counters can't see (who was left behind, and where they want to go).
 
 ---
@@ -296,7 +304,7 @@ and article summaries, not peer-reviewed unless noted — re-open a link before 
   - https://nap.nationalacademies.org/read/27883/chapter/10
 
 **Campus shuttles**
-- **NUS (Singapore):** the NUS NextBus and uNivUS apps show arrival times, colour-coded crowd levels, live bus positions and journey planning; bus arrival works as a guest without login; the university points to the apps from its own transport pages; NUS also keeps a standby pool of bus captains. An April 2025 student union survey reported 91.6% mobility satisfaction.
+- **NUS (Singapore):** the NUS NextBus and uNivUS apps show arrival times, colour-coded crowd levels, live bus positions and journey planning; bus arrival works as a guest without login; the university points to the apps from its own transport pages; NUS also keeps a standby pool of bus captains (to cover a driver shortage, not to send extra buses). An April 2025 student union survey, taken with its exam welfare packs, reported 91.6% mobility satisfaction; the question asked is not given, and other changes came in around the same time.
   - https://about-univus.nus.edu.sg/univus-tips/
   - https://nus.edu.sg/inside-nus/stories/on-the-go--campus-wide-mobility-satisfaction-climbs-amid-industry-wide-challenges
   - https://uci.nus.edu.sg/campus-life/campus-services/transportation/internal-shuttle-bus
@@ -342,3 +350,5 @@ and article summaries, not peer-reviewed unless noted — re-open a link before 
 | Bartholdi & Eisenstein | 2012 | Headway-based holding at a control point; campus trial with driver tablets |
 | Real-world precedents | various | Standby buses, shared pools, door counters, crowd levels — `ORBIT_REAL_WORLD_PRECEDENTS.md` |
 | Adoption sources | various | Part 12 below |
+| Talusan et al. (Vanderbilt / WeGo) | 2024 | Where reserve buses wait and when they go; a plain rule is nearly as good |
+| LTA / Leong et al. | 2014 on | Excess wait time; Singapore's Bus Service Reliability Framework |

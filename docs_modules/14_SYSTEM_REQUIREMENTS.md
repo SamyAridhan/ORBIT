@@ -63,7 +63,7 @@
 - **M5** Timing controls only: hold a bus, release a hold, cancel an extra trip, return to the timetable. Never a route change.
 - **M6** See strange counts flagged, not hidden.
 - **M7** See a log of every decision with its reason, including what ORBIT *would* have done while it is only observing.
-- **M8** Get planning reports: load per departure, how often people are left behind, empty runs, spacing, spare use, suggested trips per hour, and where the spare should wait. Shown with the working. UTM decides.
+- **M8** Get planning reports: load per departure, excess wait (how much longer students waited than the timetable promises), how often people are left behind, empty runs, spacing, spare use, suggested trips per hour, and where the spare should wait. An overflow that repeats on most days is reported as needing a permanent trip, not a spare (Samy, 24 Dec 2026). Shown with the working. UTM decides.
 
 ## What the system does
 
@@ -76,16 +76,18 @@
   1. spare nearby — it leaves between the full bus and the next scheduled bus, the earlier the better;
   2. spare further away and the next bus is already at the terminus — the next bus leaves a few minutes early and the spare covers the original time;
   3. neither — nothing moves; alert the manager and log it.
+
+  In case 1 the spare joins at the first stop where people were left, not at the route's start (24 Dec 2026).
 - **R7** When two routes need the spare at once, the bigger left-behind crowd goes first.
 - **R8** One spare gets at most one job at a time. Each overflow gets at most one response.
-- **R9** Hold a bus for a minute or two at a control point when it has caught up too close to the bus ahead, at peak only, and only when both buses' positions come from GPS.
+- **R9** Hold a bus for a minute or two at a control point when it has caught up too close to the bus ahead, at peak only, only when both buses' positions come from GPS, and only where it doesn't block other buses.
 - **R10** Flag a count that looks wrong, keep it, and don't act on it alone. Believe it if the driver or door counter agrees.
-- **R11** Run in observation mode: decide, log, don't act. Report how often it would have been right.
+- **R11** Run in observation mode: decide, log, don't act. Report how often it would have been right, how often the spare would really have helped (clearly sooner than the next bus with room), and whether the marks for moving on are met (starting values: 4 weeks, 8 of 10 real, 5 of 10 helped). A pretend spare is busy for the whole trip, like a real one (Samy, 24 Dec 2026; `01` "Rules for the watching stages").
 - **R12** Learn what share of riders use the app at each stop, by comparing app counts with door counts.
 - **R13** Give arrival times from plain travel times plus any hold, plus the wait when a bus is parked before its next trip (Samy, 23 Dec 2026). A busy stop never gets a shorter time because it is busy.
 - **R14** Keep history only as anonymous totals per stop, route and time slot. Delete raw signals after 2 hours.
 - **R15** Read the timetable, the buses, the drivers and the spare pool from data files. Adding a bus is adding a record.
-- **R16** Let the simulator replay a timetable and a demand history, so a proposed timetable can be tried against recorded demand.
+- **R16** Let the simulator replay a timetable and a demand history, so a proposed timetable can be tried against recorded demand. The same bus and driver hours can be compared as fixed extra trips and as a spare, and the report names the better one even when it isn't the spare (Samy, 24 Dec 2026).
 
 ## What ORBIT never does
 

@@ -143,10 +143,12 @@ def test_r2_a_load_is_kept_as_it_came(e1, load, source):
     assert (state.to_dict()["load"], state.to_dict()["load_source"]) == (load, source)
 
 
-# R3: every position source is accepted.
+# R3: every position source is accepted. Whether the bus is at the stop comes with GPS, and never with
+# the timetable (tracker 3.20).
 @pytest.mark.parametrize("source", POSITION_SOURCES)
 def test_r3_a_position_has_one_of_the_three_sources(e1, source):
-    assert replace(e1, position="cp", position_source=source, at_stop=True).position_source == source
+    at_stop = None if source == "timetable" else True
+    assert replace(e1, position="cp", position_source=source, at_stop=at_stop).position_source == source
 
 
 # R2, R3: the sources, best first.
@@ -181,6 +183,12 @@ def test_d3_real_records_are_accepted(s1):
     ({"position": "cp"}, "position 'cp' with position_source None: both or neither"),
     ({"position_source": "paj_gps"}, "position None with position_source 'paj_gps': both or neither"),
     ({"position": "cp", "position_source": "paj_gps"}, "position 'cp' with at_stop None: both or neither"),
+    ({**AT_CP, "position_source": "timetable"},
+     "at_stop True on a timetable estimate, which must never look like a departure"),
+    ({**PAST_CP, "position_source": "timetable"},
+     "at_stop False on a timetable estimate, which must never look like a departure"),
+    ({**AT_CP, "position_source": "timetable", "at_stop": None, "path_variant": None},
+     "path_index 3 needs a position and a path_variant"),
     ({"at_stop": False}, "position None with at_stop False: both or neither"),
     ({**AT_CP, "direction": "north"}, "direction 'north' is not one of outbound, return"),
     ({**AT_CP, "direction": None}, "direction None with path_index 3: both or neither"),
@@ -273,6 +281,7 @@ def test_r13_the_bus_s_own_path(e1, campus):
 
 # TC175, R13: no live position, or a direction that isn't known, gives no arrival time.
 def test_tc175_no_guess(e1, s1, campus):
+    assert arrival_minutes(replace(e1, **AT_CP | {"position_source": "timetable", "at_stop": None}), campus, "cp") is None
     assert arrival_minutes(e1, campus, "cp") is None
     assert arrival_minutes(s1, campus, "cp") is None
     unknown = replace(e1, **AT_CP | {"direction": None, "path_index": None})

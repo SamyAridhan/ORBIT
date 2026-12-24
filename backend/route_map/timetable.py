@@ -29,6 +29,8 @@ The loader refuses a file with a real mistake in it, listing every problem it fi
   needs is missing (a misspelt ``no_service`` would drop the Friday rule). Names starting with
   ``_`` are for people, and so is ``note``;
 - every bus is on a route of the routes file, and every run has at least one time;
+- every set of days names at least one (an empty one would drop the Friday rule, or every trip
+  that uses it, without a word);
 - every ``path_variant`` is a path of the bus's corridor in the routes file, ``start`` and
   ``end`` are real positions on it with ``start`` before ``end``, the stop names match the
   positions, the bus calls at both (an E5 can't start at KLG), ``direction`` is
@@ -197,6 +199,9 @@ def _next_visit(road: tuple[str, ...], end: int, stop: str) -> int | None:
 
 
 def _day_set(days: list[str], where: str, problems: list[str]) -> frozenset[str]:
+    if not days:
+        problems.append(f"{where}: no days (the list is empty)")
+        return frozenset()
     unknown = sorted(set(days) - set(WEEK))
     if unknown:
         problems.append(f"{where}: {unknown} are not days ({', '.join(WEEK)})")
@@ -221,7 +226,7 @@ def _no_service(data: dict, problems: list[str]) -> tuple[NoService, ...]:
         where = f"no_service window {k}"
         missing = missing_names(window, _WINDOW_FIELDS[:3])
         problems += [f"{where}: {why}" for why in unknown_names(window, _WINDOW_FIELDS) + missing]
-        days = _day_set(window.get("days", []), where, problems)
+        days = _day_set(window["days"], where, problems) if "days" in window else frozenset()
         times = _times([window[name] for name in ("from", "to") if name in window], where, problems)
         for start, end in pairwise(times):   # one pair, or none when a time is missing or bad
             if start >= end:

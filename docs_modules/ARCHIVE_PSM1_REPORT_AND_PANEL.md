@@ -44,10 +44,22 @@ These are reusable answers — the underlying reasoning holds regardless of whic
 > Two documented design corrections. First (July 2026): arrival compression was removed — cutting dwell time saves 5–15 seconds a stop, not minutes. Second (Nov 2026): a whole-system review against UTM's current timetable showed the rest of the timing design didn't fit reality. UTM now runs a bus every 10 minutes at peak, and buses return to the terminus only minutes before their next departure, so "the next bus leaves early" is rarely possible — and moving a departure risks stranding the students who planned for it. The redesign follows one principle: never take away a departure students are counting on; add capacity with a spare bus when a bus has really left people behind. Stating the change and its reasons plainly is stronger than defending a design that wouldn't work.
 
 **"What happens when a bus is full and people are left behind?"**
-> If a spare bus can get there before the next scheduled bus, it runs an extra trip — no other bus changes its time. If the spare is further away and the next bus is already at the terminus, the next bus leaves a few minutes early and the spare covers its original time. If neither is possible, ORBIT moves nothing: it alerts the fleet manager and logs the event, which becomes evidence for next semester's timetable.
+> If a spare bus can get to those people before the next scheduled bus, it joins the route at the first stop where people were left and runs an extra trip — no other bus changes its time. If the spare is further away and the next bus is already at the terminus, the next bus leaves a few minutes early and the spare covers its original time. If neither is possible, ORBIT moves nothing: it alerts the fleet manager and logs the event, which becomes evidence for next semester's timetable.
 
 **"Where do the spare buses come from? Isn't that just adding buses?"**
 > No new buses. UTM already runs supplementary buses on fixed timetables (Bus E went from 2 to 6; two are KDOJ-only extras). The design re-designates buses like those as a shared pool. A shared pool covers more with fewer vehicles than a fixed extra per route, because demand moves around from day to day — and a spare only drives when it's needed. This is a stated deployment assumption; the simulator plays it.
+
+**"Does anything like this exist, or did you make it up?"** *(added 24 Dec 2026)*
+> It exists. Winnipeg keeps standby buses and sends one when a driver reports a full bus. The bus company serving the University of Illinois calls a back-up bus for students left behind, and says its problem is not knowing where it will be needed. NUS adds buses mid-route from live passenger counts. ORBIT adds the part they do by phone and experience: knowing where and when.
+
+**"Why not just add one more trip to the timetable?"** *(added 24 Dec 2026)*
+> Sometimes that is the better answer, and ORBIT is built to say so. The simulator runs the same people three times: today's timetable, the same bus and driver on fixed extra trips, and the same bus and driver as a spare. The report names the best one. And an overflow that repeats on most days is reported as needing a permanent trip.
+
+**"How do you know UTM has this problem?"** *(added 24 Dec 2026)*
+> Students know some buses fill up, but I found no published numbers for the current timetable. Measuring it is ORBIT's first job: it watches for weeks before it acts, and a person decides whether what it saw is good enough to go further.
+
+**"Who drives the spare?"** *(added 24 Dec 2026)*
+> That is the hardest part, and it is a stated assumption. A spare needs a driver on standby, and drivers are short in Malaysia. So the first stages need no spare at all: ORBIT watches and reports. The spare is an option once the numbers justify it.
 
 **"What if students don't use the app?"**
 > ORBIT still works. A full bus is reported by the door counter or the driver's tap, and when it is full the driver is asked one question — whether people had to be turned away. The app makes ORBIT faster and better informed — it adds who was left behind and where they want to go — but it is never required. The system measures the share of riders using the app at each stop during an observation period instead of assuming one.

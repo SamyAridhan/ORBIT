@@ -269,6 +269,26 @@ Raised by Coddy's sync report (a late "still waiting" tap would have been droppe
 - **Making it worth it:** say thanks and name the result only when it really happened ("Extra bus sent to KLG"); show drivers as a group what their reports changed; no scores, no ranking, no punishment for skipping (D5).
 - Evidence: bus terminals that allow messages only while stationary (https://www.masstransitmag.com/safety-security/article/12308676/april-may-best-practices-operator-safety); Baltimore's boards showing drivers what was done with their feedback (https://transitcenter.org/?p=7276); Calgary's under-used button (precedents file, section 6). Search extracts; re-open before citing.
 
+### 3.30 Adopt what is proven, if it fits ORBIT (Samy, 24 Dec 2026)
+His rule: "i just want to adopt the proven solutinons if it fits orbit". Under it, Chatty wrote in three things from Singapore's bus operators (evidence: precedents file, sections 9 and 10). **Samy has been shown the list; he can still take any of them out.**
+1. **The extra bus joins where people were left**, not at the route's start (TC200, TC201).
+2. **Excess wait** as the main number for how good the service is (TC202).
+3. **Hold only where the bus doesn't block others** (TC203).
+
+Looked at and left out: a staffed control centre, bonuses and fines for operators, and buses costing millions. UTM is too small for them. `config/fleet.json` has drive times to route starts only; rule 1 needs them to every stop.
+
+### 3.29 Rules for the watching stages — AGREED (Samy, 24 Dec 2026: "yes i think so")
+Four rules, in `01` "Rules for the watching stages": when ORBIT may move on (4 weeks, 8 of 10 real, starting values); what it records per case; the pretend spare is busy for the whole trip; repeats go to the timetable, not to a spare. Test cases TC194 to TC197. They reach the repo with the next docs update.
+
+**Two more, added the same day (Samy: "yes syre"):** "would it have helped?" and the fair contest (rules 5 and 6 in `01`; TC198, TC199). The numbers in rule 5 (3 minutes, 5 of 10) are Chatty's starting values; Samy has not confirmed them.
+
+**Samy's worry the same day:** would this hold up if UTM Fleet ever looked at it? **Chatty's suggestions. 1 and 2 are now agreed and in `01`; 3 to 5 are not decided:**
+1. **A second mark: did it help?** ORBIT only says "would have sent" after an overflow is confirmed, so "8 of 10 real" is easy to reach. The harder question is whether the spare would have got people moving clearly sooner than the next bus with room (say 3 minutes or more).
+2. **A fair contest in the simulator.** The same bus and the same driver hours, used three ways: today's timetable, one fixed extra trip at the worst time, a spare. If the fixed trip wins, ORBIT says so. (Needs R16, Block 7, and Block 9 for the spare.)
+3. **Real counts of the problem.** We have none for today's timetable, only Samy's knowledge and photos (searched in English and Malay, 24 Dec; see the precedents file, section 7). A few mornings of counting by hand at KDOJ (time, got on, left behind) would do.
+4. **Say what it costs:** the spare driver's hours, a tablet and a door counter per bus, and who looks after the system after Samy graduates.
+5. **Present the watching and the reports as the product, the spare as an option.** The first needs no new bus, no new driver and no change to anyone's day.
+
 ### 3.28 Bus E's real stops and road (Samy, 23 Dec 2026)
 Samy's facts, from Google Maps, Street View and riding the route. The full tables are in `02`, "Bus E's real stops and road".
 - **The stopping rule:** a place with a bus stop shelter is a proper stop. Any bus that passes it stops if someone is waiting there or wants to get off. UTM's sheets list only the main stops.
@@ -282,12 +302,12 @@ Filled in by Chatty, 24 Dec 2026. **Not confirmed by Samy; he can change any of 
 - **KTF 2 and KTC D stay on the way home**, although a shelter was seen on one side only: the bus drives past both, and leaving them off made ORBIT think a homebound bus was going out.
 
 ### 3.27 A parked bus's arrival time includes its wait — DECIDED (Samy, 23 Dec 2026: "follow the best recommendation")
-- A bus parked before its next trip: arrival time = **the wait until its scheduled leave time + driving time** (+ any hold). *E1 is at KDOJ at 10:00 and leaves at 11:00: KLG shows about 63 min, not 3.*
+- A bus parked before its next trip: arrival time = **the wait until its scheduled leave time + driving time** (+ any hold). *E1 is at KDOJ at 10:00 and leaves at 11:00: KLG shows 61 min, not 1.*
 - Its leave time has passed and it is still parked: driving time only, because it could go any second.
-- A moving bus: unchanged.
+- A moving bus: unchanged. **Open (Chatty, 24 Dec 2026): should the wait ahead of a moving bus count too?** *Friday 12:42: E3 is at CP on its way out. KTC A going home shows 20 min; the bus really waits at T02 until 14:00, so it is 82.* On a normal weekday the difference is 2 or 3 min, at weekends 7. Chatty suggests yes.
 - It amends "plain travel time plus any hold, nothing else" (R13). What that rule protects still holds: a queue never changes an arrival time.
 - It uses the timetable only for when a bus is **due** to leave. The timetable still never counts as "the bus left" (3.20).
-- Built in Block 3 task 3.
+- Built in Block 3 task 3. How it decides which trip the bus is waiting for, and what "parked" means, is in `02` "Arrival times".
 
 ### 3.26 V&V is enforced, not just planned — DECIDED (Samy, 23 Dec 2026)
 - Samy: QA, verification and validation, and requirement validation must be "really enforced".
