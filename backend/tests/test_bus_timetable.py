@@ -156,24 +156,32 @@ def test_tc190_the_next_trip_starts_somewhere_else():
 # --- A moving bus ("turn yes") ---
 
 # TC190, R13: a bus on its way passes the start of its next leg: too early, it waits there; late, it does not.
-# T08 comes before that start, and T02 is that start: no wait. At weekends it waits at K9/10.
+# T08 comes before that start: no wait. T02 is that start: the time it leaves (Samy, 24 Dec 2026), on its way
+# home; on its way out it only passes. At weekends it waits at K9/10.
 @pytest.mark.parametrize(("day", "clock", "bus", "index", "target", "minutes"), [
     ("mon", "07:12", "E1", 3, "ktc", 22), ("mon", "07:13", "E1", 3, "ktc", 21), ("mon", "07:20", "E1", 3, "ktc", 21),
-    ("mon", "07:12", "E1", 3, "cluster_t08", 14), ("mon", "07:12", "E1", 3, "cluster_t02", 17),
-    ("fri", "12:42", "E3", 3, "ktc", 82), ("sat", "07:46", "E1", 4, "ktc", 18), ("mon", "07:36", "E1", 9, "cp", 7),
+    ("mon", "07:12", "E1", 3, "cluster_t08", 14), ("mon", "07:12", "E1", 3, "cluster_t02", 18),
+    ("mon", "07:20", "E1", 3, "cluster_t02", 17), ("fri", "12:58", "E3", 7, "cluster_t02", 62),
+    ("sat", "07:46", "E1", 4, "kolej_9_10", 14), ("fri", "12:42", "E3", 3, "ktc", 82), ("sat", "07:46", "E1", 4, "ktc", 18), ("mon", "07:36", "E1", 9, "cp", 7),
 ])
 def test_tc190_the_wait_ahead_of_a_moving_bus(day, clock, bus, index, target, minutes):
     assert eta(gps(day, clock, index, bus), target, RET) == minutes
 
 
-# TC173, R13: the same between two stops: halfway from CP to N24, 2 min of the 4 are left: T02 in 2 + 13, at 7:28.
+# TC190, R13: on its way out the bus only passes T02: its next leg doesn't start at that visit.
+def test_tc190_no_wait_where_the_bus_only_passes():
+    assert eta(gps("mon", "07:12", 3), "cluster_t02", OUT) == 11
+
+
+# TC173, R13: the same between two stops: halfway from CP to N24, 2 min of the 4 are left: T02 in 2 + 13, at 7:28,
+# and it leaves there at 7:30.
 def test_tc173_the_wait_ahead_of_a_bus_between_two_stops():
     bus = gps("mon", "07:13", 3, share=0.5)
     assert eta(bus, "ktc", RET) == pytest.approx(17 + 4)
-    assert eta(bus, "cluster_t02", RET) == pytest.approx(15)
+    assert eta(bus, "cluster_t02", RET) == pytest.approx(17)
     # Halfway round from T08 to T02, the start is the very next position, and the target or not.
     bus = gps("mon", "07:27", 7, share=0.5)
-    assert (eta(bus, "cluster_t02", RET), eta(bus, "ktc", RET)) == pytest.approx((1.5, 7))
+    assert (eta(bus, "cluster_t02", RET), eta(bus, "ktc", RET)) == pytest.approx((3, 7))
 
 
 # TC190, R13: parked now, and early again at T02: KDOJ until 11:00, T02 11:29 to 11:30, KTC 11:34.
@@ -184,10 +192,10 @@ def test_tc190_two_waits():
 
 
 # TC204, R13: a bus that will find no trip left at T02 (18:37, the last one was home at 18:23) gives no
-# arrival time beyond it; up to there it does.
+# arrival time there or beyond; before it, it does.
 def test_tc204_no_trip_left_on_the_way():
     bus = gps("mon", "18:20", 3)
-    assert (eta(bus, "ktc", RET), eta(bus, "cluster_t08", RET), eta(bus, "cluster_t02", RET)) == (None, 14, 17)
+    assert (eta(bus, "ktc", RET), eta(bus, "cluster_t08", RET), eta(bus, "cluster_t02", RET)) == (None, 14, None)
 
 
 # R13: a stop the bus does not come to again in its cycle, or drives past, has no arrival time.

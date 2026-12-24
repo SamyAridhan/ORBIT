@@ -786,6 +786,18 @@ def test_tc190_the_wait_at_the_turn_on_the_real_timetable(day, clock, bus, at, d
     assert (drive.eta("ktc_a", RET), _arrival(drive, "ktc_a", RET)) == (drive_only, minutes)
 
 
+# TC190, TC204, R13 (Samy, 24 Dec 2026): someone at the start of the bus's next leg is told when it leaves, not when
+# it pulls in: T02 at 7:30, and at 14:00 on a Friday; K10 at 8:00. Late, it doesn't wait. On its way out it only
+# passes T02. With no trip left from there: no arrival time.
+@pytest.mark.parametrize(("day", "clock", "bus", "at", "target", "direction", "drive_only", "minutes"), [
+    ("mon", "07:12", "E1", (0, 8), "cluster_t02", RET, 16, 18), ("mon", "07:12", "E1", (0, 8), "cluster_t02", OUT, 12, 12),
+    ("mon", "07:20", "E1", (0, 8), "cluster_t02", RET, 16, 16), ("fri", "12:56", "E3", (18, 19), "cluster_t02", RET, 2, 64),
+    ("sat", "07:45", "E1", (0, 10), "kolej_10", RET, 9, 15), ("mon", "18:27", "E1", (0, 8), "cluster_t02", RET, 16, None)])
+def test_tc190_tc204_when_the_bus_leaves_the_turn(day, clock, bus, at, target, direction, drive_only, minutes):
+    drive = _bus(day, clock, bus, *at)
+    assert (drive.eta(target, direction), _arrival(drive, target, direction)) == (drive_only, minutes)
+
+
 # TC204, R13: Monday 18:30, E1 is parked at KDOJ and its last trip is done: no arrival time for any stop.
 def test_tc204_after_the_last_trip_on_the_real_timetable():
     drive = _bus("mon", "18:30", "E1", 0)
