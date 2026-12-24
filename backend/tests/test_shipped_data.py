@@ -23,6 +23,7 @@ from hypothesis import strategies as st
 
 from agents.bus_agent import arrival_minutes, starting_state
 from agents.bus_tracking import Fix, Tracking, receive
+from agents.stop_agent import build_stop_state
 from config.thresholds import PLACE_KEPT_FOR, STOP_READINGS
 from contracts.departure import CAMPUS_TIME
 from demand.expected_rule import NO_EXPECTED_STOP_IDS
@@ -540,6 +541,33 @@ def test_r1_r10_property_expected_is_a_whole_number_0_or_more_where_people_board
     found = MODEL.expected(*key, when)
     assert isinstance(found, int)
     assert found >= 0
+
+
+# R1, R10: no stop is at its peak inside Friday's no-service gap, 12:40 up to 14:00 (Friday 25 Dec 2026).
+def test_r1_r10_nothing_peaks_inside_fridays_no_service_gap():
+    for minute in range(parse_time(FRIDAY_GAP[0]), parse_time(FRIDAY_GAP[1])):
+        when = datetime(2026, 12, 25, minute // 60, minute % 60)
+        for key, pattern in MODEL.patterns.items():
+            assert MODEL.expected(*key, when) == pattern.baseline, (key, when)
+
+
+# R1: "about 20 people normally wait at KDOJ for Bus E going to the Cluster at 7:45 on a Tuesday"
+# (3 x 6 = 18). And after the 8:00 lecture, at 8:55, people wait to go home: at Electrical and KTC A
+# (2 x 4 and 1 x 4), and at T06 (2 x 5), where nobody waits at weekends.
+def test_r1_a_tuesday_morning():
+    assert MODEL.expected("kdoj", "E", OUT, datetime(2026, 12, 22, 7, 45)) == 18
+    after = datetime(2026, 12, 22, 8, 55)
+    assert [MODEL.expected(stop, "E", RET, after) for stop in ("electrical", "ktc_a", "cluster_t06")] == [8, 4, 10]
+    assert MODEL.expected("cluster_t06", "E", RET, datetime(2026, 12, 26, 8, 55)) == 0
+
+
+# TC105, R10: 40 app signals at KDOJ on a quiet Saturday are flagged against the shipped number; at the
+# Tuesday peak they are not.
+def test_tc105_forty_signals_at_kdoj_on_a_quiet_saturday_are_flagged():
+    flagged = [build_stop_state("kdoj", "E", waiting_app=40, direction=OUT,
+                                expected=MODEL.expected("kdoj", "E", OUT, when)).flagged
+               for when in (datetime(2026, 12, 26, 10, 0), datetime(2026, 12, 22, 7, 45))]
+    assert flagged == [True, False]
 
 
 # --- The files ---
