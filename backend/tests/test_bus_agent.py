@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from agents.bus_agent import (
+    COUNTER_FAULTS,
     LOAD_SOURCES,
     POSITION_SOURCES,
     BusState,
@@ -49,7 +50,8 @@ def test_tc141_the_starting_record_of_a_scheduled_bus(e1):
     assert e1 == BusState(
         bus_id="E1", role="scheduled", corridor_id="E", path_variant=None, position=None,
         position_source=None, at_stop=None, next_stop=None, direction=None, path_index=None,
-        segment_left=None, last_heard_at=None, load=None, load_source=None, left_full=None,
+        segment_left=None, last_heard_at=None, load=None, load_source=None,
+        counter_fault=None, counter_fault_since=None, left_full=None,
         turned_people_away=None, seats=28, capacity=45, status=None,
         hold_remaining_s=0, on_break_since=None, scheduled_departure=None, current_job_id=None)
 
@@ -82,7 +84,8 @@ def test_tc141_the_record_is_frozen(e1):
 
 # --- The state message ---
 
-# R2, R3: to_dict is 03's "Bus state", field for field and in its order (03's own example).
+# R2, R3: to_dict is 03's "Bus state", field for field and in its order (03's own example), and the two
+# fields of a broken door counter (Block 3 task 4).
 def test_r2_to_dict_has_the_shape_of_module_03(e1):
     state = replace(e1, bus_id="E4", path_variant="via_jalan_amal", position="kdse",
                     position_source="driver_device", at_stop=True, next_stop="cp",
@@ -93,7 +96,8 @@ def test_r2_to_dict_has_the_shape_of_module_03(e1):
     assert json.dumps(state.to_dict()) == json.dumps({
         "bus_id": "E4", "role": "scheduled", "corridor_id": "E", "path_variant": "via_jalan_amal",
         "position": "kdse", "position_source": "driver_device", "next_stop": "cp",
-        "load": 45, "seats": 28, "capacity": 45, "load_source": "door_counter", "left_full": True,
+        "load": 45, "seats": 28, "capacity": 45, "load_source": "door_counter",
+        "counter_fault": None, "counter_fault_since": None, "left_full": True,
         "status": "COMMUTING", "hold_remaining_s": 0, "on_break_since": None,
         "direction": "outbound", "last_heard_at": "2026-11-16T07:29:50+08:00",
         "scheduled_departure": "07:30:00"})
@@ -103,7 +107,7 @@ def test_r2_to_dict_has_the_shape_of_module_03(e1):
 def test_r2_dont_know_is_null_in_the_message(s1):
     sent = s1.to_dict()
     unknown = {"corridor_id", "path_variant", "position", "position_source", "next_stop", "load",
-               "load_source", "left_full", "status", "on_break_since", "direction", "last_heard_at",
+               "load_source", "counter_fault", "counter_fault_since", "left_full", "status", "on_break_since", "direction", "last_heard_at",
                "scheduled_departure"}
     assert {name for name, value in sent.items() if value is None} == unknown
     assert replace(s1, left_full=False).to_dict()["left_full"] is False
@@ -113,6 +117,15 @@ def test_r2_dont_know_is_null_in_the_message(s1):
 def test_r13_the_scheduled_departure_is_campus_time(e1):
     utc = datetime(2026, 12, 22, 23, 30, tzinfo=UTC)
     assert replace(e1, scheduled_departure=utc).to_dict()["scheduled_departure"] == "07:30:00"
+
+
+# TC163, R2: what is wrong with a door counter, and since when, goes out for the manager, in campus time.
+@pytest.mark.parametrize("fault", COUNTER_FAULTS)
+def test_tc163_a_broken_counter_goes_out(e1, fault):
+    broken = replace(e1, counter_fault=fault, counter_fault_since=datetime(2026, 12, 22, 23, 6, tzinfo=UTC),
+                     load=45, load_source="driver_tap").to_dict()
+    assert (broken["counter_fault"], broken["counter_fault_since"]) == (fault, "2026-12-23T07:06:00+08:00")
+    assert COUNTER_FAULTS == ("silent", "impossible")
 
 
 # D3: when a break began goes out in campus time, whatever zone it was given in.
@@ -180,6 +193,11 @@ def test_d3_real_records_are_accepted(s1):
     ({"load": 0}, "load 0 with load_source None: both or neither"),
     ({"load_source": "driver_tap"}, "load None with load_source 'driver_tap': both or neither"),
     ({"load": 5, "load_source": "guess"}, "load_source 'guess' is not one of door_counter, driver_tap, rider_taps"),
+    ({"counter_fault": "silent"}, "counter_fault 'silent' with counter_fault_since None: both or neither"),
+    ({"counter_fault_since": T10}, "counter_fault None with counter_fault_since 2026-12-23 10:00:00: both or neither"),
+    ({"counter_fault": "tired", "counter_fault_since": T10}, "counter_fault 'tired' is not one of silent, impossible"),
+    ({"counter_fault": "silent", "counter_fault_since": T10, "load": 5, "load_source": "door_counter"},
+     "a broken door counter gives no load"),
     ({"position": "cp"}, "position 'cp' with position_source None: both or neither"),
     ({"position_source": "paj_gps"}, "position None with position_source 'paj_gps': both or neither"),
     ({"position": "cp", "position_source": "paj_gps"}, "position 'cp' with at_stop None: both or neither"),

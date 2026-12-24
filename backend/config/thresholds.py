@@ -51,6 +51,24 @@ DUE_KEPT_FOR: timedelta = timedelta(minutes=5)
 #: hour apart, so half of that. PLACEHOLDER.
 ON_LEG_WITHIN: timedelta = timedelta(minutes=30)
 
+#: How long a door counter may be quiet before it is silent, if the bus has also reached another stop
+#: (Block 3 task 4; TC163). While it is on, a counter sends something at least once a minute. PLACEHOLDER.
+COUNTER_SILENT_FOR: timedelta = timedelta(minutes=3)
+
+#: The lowest and the highest sum a working door counter can give (Block 3 task 4; TC163): people on
+#: minus people off since KDOJ, and that many times the bus's capacity. In Chatty's runs, with 4% of
+#: people missed and 1% counted twice, sums went from -4 to 49. PLACEHOLDER.
+COUNTER_LOWEST_SUM: int = -5
+COUNTER_MOST_CAPACITIES: int = 2
+
+#: How long a tap of how full the bus is counts, a driver's or a rider's, if the bus doesn't turn
+#: before that (Block 3 task 4; TC130). PLACEHOLDER.
+TAP_KEPT_FOR: timedelta = timedelta(minutes=10)
+
+#: The levels a tap can have, about empty, half and full, as shares of the bus's capacity (Block 3 task 4;
+#: D1). PLACEHOLDER.
+TAP_SHARES: dict[str, float] = {"empty": 0, "half": 0.5, "full": 1}
+
 #: A box around the campus, (lowest, highest) degrees. A stop outside it is a mistake in
 #: config/stops.json (lat and lng swapped, say); a GPS position outside it is not used.
 #: PLACEHOLDER.
