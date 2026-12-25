@@ -22,6 +22,15 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from agents.bus_agent import arrival_minutes, starting_state
+from agents.bus_load import (
+    DoorCount,
+    Tap,
+    receive_count,
+    receive_driver_tap,
+    receive_rider_tap,
+    refresh_load,
+    starting_loads,
+)
 from agents.bus_timetable import arrival, refresh_with_timetable
 from agents.bus_tracking import Fix, Tracking, receive
 from agents.stop_agent import build_stop_state
@@ -786,6 +795,18 @@ def test_tc190_the_wait_at_the_turn_on_the_real_timetable(day, clock, bus, at, d
     assert (drive.eta("ktc_a", RET), _arrival(drive, "ktc_a", RET)) == (drive_only, minutes)
 
 
+# TC190, TC204, R13 (Samy, 24 Dec 2026): someone at the start of the bus's next leg is told when it leaves, not when
+# it pulls in: T02 at 7:30, and at 14:00 on a Friday; K10 at 8:00. Late, it doesn't wait. On its way out it only
+# passes T02. With no trip left from there: no arrival time.
+@pytest.mark.parametrize(("day", "clock", "bus", "at", "target", "direction", "drive_only", "minutes"), [
+    ("mon", "07:12", "E1", (0, 8), "cluster_t02", RET, 16, 18), ("mon", "07:12", "E1", (0, 8), "cluster_t02", OUT, 12, 12),
+    ("mon", "07:20", "E1", (0, 8), "cluster_t02", RET, 16, 16), ("fri", "12:56", "E3", (18, 19), "cluster_t02", RET, 2, 64),
+    ("sat", "07:45", "E1", (0, 10), "kolej_10", RET, 9, 15), ("mon", "18:27", "E1", (0, 8), "cluster_t02", RET, 16, None)])
+def test_tc190_tc204_when_the_bus_leaves_the_turn(day, clock, bus, at, target, direction, drive_only, minutes):
+    drive = _bus(day, clock, bus, *at)
+    assert (drive.eta(target, direction), _arrival(drive, target, direction)) == (drive_only, minutes)
+
+
 # TC204, R13: Monday 18:30, E1 is parked at KDOJ and its last trip is done: no arrival time for any stop.
 def test_tc204_after_the_last_trip_on_the_real_timetable():
     drive = _bus("mon", "18:30", "E1", 0)
@@ -839,3 +860,112 @@ def test_tc134_the_estimate_on_the_real_timetable(day, clock, bus, place, target
         assert (state.position_source, state.at_stop) == ("timetable", None)
     found = arrival(state, tracking, TIMETABLE, now, CAMPUS, target, direction)
     assert (found and (f"{found.due:%H:%M}", found.minutes, found.approximate)) == (expected and (*expected, True))
+
+
+# --- How full E1 is on a Monday morning (Block 3 task 4) ---
+
+#: What E1's door counter sends, (boarded, alighted), from the brief: out with the 7:00, home with the 7:30.
+DOORS = {"06:59": (20, 0), "07:01": (8, 0), "07:04": (4, 0), "07:05": (13, 0), "07:20": (0, 5), "07:24": (0, 10),
+         "07:25": (10, 18), "07:26": (8, 12), "07:29": (12, 0), "07:41": (0, 5), "07:53": (0, 27), "07:59": (12, 0)}
+
+
+def _where(now):
+    """E1 by the timetable, 6:55 to 8:05: the position it last passed, and the share of the way to the next."""
+    road, minutes = CAMPUS.road("E", N24), (now - _on("mon", "07:00")) / timedelta(minutes=1)
+    for start, end, leaves in ((0, 20, 0), (20, 34, 30), (0, 20, 60)):
+        for index in range(start, end):
+            share = (minutes - leaves - road.drive(start, index)) / road.minutes(index)
+            if 0 <= share < 1:
+                return index, share
+    return (20 if 28 <= minutes < 30 else 0), 0.0
+
+
+def _morning(doors, start="06:55", dead_from="09:00", no_gps=("09:00", "09:00"), taps=(), has_counter=True):
+    """E1's Monday from ``start`` to 8:05, as ORBIT hears it: a position every 10 seconds, the doors 20 seconds after
+    the minute, a sign of life every minute until the counter is ``dead_from``, and the ``taps``, ``(clock, who, level)``.
+    Gives what the record says from each moment it changes: ``{"07:01:20": (28, "door_counter", None)}``, the last being
+    the counter's fault and since when."""
+    bus = replace(FLEET.bus("E1"), has_door_counter=has_counter)
+    drive, loads = Drive(N24), starting_loads(bus)
+    drive.now, says, before = _on("mon", start) - EVERY, {}, None
+    quiet, dead = [_on("mon", clock) for clock in no_gps], _on("mon", dead_from)
+    doors = {_on("mon", clock) + 2 * EVERY: people for clock, people in doors.items()}
+    while drive.now < _on("mon", "08:05"):
+        if quiet[0] <= drive.now + EVERY < quiet[1]:
+            drive.now += EVERY
+        else:
+            drive.send(*_where(drive.now + EVERY))
+        now = drive.now
+        state, tracking = refresh_with_timetable(drive.state, drive.tracking, TIMETABLE, now, CAMPUS)
+        state, loads = refresh_load(state, loads, now)
+        people = doors.get(now, (0, 0) if now.second == 40 else None)
+        if people is not None and now < dead:
+            state, tracking, loads = receive_count(state, tracking, loads, DoorCount(*people, now, now), CAMPUS)
+        for clock, who, level in taps:
+            tap = Tap(level, now, now)
+            if _on("mon", clock) == now and who == "driver":
+                state, tracking, loads = receive_driver_tap(state, tracking, loads, tap, CAMPUS)
+            elif _on("mon", clock) == now:
+                state, tracking, loads = receive_rider_tap(state, tracking, loads, who, tap, CAMPUS)
+        drive.state, drive.tracking, since = state, tracking, state.counter_fault_since
+        now_says = (state.load, state.load_source, since and f"{state.counter_fault} since {since:%H:%M:%S}")
+        if now_says != before:
+            says[f"{now:%H:%M:%S}"] = before = now_says
+    return says
+
+
+def _counted(loads):
+    return {clock: (load, "door_counter", None) for clock, load in loads.items()}
+
+
+NOTHING_YET = {"06:55:00": (None, None, None)}
+UP_TO_KDSE = NOTHING_YET | _counted({"06:55:40": 0, "06:59:20": 20, "07:01:20": 28, "07:04:20": 32, "07:05:20": 45})
+
+
+# TC130, R2: the brief's table. The bus is full at KDSE; the sum goes on through T06, where the direction turns; at KDOJ it
+# starts again: 0, not -2, and 12, not 10.
+def test_tc130_e1s_monday_by_the_door_counter():
+    assert _morning(DOORS) == UP_TO_KDSE | _counted(
+        {"07:20:20": 40, "07:24:20": 30, "07:25:20": 22, "07:26:20": 18, "07:29:20": 30, "07:41:20": 25,
+         "07:52:40": 0, "07:59:20": 12})
+
+
+# R2: ORBIT starts at 7:10: the counter's sum means nothing until the bus is back at KDOJ.
+def test_r2_orbit_starts_while_the_bus_is_on_the_road():
+    assert _morning(DOORS, start="07:10") == {"07:10:00": (None, None, None)} | _counted({"07:52:40": 0, "07:59:20": 12})
+
+
+# R2: 6 people on at KDOJ at 7:54, no GPS from 7:55 to 7:58, 12 more at 7:59: 6 the whole time, then 18.
+def test_r2_gps_drops_while_the_bus_stands_at_kdoj():
+    says = _morning(DOORS | {"07:54": (6, 0)}, no_gps=("07:55", "07:58"))
+    assert list(says.items())[-3:] == list(_counted({"07:52:40": 0, "07:54:20": 6, "07:59:20": 18}).items())
+
+
+# TC163, R2: the counter dies after 7:06 at KDSE: 45 for 3 minutes more, then silent, still so at KDOJ at 7:54 and 8:00.
+# The driver taps full at KTC A at 7:20: that is the load until the bus turns at T06.
+def test_tc163_the_counter_dies_on_the_way():
+    silent = "silent since 07:05:40"
+    assert _morning(DOORS, dead_from="07:06") == UP_TO_KDSE | {"07:08:40": (None, None, silent)}
+    assert _morning(DOORS, dead_from="07:06", taps=[("07:20", "driver", "full")]) == UP_TO_KDSE | {
+        "07:08:40": (None, None, silent), "07:20:00": (45, "driver_tap", silent), "07:25:00": (None, None, silent)}
+
+
+# TC163, R2: 60 people "get off" at PKU at 7:08. The counter works again at KDOJ: 0, and 12 at 7:59.
+def test_tc163_an_impossible_number_on_the_way():
+    assert _morning(DOORS | {"07:08": (0, 60)}) == UP_TO_KDSE | {
+        "07:08:20": (None, None, "impossible since 07:08:20")} | _counted({"07:52:40": 0, "07:59:20": 12})
+
+
+# TC163, R2: the counter is dead all day: no load at 6:55 and 7:00, silent once the bus is at KLG, and never 0.
+def test_tc163_the_counter_is_dead_all_day():
+    assert _morning(DOORS, dead_from="06:00") == NOTHING_YET | {"07:01:00": (None, None, "silent since 06:55:00")}
+
+
+# TC130, R2, D1: a bus with no counter: the brief's table of taps. The driver's half beats rider A's full; both have run out
+# after 7:16; then the fuller one of two riders, the middle one of three, and nothing once the bus turns at T06.
+def test_tc130_e1s_monday_by_taps():
+    taps = [("07:03", "A", "full"), ("07:06", "driver", "half"), ("07:17", "A", "half"), ("07:18", "B", "full"),
+            ("07:19", "C", "full")]
+    assert _morning(DOORS, has_counter=False, taps=taps) == NOTHING_YET | {
+        "07:03:00": (45, "rider_taps", None), "07:06:00": (22, "driver_tap", None), "07:16:10": (None, None, None),
+        "07:17:00": (22, "rider_taps", None), "07:18:00": (45, "rider_taps", None), "07:25:00": (None, None, None)}

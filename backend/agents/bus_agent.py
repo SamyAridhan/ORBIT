@@ -13,6 +13,8 @@ Block 3 state of this module:
             position messages, is agents/bus_tracking.py.                  TC172 to TC177
   Task 3  — a place the timetable estimates may be in the record, and can never look like a
             departure. The estimate, and the wait of a parked bus, are agents/bus_timetable.py.
+  Task 4  — how full the bus is, and whether its door counter is broken: the fields are here. What
+            fills them in is agents/bus_load.py.                          TC130, TC163
 
 **What a bus is doing, and whether ORBIT can hear it, are two facts** (01, 23 Dec 2026).
 ``status`` is what it was last known to be doing; :func:`not_heard_from` works out the other
@@ -43,6 +45,9 @@ POSITION_SOURCES: tuple[str, ...] = ("paj_gps", "driver_device", "timetable")
 
 #: Where a load can come from, best first (R2).
 LOAD_SOURCES: tuple[str, ...] = ("door_counter", "driver_tap", "rider_taps")
+
+#: What can be wrong with a door counter (TC163): not heard from, or numbers that can't be true.
+COUNTER_FAULTS: tuple[str, ...] = ("silent", "impossible")
 
 
 class BusStatus(Enum):
@@ -83,7 +88,13 @@ class BusState:
         last_heard_at: when ORBIT last heard from the bus, from any source; ``None`` = never.
         load: people on board; ``None`` = don't know. **May be above ``capacity``**: buses
             get packed and counters are imperfect, so the number is kept as it came.
+            A tap is a rough level in people; ``load_source`` tells it from a count.
         load_source: one of :data:`LOAD_SOURCES`; ``None`` when there is no load.
+        counter_fault: why its door counter is broken, one of :data:`COUNTER_FAULTS`, for the
+            manager; ``None`` = as far as ORBIT knows it is not, or the bus has none. A broken
+            counter is never the ``load_source``.
+        counter_fault_since: from when its numbers are no good: the last message of a silent
+            counter (or when ORBIT began to listen, if there was none), the first impossible one.
         left_full: whether it left its last stop full; ``None`` = don't know, never "no".
         turned_people_away: the driver's answer; ``None`` = not asked or no answer.
         seats: seats on the bus.
@@ -114,6 +125,8 @@ class BusState:
     last_heard_at: datetime | None
     load: int | None
     load_source: str | None
+    counter_fault: str | None
+    counter_fault_since: datetime | None
     left_full: bool | None
     turned_people_away: TurnedAway | None
     seats: int
@@ -131,7 +144,7 @@ class BusState:
 
     def to_dict(self) -> dict[str, Any]:
         """The state message's ``data`` payload (03 "Bus state" shape). ``status`` goes by
-        name; ``scheduled_departure`` is a campus clock time, ``"07:30:00"``; the other two
+        name; ``scheduled_departure`` is a campus clock time, ``"07:30:00"``; the other three
         times are ``"2026-11-16T07:29:50+08:00"``."""
         leaves = self.scheduled_departure
         return {
@@ -146,6 +159,8 @@ class BusState:
             "seats": self.seats,
             "capacity": self.capacity,
             "load_source": self.load_source,
+            "counter_fault": self.counter_fault,
+            "counter_fault_since": _iso(self.counter_fault_since),
             "left_full": self.left_full,
             "status": self.status.name if self.status else None,
             "hold_remaining_s": self.hold_remaining_s,
@@ -170,6 +185,21 @@ def _source_problem(what: str, value: object, source: str | None, sources: tuple
             return f"{what} {value!r} with {what}_source {source!r}: both or neither"
     if source not in sources:
         return f"{what}_source {source!r} is not one of {', '.join(sources)}"
+    return None
+
+
+def _counter_problem(s: BusState) -> str | None:
+    """A broken counter has a reason and a time, and gives no load (TC163)."""
+    match s:
+        case BusState(counter_fault=None, counter_fault_since=None):
+            return None
+        case BusState(counter_fault=None) | BusState(counter_fault_since=None):
+            return (f"counter_fault {s.counter_fault!r} with counter_fault_since "
+                    f"{s.counter_fault_since}: both or neither")
+        case BusState(load_source="door_counter"):
+            return "a broken door counter gives no load"
+    if s.counter_fault not in COUNTER_FAULTS:
+        return f"counter_fault {s.counter_fault!r} is not one of {', '.join(COUNTER_FAULTS)}"
     return None
 
 
@@ -222,7 +252,8 @@ def _problem(s: BusState) -> str | None:
         return f"hold_remaining_s must be non-negative, got {s.hold_remaining_s}"
     return (_source_problem("position", s.position, s.position_source, POSITION_SOURCES)
             or _place_problem(s)
-            or _source_problem("load", s.load, s.load_source, LOAD_SOURCES))
+            or _source_problem("load", s.load, s.load_source, LOAD_SOURCES)
+            or _counter_problem(s))
 
 
 def starting_state(bus: Bus) -> BusState:
@@ -248,6 +279,8 @@ def starting_state(bus: Bus) -> BusState:
         last_heard_at=None,
         load=None,
         load_source=None,
+        counter_fault=None,
+        counter_fault_since=None,
         left_full=None,
         turned_people_away=None,
         seats=bus.seats,

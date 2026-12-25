@@ -7,7 +7,8 @@ Design: docs_modules/01_AGENT_DESIGN.md "Where is the bus"; 02 "Arrival times"; 
 **With a live position** the arrival time is the driving time, plus every wait on the way: a bus
 that is at the start of one of its trips too early stands there until the trip's leave time. That
 is so where it is parked now (TC190), and at a start it still has to pass (T02 or K10, before it
-goes home). It never waits when it is late.
+goes home). It never waits when it is late. For someone **at** such a start the wait counts as well:
+the time is when the bus leaves, not when it pulls in (Samy, 24 Dec 2026), as it is once the bus is parked.
 
 **With no live position** the arrival time is the timetable's own time at the stop, labelled
 approximate, with the time it is due. The bus's place is worked out from the timetable too.
@@ -135,7 +136,8 @@ def _live_leg(state: BusState, fix: Fix, today: _Today, road: Road, campus: Camp
 
 def _live_minutes(state: BusState, fix: Fix, today: _Today, road: Road, campus: Campus, target: str,
                   direction: str | None) -> float | None:
-    """The driving time to ``target`` plus the waits on the way (the module's docstring)."""
+    """The driving time to ``target`` plus the waits on the way, a wait at ``target`` itself included
+    (the module's docstring)."""
     parked = _parked(state, fix, today.legs, campus)
     if parked:      # wherever in the bay it stands, the whole drive is still ahead
         state = replace(state, at_stop=True, segment_left=None)
@@ -145,7 +147,7 @@ def _live_minutes(state: BusState, fix: Fix, today: _Today, road: Road, campus: 
         return None
     starts = sorted({leg.start for leg in today.legs if leg.start > state.path_index})
     drive_to = {start: partial + road.drive(first, start)
-                for start in starts if road.drive(first, start) < onwards}
+                for start in starts if road.drive(first, start) <= onwards}
     if parked and not _goes_on_empty(today, state.path_index, drive_to):
         drive_to = {state.path_index: 0, **drive_to}
     waited = 0.0

@@ -44,10 +44,29 @@ from route_map.stops import distance_m, on_campus, stop_at
 GPS_SOURCES: tuple[str, ...] = ("paj_gps", "driver_device")
 
 
+class Timed:
+    """A message with the sender's own time on it (``timestamp``) and when ORBIT received it
+    (``received_at``). A time with no time zone is campus time."""
+
+    timestamp: datetime
+    received_at: datetime
+
+    @property
+    def sent_at(self) -> datetime:
+        """When the sender says it was."""
+        return campus_time(self.timestamp)
+
+    @property
+    def as_of(self) -> datetime:
+        """When it was, as far as ORBIT can tell: never later than the message arrived. A tablet
+        whose clock is 10 minutes fast would otherwise look live for 10 minutes after it died."""
+        return min(self.sent_at, campus_time(self.received_at))
+
+
 @dataclass(frozen=True)
-class Fix:
+class Fix(Timed):
     """One position message (01 "Message topics", ``buses/{bus_id}/position``), plus when ORBIT
-    received it. A time with no time zone is campus time.
+    received it.
 
     Raises:
         ValueError: on a ``source`` that is not one of :data:`GPS_SOURCES`.
@@ -62,18 +81,6 @@ class Fix:
     def __post_init__(self) -> None:
         if self.source not in GPS_SOURCES:
             raise ValueError(f"source {self.source!r} is not one of {', '.join(GPS_SOURCES)}")
-
-    @property
-    def sent_at(self) -> datetime:
-        """When the device says it was there."""
-        return campus_time(self.timestamp)
-
-    @property
-    def as_of(self) -> datetime:
-        """When the bus was there, as far as ORBIT can tell: never later than the message
-        arrived. A tablet whose clock is 10 minutes fast would otherwise look live for 10
-        minutes after it died."""
-        return min(self.sent_at, campus_time(self.received_at))
 
 
 @dataclass(frozen=True)
@@ -105,7 +112,8 @@ class Tracking:
 
     Attributes:
         fixes: the newest usable position from each source.
-        heard_at: when each source was last heard from, whatever it sent.
+        heard_at: when each source was last heard from, whatever it sent: the two of
+            :data:`GPS_SOURCES`, and ``door_counter`` (bus_load.py).
         read_at: when the bus was at the last position that was used; ``None`` = none yet.
         path: the route and path variant ``place`` belongs to.
         place: see :class:`Place`.
