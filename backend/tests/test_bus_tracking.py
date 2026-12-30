@@ -31,11 +31,11 @@ from agents.bus_tracking import (
     receive,
     refresh,
 )
-from config.thresholds import PLACE_KEPT_FOR, POSITION_LIVE_FOR, STOP_READINGS
+from config.thresholds import PARKED_WITHIN, PLACE_KEPT_FOR, POSITION_LIVE_FOR, STOP_READINGS
 from contracts.departure import CAMPUS_TIME
 from route_map.campus import load_campus
 from route_map.fleet import load_fleet
-from route_map.stops import Stop, stop_at
+from route_map.stops import Stop, distance_m, stop_at
 from small_network import small
 
 # The small, frozen network in place of config/ (tests/small_network.py).
@@ -584,6 +584,60 @@ def test_tc176_anything_counts_as_heard():
     assert heard(tapped, TABLET, T10 + SECOND).heard_at == {TABLET: T10 + SECOND}
     state, _ = refresh(starting_state(FLEET.bus("E1")), tapped, T10, CAMPUS)
     assert (state.last_heard_at, state.position) == (T10, None)
+
+
+# R2, R3: every position that is used is kept once for the departures, with the place after it and whether ORBIT started
+# again with it: at first, and after a gap longer than 90 seconds.
+def test_r3_the_readings_are_kept():
+    ride = Ride().send("kdoj").send("kdoj")
+    ride.wait(EVERY).wait(EVERY)
+    first, second = ride.tracking.readings
+    assert (first.at, first.lat, first.lng, first.again) == (T10 + EVERY, STOPS["kdoj"].lat, STOPS["kdoj"].lng, True)
+    assert (second.again, second.place) == (False, ride.tracking.place)
+    ride.now = second.at + PLACE_KEPT_FOR - EVERY
+    assert ride.send("klg").tracking.readings[-1].again is False
+    ride.now += PLACE_KEPT_FOR - EVERY + SECOND
+    assert ride.send("klg").tracking.readings[-1].again is True
+
+
+# R2, R3: on another path, or none, what was read on the old one says nothing.
+def test_r3_the_readings_belong_to_the_path():
+    ride = Ride().at("klg", "kdoj")
+    assert (len(ride.tracking.readings), ride.tracking.away_at) == (4, T10 + 2 * EVERY)
+    ride.state = replace(ride.state, path_variant="via_jalan_amal")
+    ride.wait(SECOND)
+    assert (ride.tracking.readings, ride.tracking.away_at) == ((), None)
+    ride.state = replace(ride.state, path_variant=None)
+    assert ride.send("klg").tracking.readings == ()
+    assert ride.tracking.read_at == ride.now
+
+
+# R2: ORBIT saw the bus away from KDOJ, more than twice its radius from the pin, since it last started again: only then
+# does it see it arrive there.
+def test_r2_seen_away_from_the_start():
+    lat, lng = STOPS["kdoj"].lat, STOPS["kdoj"].lng
+    assert Tracking().is_away is False
+    ride = Ride().send((lat + 159 / 111_195, lng))
+    assert (ride.tracking.is_away, ride.tracking.away_at) == (False, None)
+    ride.send((lat + 161 / 111_195, lng))
+    assert (ride.tracking.is_away, ride.tracking.away_at) == (True, ride.now)
+    ride.send("kdoj")
+    assert (ride.tracking.is_away, ride.tracking.away_at) == (False, ride.now - EVERY)
+    ride.now += PLACE_KEPT_FOR - EVERY + SECOND
+    ride.send("kdoj")
+    assert (ride.tracking.is_away, ride.tracking.away_at) == (False, None)
+
+
+# R2: exactly twice its radius from the pin is still at KDOJ.
+def test_r2_exactly_as_far_as_a_bus_parks():
+    start = CAMPUS.stops["kdoj"]
+    place = (start.lat + 0.001, start.lng)
+    radius = distance_m(*place, start.lat, start.lng) / PARKED_WITHIN
+    for smaller, is_away in ((0, False), (0.01, True)):
+        stops = CAMPUS.stops | {"kdoj": replace(start, geofence_radius_m=radius - smaller)}
+        state = replace(starting_state(FLEET.bus("E1")), path_variant="via_n24")
+        _, tracking = receive(state, Tracking(), Fix(PAJ, *place, T10, T10), replace(CAMPUS, stops=stops))
+        assert tracking.is_away is is_away
 
 
 # R3: none of the shapes change in place.

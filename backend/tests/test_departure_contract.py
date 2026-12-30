@@ -90,3 +90,14 @@ def test_tc158_facts_carry_their_direction(direction):
 def test_d1_the_drivers_answer_is_not_a_string():
     assert not any(isinstance(answer, str) for answer in TurnedAway)
     assert [answer.value for answer in TurnedAway] == ["yes", "no", "not_sure"]
+
+
+# R2, TC158: the Bus Agent's message is the contract without the Stop Agent's part; "don't know" stays None in it.
+def test_r2_facts_to_dict():
+    facts = _facts(left_full=None, boarded=0, turned_people_away=TurnedAway.NO)
+    assert facts.to_dict() == {
+        "departure_id": "dep-1", "bus_id": "E1", "corridor_id": "E", "stop_id": "kdse", "direction": "outbound",
+        "departed_at": "2026-03-23T07:30:00", "left_full": None, "boarded": 0, "turned_people_away": "no"}
+    assert _facts().to_dict()["turned_people_away"] is None
+    assert set(DepartureSnapshot(facts, 3).to_dict()) - set(facts.to_dict()) == {
+        "waiting_at_departure", "flagged_at_departure", "still_waiting_taps"}

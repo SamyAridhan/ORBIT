@@ -13,9 +13,9 @@ the time is when the bus leaves, not when it pulls in (Samy, 24 Dec 2026), as it
 **With no live position** the arrival time is the timetable's own time at the stop, labelled
 approximate, with the time it is due. The bus's place is worked out from the timetable too.
 
-**An estimate can never look like a departure** (tracker 3.20). A departure is ``at_stop`` going from
-``True`` to ``False``. An estimated place has ``at_stop`` ``None``, always: :class:`BusState` refuses
-any other record.
+**An estimate can never look like a departure** (tracker 3.20). Departures come from GPS readings alone
+(agents/bus_departures.py), and an estimate is not one. In the record, an estimated place has
+``at_stop`` ``None``, always: :class:`BusState` refuses any other.
 
 **An estimate never feeds the tracking** (TC206). Nothing here returns a :class:`Tracking` that
 :func:`~agents.bus_tracking.refresh` did not make, and ``refresh`` writes every position field
@@ -59,8 +59,9 @@ class Arrival:
     due: datetime | None
 
 
-class _Today(NamedTuple):
-    """One bus's day: its legs in time order, midnight, and ``now`` in minutes after it."""
+class Day(NamedTuple):
+    """One bus's day, as :func:`day_of` gives it: its legs in time order, midnight, and ``now`` in minutes
+    after it."""
 
     legs: list[Departure]
     midnight: datetime
@@ -70,12 +71,13 @@ class _Today(NamedTuple):
         return self.midnight + minutes * _MINUTE
 
 
-def _today(state: BusState, timetable: Timetable, now: datetime) -> _Today:
+def day_of(state: BusState, timetable: Timetable, now: datetime) -> Day:
+    """The legs the bus has on the day of ``now``, on the path it is on."""
     now = campus_time(now)
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     legs = [leg for leg in timetable.on(WEEK[now.weekday()])
             if (leg.bus_id, leg.path_variant) == (state.bus_id, state.path_variant)]
-    return _Today(legs, midnight, (now - midnight) / _MINUTE)
+    return Day(legs, midnight, (now - midnight) / _MINUTE)
 
 
 # --- Which trip a bus at a leg's start is there for ---
@@ -118,23 +120,28 @@ def _parked(state: BusState, fix: Fix, legs: list[Departure], campus: Campus) ->
     return distance_m(fix.lat, fix.lng, stop.lat, stop.lng) <= PARKED_WITHIN * stop.geofence_radius_m
 
 
-def _live_leg(state: BusState, fix: Fix, today: _Today, road: Road, campus: Campus) -> Departure | None:
-    """The leg a bus with a live position is waiting for, or the one it is on: of the legs that
-    pass its place, the one due there closest to now, and ``None`` when that is more than
+def leg_passing(legs: list[Departure], place: int, at: float, road: Road) -> Departure | None:
+    """The leg a bus at position ``place`` at ``at`` (minutes after midnight) is on: of the legs that pass
+    there, the one due there closest to then, and ``None`` when that is more than
     :data:`~config.thresholds.ON_LEG_WITHIN` away (a bus driving empty to where its next leg starts).
     At K10, the end of one leg and the start of the next, it is on the next."""
+    off_by = {leg: abs(leg.at + road.drive(leg.start, place) - at)
+              for leg in legs if leg.start <= place <= leg.end}
+    leg = max(off_by, key=lambda leg: (leg.start, -off_by[leg]), default=None)
+    return leg if leg and off_by[leg] * _MINUTE <= ON_LEG_WITHIN else None
+
+
+def _live_leg(state: BusState, fix: Fix, today: Day, road: Road, campus: Campus) -> Departure | None:
+    """The leg a bus with a live position is waiting for, or the one it is on (:func:`leg_passing`)."""
     place = state.path_index
     if place is None:
         return None
     if _parked(state, fix, today.legs, campus):
         return trip_from(today.legs, place, today.now)
-    off_by = {leg: abs(leg.at + road.drive(leg.start, place) - today.now)
-              for leg in today.legs if leg.start <= place <= leg.end}
-    leg = max(off_by, key=lambda leg: (leg.start, -off_by[leg]), default=None)
-    return leg if leg and off_by[leg] * _MINUTE <= ON_LEG_WITHIN else None
+    return leg_passing(today.legs, place, today.now, road)
 
 
-def _live_minutes(state: BusState, fix: Fix, today: _Today, road: Road, campus: Campus, target: str,
+def _live_minutes(state: BusState, fix: Fix, today: Day, road: Road, campus: Campus, target: str,
                   direction: str | None) -> float | None:
     """The driving time to ``target`` plus the waits on the way, a wait at ``target`` itself included
     (the module's docstring)."""
@@ -160,7 +167,7 @@ def _live_minutes(state: BusState, fix: Fix, today: _Today, road: Road, campus: 
     return partial + onwards + waited
 
 
-def _goes_on_empty(today: _Today, place: int, ahead: dict[int, float]) -> bool:
+def _goes_on_empty(today: Day, place: int, ahead: dict[int, float]) -> bool:
     """Whether a bus parked at ``place`` has a leg from further along the way to do first. At 15:10 E1
     is at KDOJ, and its next leg from there is the 16:30. Before that it drives to T02 for the
     16:00: it is at KTC A at 16:04, not after the 16:30."""
@@ -180,7 +187,7 @@ def _along(road: Road, start: int, minutes: float) -> tuple[int, float]:
     return start, 1 - minutes / road.minutes(start)
 
 
-def _estimate(today: _Today, road: Road) -> tuple[int, float | None, Departure] | None:
+def _estimate(today: Day, road: Road) -> tuple[int, float | None, Departure] | None:
     """The bus's place by the timetable, the share of its segment still ahead (``None`` when it is
     waiting at a leg's start), and its leg. R3, TC134.
 
@@ -203,7 +210,7 @@ def _estimate(today: _Today, road: Road) -> tuple[int, float | None, Departure] 
     return after.start, None, after
 
 
-def _due(today: _Today, road: Road, target: str, direction: str | None) -> float | None:
+def _due(today: Day, road: Road, target: str, direction: str | None) -> float | None:
     """The first time today that one of the bus's legs is due at ``target`` (minutes after midnight),
     at a visit inside the direction's stretch. A time that passed no more than
     :data:`~config.thresholds.DUE_KEPT_FOR` ago still counts: ORBIT doesn't know that the bus left.
@@ -228,7 +235,7 @@ def refresh_with_timetable(state: BusState, tracking: Tracking, timetable: Timet
     ``status`` never change here: an estimate is not hearing from the bus.
     """
     state, tracking = refresh(state, tracking, now, campus)
-    today, road = _today(state, timetable, now), campus.road(state.corridor_id, state.path_variant)
+    today, road = day_of(state, timetable, now), campus.road(state.corridor_id, state.path_variant)
     fix = live_fix(tracking.fixes, now)
     fields: dict = {}
     if fix is not None:
@@ -255,7 +262,7 @@ def arrival(state: BusState, tracking: Tracking, timetable: Timetable, now: date
     heard but its direction isn't known: no estimate stands in for that (TC175).
     """
     state, tracking = refresh(state, tracking, now, campus)
-    today, road = _today(state, timetable, now), campus.road(state.corridor_id, state.path_variant)
+    today, road = day_of(state, timetable, now), campus.road(state.corridor_id, state.path_variant)
     fix = live_fix(tracking.fixes, now)
     if fix is None:
         due = _due(today, road, target, direction)

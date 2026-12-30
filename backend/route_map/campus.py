@@ -31,6 +31,10 @@ from route_map.campus_graph import (
 )
 from route_map.stops import STOPS_FILE, Stop, load_stops
 
+#: Round the Cluster, a bus is back at T02 after three positions; round K10, at K9 after two; and through
+#: KDOJ, at KLG after two.
+BACK_WITHIN: int = 3
+
 
 @dataclass(frozen=True)
 class Road:
@@ -80,6 +84,16 @@ class Road:
                     ways.setdefault(self.place(k - b), set()).add(k)
             places = ways[min(ways)]
         return places.pop() if len(places) == 1 else None
+
+    def visit_before(self, stop: str, index: int) -> int:
+        """The place of the last visit of ``stop`` before ``index``, round the end of the cycle if need be."""
+        return max((self.place(k) for k in self.visits(stop)), key=lambda k: (k < index, k))
+
+    def round_again(self, index: int) -> tuple[int, ...]:
+        """The place, if any, where the road is back at the same stop within :data:`BACK_WITHIN` positions.
+        T02 on the way out: T02 on the way home, after T06 and T08."""
+        _, *ahead = range(index, index + BACK_WITHIN + 1)
+        return tuple(self.place(k) for k in ahead if self.path[self.place(k)] == self.path[index])
 
     def direction(self, index: int) -> str:
         """The direction of a bus that has reached ``index``. The stops where a bus on

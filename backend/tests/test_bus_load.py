@@ -19,6 +19,7 @@ from agents.bus_load import (
     DoorCount,
     Stay,
     Tap,
+    at_stop,
     receive_count,
     receive_driver_tap,
     receive_rider_tap,
@@ -65,20 +66,30 @@ class Ride:
     def look(self, clock):
         """A tick."""
         self.state, self.tracking = refresh(self.state, self.tracking, on(clock), CAMPUS)
-        self.state, self.loads = refresh_load(self.state, self.loads, on(clock))
+        self.state, self.loads = refresh_load(self.state, self.tracking, self.loads, on(clock))
         return self
+
+    def read(self, stop, now, north=0):
+        """One reading, ``north`` metres north of a stop."""
+        fix = Fix("paj_gps", CAMPUS.stops[stop].lat + north / 111_195, CAMPUS.stops[stop].lng, now, now)
+        self.state, self.tracking = receive(self.state, self.tracking, fix, CAMPUS)
+        self.state, self.loads = refresh_load(self.state, self.tracking, self.loads, now)
 
     def at(self, stop, clock):
         """Two readings at a stop, the second one at ``clock``."""
         for now in (on(clock) - 10 * SECOND, on(clock)):
-            fix = Fix("paj_gps", CAMPUS.stops[stop].lat, CAMPUS.stops[stop].lng, now, now)
-            self.state, self.tracking = receive(self.state, self.tracking, fix, CAMPUS)
-            self.state, self.loads = refresh_load(self.state, self.loads, now)
+            self.read(stop, now)
         return self
+
+    def arrives(self, clock):
+        """ORBIT sees the bus come to KDOJ: a reading 500 m from it, and two there, the second one at ``clock``."""
+        self.read("kdoj", on(clock) - 20 * SECOND, north=500)
+        return self.at("kdoj", clock)
 
     def count(self, boarded, alighted, clock, sent=None):
         message = DoorCount(boarded, alighted, on(sent or clock), on(clock))
-        self.state, self.tracking, self.loads = receive_count(self.state, self.tracking, self.loads, message, CAMPUS)
+        self.state, self.tracking, self.loads = receive_count(
+            self.state, self.tracking, self.loads, message, TIMETABLE, CAMPUS)
         return self
 
     def driver(self, level, clock, sent=None):
@@ -157,7 +168,7 @@ def test_r2_a_running_sum():
 def test_r2_the_sum_starts_again_at_kdoj_only():
     ride = leaving_kdoj(30).at("cluster_t08", "7:01").count(0, 0, "7:01").at("cluster_t02", "7:02").count(5, 10, "7:02")
     assert ride.load == (25, COUNTER)
-    assert ride.at("kdoj", "7:04").load == (25, COUNTER)
+    assert ride.arrives("7:04").load == (25, COUNTER)
     assert ride.count(3, 27, "7:04:30").load == (3, COUNTER)
     assert ride.count(4, 1, "7:04:50").load == (7, COUNTER)
     assert ride.at("klg", "7:06").count(0, 1, "7:06:30").load == (6, COUNTER)
@@ -169,14 +180,14 @@ def test_r2_no_known_start():
     ride = Ride().at("klg", "7:01").count(8, 0, "7:01:30")
     assert ride.load == NOTHING
     assert ride.driver("full", "7:01:40").load == (45, DRIVER)
-    assert ride.at("kdoj", "7:03").load == (45, DRIVER)
+    assert ride.arrives("7:03").load == (45, DRIVER)
     assert ride.count(2, 0, "7:03:10").load == (2, COUNTER)
 
 
 # R2: GPS drops and comes back while the bus stands at KDOJ: the people who got on already are not lost. The same with
 # a reading that isn't at any stop in between.
 def test_r2_gps_drops_at_kdoj():
-    ride = Ride().at("klg", "7:50").at("kdoj", "7:53").count(0, 27, "7:53:30").count(6, 0, "7:54").count(0, 0, "7:55")
+    ride = Ride().at("klg", "7:50").arrives("7:53").count(0, 27, "7:53:30").count(6, 0, "7:54").count(0, 0, "7:55")
     assert ride.look("7:57").state.position is None
     assert ride.load == (6, COUNTER)
     assert ride.at("kdoj", "7:58").load == (6, COUNTER)
@@ -192,7 +203,7 @@ def test_r2_one_message_counts_once():
 # R2: a message from before the sum's start doesn't count, whenever it comes in; one from the bus's stay at KDOJ does,
 # although it comes in after the bus has left; at KDOJ is decided by the message's time as well.
 def test_r2_late_messages():
-    ride = Ride().at("klg", "7:50").count(0, 5, "7:50:30").at("kdoj", "7:53").count(0, 27, "7:53:30")
+    ride = Ride().at("klg", "7:50").count(0, 5, "7:50:30").arrives("7:53").count(0, 27, "7:53:30")
     assert ride.count(9, 0, "7:54", sent="7:51").load == (0, COUNTER)
     ride.at("kdoj", "7:59").count(0, 0, "7:59:30").at("klg", "8:01").count(8, 0, "8:01:20")
     assert ride.count(12, 4, "8:01:30", sent="7:59").load == (20, COUNTER)
@@ -207,7 +218,7 @@ def test_r2_a_late_message_starts_no_sum():
 # R2: the doors close in the very second the bus is first known to be at KDOJ: who got off then is not taken from the
 # new sum.
 def test_r2_a_message_from_the_second_of_arrival():
-    ride = leaving_kdoj(27).at("cluster_t08", "7:01").count(0, 0, "7:02").count(0, 27, "7:03").at("kdoj", "7:03")
+    ride = leaving_kdoj(27).at("cluster_t08", "7:01").count(0, 0, "7:02").count(0, 27, "7:03").arrives("7:03")
     assert ride.loads.stay.since == on("7:03")
     assert (ride.count(12, 0, "7:03:30").load, ride.fault) == ((12, COUNTER), NOTHING)
 
@@ -217,7 +228,7 @@ def test_r2_a_message_from_the_second_of_arrival():
 def test_r2_the_order_within_a_cycle():
     messages = [((20, 3), "7:00"), ((8, 0), "7:00:30"), ((9, 1), "7:01"), ((0, 18), "7:01:30"), ((0, 14), "7:02")]
     for order in permutations(messages):
-        ride = Ride().at("kdoj", "7:00").at("klg", "7:00:20").at("kdse", "7:00:50").at("cp", "7:01:20").at("n24", "7:01:50")
+        ride = Ride().arrives("7:00").at("klg", "7:00:20").at("kdse", "7:00:50").at("cp", "7:01:20").at("n24", "7:01:50")
         for k, (people, sent) in enumerate(order):
             ride.count(*people, f"7:02:{10 + k}", sent=sent)
         assert (ride.load, ride.fault) == ((4, COUNTER), NOTHING)
@@ -245,9 +256,99 @@ def test_r2_an_estimate_is_not_a_place():
     ride = Ride()
     for clock in ("6:59", "7:00", "7:03", "7:06", "7:12", "7:26", "7:53"):
         ride.state, ride.tracking = refresh_with_timetable(ride.state, ride.tracking, TIMETABLE, on(clock), CAMPUS)
-        ride.state, ride.loads = refresh_load(ride.state, ride.loads, on(clock))
+        ride.state, ride.loads = refresh_load(ride.state, ride.tracking, ride.loads, on(clock))
     assert (ride.state.position, ride.state.position_source) == ("kdoj", "timetable")
     assert (ride.loads.stay, ride.loads.stop, ride.loads.direction, ride.fault) == (None, None, None, NOTHING)
+
+
+# R2: the sum starts at 0 with a message up to 3 minutes after the bus was last seen away from KDOJ, here at 7:52:40. A second
+# later it says nothing: people may have got on uncounted.
+@pytest.mark.parametrize(("clock", "load"), [("7:55:40", (6, COUNTER)), ("7:55:41", NOTHING)])
+def test_r2_heard_soon_after_it_came(clock, load):
+    ride = Ride().at("klg", "7:50").arrives("7:53").at("kdoj", "7:55").count(6, 9, clock)
+    assert (ride.load, ride.count(0, 0, "7:56").load) == (load, load)
+
+
+# R2: a bus that stood out of sight near KDOJ for long before it was seen there was not seen arriving.
+def test_r2_out_of_sight_near_kdoj():
+    ride = Ride().at("klg", "7:50")
+    ride.read("kdoj", on("7:51"), north=500)
+    for clock in ("7:52", "7:53", "7:54", "7:55"):
+        ride.read("kdoj", on(clock), north=130)
+    assert ride.at("kdoj", "7:56").count(6, 0, "7:56").load == NOTHING
+
+
+# R2: a message the counter gave before the bus came is not hearing it at KDOJ, however late it comes in.
+def test_r2_a_message_from_before_it_came():
+    ride = Ride().at("klg", "7:50").arrives("7:55").count(6, 0, "7:55:30", sent="7:54")
+    assert (ride.load, ride.count(5, 0, "7:59").load) == (NOTHING, NOTHING)
+
+
+# R2: before the bus's first trip, at 7:00, the sum starts whoever saw it come, with everybody who got on since midnight. At
+# 7:00 it doesn't any more.
+def test_r2_before_the_first_trip():
+    for clock, load in (("6:59:59", (6, COUNTER)), ("7:00", NOTHING)):
+        assert Ride().at("kdoj", "6:59").count(6, 9, clock).load == load
+    ride = Ride()
+    midnight = on("0:00")
+    for sent in (midnight, midnight + timedelta(microseconds=1), on("6:50")):
+        ride.state, ride.tracking, ride.loads = receive_count(
+            ride.state, ride.tracking, ride.loads, DoorCount(5, 0, sent, on("6:50")), TIMETABLE, CAMPUS)
+    assert ride.at("kdoj", "6:55").count(0, 0, "6:55").load == (10, COUNTER)
+
+
+# R2: a bus with no trip at all today has no first trip to be early for.
+def test_r2_no_trip_today():
+    ride = Ride(path="via_jalan_amal").at("kdoj", "6:55").count(6, 0, "6:56")
+    assert ride.load == NOTHING
+
+
+# R2: nobody saw the bus come to KDOJ, but the counter kept talking: the old sum goes on, and here people getting off count too.
+# When it is seen coming the next time, the sum starts again.
+def test_r2_the_old_sum_goes_on():
+    ride = leaving_kdoj(20).at("klg", "7:01").count(8, 0, "7:01:30").count(0, 0, "7:04").count(0, 0, "7:06:50")
+    assert ride.at("kdoj", "7:08").count(0, 26, "7:08:10").load == (2, COUNTER)
+    assert ride.count(9, 1, "7:09").load == (10, COUNTER)
+    assert ride.at("klg", "7:10").count(3, 1, "7:10:10").load == (12, COUNTER)
+    assert ride.arrives("7:12").count(4, 9, "7:12:10").load == (4, COUNTER)
+
+
+# R2: unless the counter was quiet for 3 minutes before it spoke at KDOJ: from 7:06:10 to 7:09:10. The bus was at KDOJ at 7:08.
+@pytest.mark.parametrize(("last", "load"), [("7:06:11", (10, COUNTER)), ("7:06:10", NOTHING)])
+def test_r2_the_old_sum_needs_a_counter_that_talks(last, load):
+    ride = leaving_kdoj(20).at("klg", "7:01").count(0, 0, "7:01").count(0, 0, "7:03").count(0, 0, "7:05").count(0, 0, last).at("kdoj", "7:08")
+    assert ride.count(0, 10, "7:09:10").load == load
+
+
+# R2: GPS and the counter both quiet for 3 minutes on the road: nobody knows what happened at the doors. The sum is lost until
+# KDOJ. With either of the two heard in between it is not.
+@pytest.mark.parametrize(("seen", "heard", "load"), [
+    ("7:02", "7:01:30", NOTHING), ("7:02:01", "7:01:30", (28, COUNTER)), ("7:01:30", "7:02:01", (28, COUNTER)),
+    ("7:01:30", "7:02", NOTHING)])
+def test_r2_both_quiet_on_the_road(seen, heard, load):
+    ride = leaving_kdoj(20).at("klg", "7:01").count(8, 0, "7:01:10")
+    for clock, what in sorted([(on(seen), "seen"), (on(heard), "heard")]):
+        now = f"{clock.hour}:{clock.minute}:{clock.second}"
+        ride = ride.at("klg", now) if what == "seen" else ride.count(0, 0, now)
+    assert ride.look("7:05").fault == NOTHING
+    assert ride.count(0, 0, "7:05").load == load
+
+
+# R2: what counts for one stop: later than when the bus left the stop before, and up to when it left this one. The number on board
+# is the one when it left.
+@pytest.mark.parametrize(("clock", "counts"), [("7:01", False), ("7:01:01", True), ("7:02", True), ("7:02:01", False)])
+def test_r2_what_counts_for_one_stop(clock, counts):
+    ride = leaving_kdoj().at("klg", "7:00:50").count(0, 0, "7:00:55").count(7, 2, clock)
+    ride.driver("full", clock)
+    found = at_stop(ride.state, ride.loads, on("7:01"), on("7:02"), at_start=False)
+    assert (found.boarded, found.doors_used, found.tap) == ((7, True, "full") if counts else (0, False, None))
+    assert found.load == (20 if clock == "7:02:01" else 25)
+
+
+# R2: every tap of the driver's is kept for 10 minutes, for what he said at each stop.
+def test_r2_his_taps_are_kept_for_ten_minutes():
+    ride = Ride(counter=False).driver("half", "7:00").driver("full", "7:01")
+    assert [len(ride.look(clock).loads.tapped) for clock in ("7:10", "7:10:01", "7:11", "7:11:01")] == [2, 1, 1, 0]
 
 
 # --- A broken counter ---
@@ -288,9 +389,9 @@ def test_tc163_silent():
     assert (ride.look("7:03:59").load, ride.fault) == ((28, COUNTER), NOTHING)
     assert (ride.look("7:04").load, ride.fault) == (NOTHING, ("silent", "07:01:00"))
     ride = leaving_kdoj().at("klg", "7:01").count(8, 0, "7:01")
-    for clock in ("7:02", "7:03", "7:04", "7:30"):
-        assert (ride.at("klg", clock).load, ride.fault) == ((28, COUNTER), NOTHING)
-    assert ride.at("kdse", "7:31").fault == ("silent", "07:01:00")
+    for minute in range(2, 11):
+        assert (ride.at("klg", f"7:{minute}").load, ride.fault) == ((28, COUNTER), NOTHING)
+    assert ride.at("kdse", "7:11").fault == ("silent", "07:01:00")
 
 
 # TC163, R2: a counter that never spoke is silent too, 3 minutes after ORBIT began to listen, and never "0 people".
@@ -309,7 +410,7 @@ def test_tc163_a_silent_counter_works_again_at_kdoj():
     silent = ("silent", "06:59:00")
     assert (ride.load, ride.fault) == (NOTHING, silent)
     assert (ride.count(5, 0, "7:04:10").load, ride.fault) == (NOTHING, silent)
-    assert (ride.at("kdoj", "7:06").load, ride.fault) == (NOTHING, silent)
+    assert (ride.arrives("7:06").load, ride.fault) == (NOTHING, silent)
     assert (ride.count(0, 30, "7:06:20").load, ride.fault) == ((0, COUNTER), NOTHING)
     assert ride.count(12, 0, "7:06:40").load == (12, COUNTER)
 
@@ -326,8 +427,8 @@ def test_tc163_the_silence_is_noticed_without_a_tick():
 # it speaks again.
 def test_tc163_a_late_message_does_not_mend_it():
     ride = leaving_kdoj().at("klg", "7:01").at("kdse", "7:03").count(0, 0, "7:04")
-    since, until = ride.loads.stay
-    ride.loads = replace(ride.loads, stay=Stay(since + 0 * SECOND, until))      # equal, not the same object
+    since, until, start_by = ride.loads.stay
+    ride.loads = replace(ride.loads, stay=Stay(since + 0 * SECOND, until, start_by))      # equal, not the same object
     assert ride.count(5, 0, "7:04:10", sent="6:58").fault == ("silent", "06:59:00")
 
 
@@ -460,10 +561,10 @@ def test_r2_time_zones():
     utc, naive = on("7:01").astimezone(UTC), on("7:01").replace(tzinfo=None)
     for sent, received in ((utc, naive), (naive, utc)):
         ride.state, ride.tracking, ride.loads = receive_count(
-            ride.state, ride.tracking, ride.loads, DoorCount(8, 0, sent, received), CAMPUS)
+            ride.state, ride.tracking, ride.loads, DoorCount(8, 0, sent, received), TIMETABLE, CAMPUS)
         assert ride.load == (28, COUNTER)
     for now in (utc, naive):
-        assert refresh_load(ride.state, ride.loads, now)[0] == ride.state
+        assert refresh_load(ride.state, ride.tracking, ride.loads, now)[0] == ride.state
 
 
 # R2: nothing changes in place: a new message gives a new memory.

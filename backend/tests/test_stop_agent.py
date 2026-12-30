@@ -716,6 +716,19 @@ def test_tc143_a_tap_when_no_bus_has_left_full_confirms_nothing():
     assert book.departures["E1-0730"].still_waiting_taps == 0
 
 
+# R5, D1: ORBIT doesn't know whether the bus left full (None): it is never blamed. The tap is one person waiting, and
+# goes to an earlier bus that did leave full, if there is one.
+def test_r5_a_bus_nobody_knows_about_is_never_blamed():
+    book = add_initial_signal(new_signal_book("kdse", "E", OUT), "ali", at(7, 25))
+    unknown = record_departure(book, dep("E1-0730", at(7, 30), full=None))
+    tapped = apply_signal(unknown, "ali", SignalType.STILL_WAITING, at(7, 32))
+    assert (waiting_count(tapped), left_behind_by_departure(tapped)) == (1, {})
+    assert (tapped.records["ali"].status, tapped.departures["E1-0730"].still_waiting_taps) == (W, 0)
+    assert tapped.departures["E1-0730"].to_dict()["left_full"] is None
+    book = record_departure(record_departure(book, dep("E3-0728", at(7, 28), full=True)), unknown.departures["E1-0730"].facts)
+    assert left_behind_by_departure(apply_signal(book, "ali", SignalType.STILL_WAITING, at(7, 32))) == {"E3-0728": 1}
+
+
 def test_a_tap_with_no_departure_at_all_confirms_nothing():
     book = add_initial_signal(new_signal_book("kdse", "E", OUT), "ali", at(7, 25))
     book = apply_signal(book, "ali", SignalType.STILL_WAITING, at(7, 27))

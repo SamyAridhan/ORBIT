@@ -19,9 +19,12 @@ Three steps, each its own function:
 readings in a row, a stop is left after as many away from it, and a stop that is behind the bus
 does not move it until a second stop agrees (TC174).
 
-**Seen and skipped are kept apart**, for the departures of task 5: ``position`` only ever moves
-to a stop the bus was seen at. A stop skipped in a GPS gap is never a position, so the bus never
-leaves it: a real departure is ``at_stop`` going from ``True`` to ``False`` with the position live.
+**Seen and skipped are kept apart:** ``position`` only ever moves to a stop the bus was seen at. A stop
+skipped in a GPS gap is never a position.
+
+**Nothing here says that a bus has left a stop.** ``at_stop`` only says whether the readings are in the
+stop's circle, and a bus parked 60 m from the pin drifts in and out of it. Departures are worked out
+from the readings kept in :attr:`Tracking.readings`, in agents/bus_departures.py.
 
 Everything here is a pure function: :func:`receive` and :func:`refresh` take the bus's record and
 its :class:`Tracking`, and return new ones. The wiring to MQTT is Block 5.
@@ -33,9 +36,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from types import MappingProxyType
+from typing import NamedTuple
 
 from agents.bus_agent import BusState
-from config.thresholds import PLACE_KEPT_FOR, POSITION_LIVE_FOR, STOP_READINGS
+from config.thresholds import (
+    PARKED_WITHIN,
+    PLACE_KEPT_FOR,
+    POSITION_LIVE_FOR,
+    STOP_READINGS,
+)
 from contracts.departure import campus_time
 from route_map.campus import Campus, Road
 from route_map.stops import distance_m, on_campus, stop_at
@@ -90,7 +99,7 @@ class Place:
     Attributes:
         stop: the last stop that counted; ``None`` = none yet.
         index: which visit of it, as a place on the path; ``None`` = direction not known.
-        at_stop: the bus is still there.
+        at_stop: the readings are still there. Not whether the bus has left (the module's docstring).
         matched: the stop of the latest reading; ``None`` = at no stop.
         in_a_row: how many readings in a row said so.
         away: how many readings in a row were not at ``stop``.
@@ -106,6 +115,17 @@ class Place:
     odd_stop: str | None = None
 
 
+class Reading(NamedTuple):
+    """One position that was used: when and where, the place after it, and whether ORBIT started again with
+    it: nothing from before it says where the bus is."""
+
+    at: datetime
+    lat: float
+    lng: float
+    place: Place
+    again: bool
+
+
 @dataclass(frozen=True)
 class Tracking:
     """What ORBIT remembers about a bus's positions, beside its record. Start with ``Tracking()``.
@@ -117,6 +137,10 @@ class Tracking:
         read_at: when the bus was at the last position that was used; ``None`` = none yet.
         path: the route and path variant ``place`` belongs to.
         place: see :class:`Place`.
+        is_away: the latest reading was clearly away from the start of the path.
+        away_at: the latest one that was, since ORBIT last started again: when the bus arrived there, if it
+            has. ``None`` = nobody saw it arrive.
+        readings: the positions used since agents/bus_departures.py last looked at them, oldest first.
     """
 
     fixes: Mapping[str, Fix] = field(default_factory=lambda: MappingProxyType({}))
@@ -124,6 +148,9 @@ class Tracking:
     read_at: datetime | None = None
     path: tuple[str | None, str | None] = (None, None)
     place: Place = Place()
+    is_away: bool = False
+    away_at: datetime | None = None
+    readings: tuple[Reading, ...] = ()
 
 
 # --- Which position (TC172) ---
@@ -230,7 +257,8 @@ def refresh(state: BusState, tracking: Tracking, now: datetime,
     road = campus.road(state.corridor_id, state.path_variant)
     fix = live_fix(tracking.fixes, now)
     if tracking.path != (state.corridor_id, state.path_variant):
-        tracking = replace(tracking, path=(state.corridor_id, state.path_variant), place=Place())
+        tracking = replace(tracking, path=(state.corridor_id, state.path_variant), place=Place(),
+                           away_at=None, readings=())
     if fix and (tracking.read_at is None or fix.as_of > tracking.read_at):
         tracking = _read(tracking, fix, road, campus)
     state = replace(state, last_heard_at=max(tracking.heard_at.values(), default=None),
@@ -240,13 +268,17 @@ def refresh(state: BusState, tracking: Tracking, now: datetime,
 
 def _read(tracking: Tracking, fix: Fix, road: Road | None, campus: Campus) -> Tracking:
     """One position, used once: a second look at the same one is not a second reading."""
-    place = tracking.place
     if tracking.read_at is not None and fix.as_of - tracking.read_at > PLACE_KEPT_FOR:
-        place = Place()
-    if road is not None:
-        on_path = (campus.stops[stop] for stop in road.path)
-        place = next_place(place, road, stop_at(on_path, fix.lat, fix.lng))
-    return replace(tracking, read_at=fix.as_of, place=place)
+        tracking = replace(tracking, place=Place(), away_at=None)
+    if road is None:
+        return replace(tracking, read_at=fix.as_of)
+    on_path = (campus.stops[stop] for stop in road.path)
+    place = next_place(tracking.place, road, stop_at(on_path, fix.lat, fix.lng))
+    reading = Reading(fix.as_of, fix.lat, fix.lng, place, again=tracking.place == Place())
+    start, *_ = (campus.stops[stop] for stop in road.path)
+    is_away = distance_m(fix.lat, fix.lng, start.lat, start.lng) > PARKED_WITHIN * start.geofence_radius_m
+    return replace(tracking, read_at=fix.as_of, place=place, readings=(*tracking.readings, reading),
+                   is_away=is_away, away_at=fix.as_of if is_away else tracking.away_at)
 
 
 def _position_fields(fix: Fix | None, place: Place, road: Road | None, campus: Campus) -> dict:

@@ -5,7 +5,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from route_map.campus import Road, load_campus
+from route_map.campus import BACK_WITHIN, Road, load_campus
 from route_map.campus_graph import build_graph, load_calls_at, load_directions, load_paths
 from route_map.stops import load_stops
 from small_network import ROUTES_FILE, STOPS_FILE, small
@@ -141,3 +141,19 @@ def test_r13_minutes_and_eta():
     assert E5.eta(0, "klg") is None
     assert N24.eta(8, "klg", "outbound") is None
     assert N24.eta(8, "klg", "return") == 20
+
+
+# R3: the visit of a stop before a place: the one just passed, and round the end of the cycle for KDOJ's side.
+@pytest.mark.parametrize(("stop", "index", "visit"), [
+    ("ktc", 6, 5), ("ktc", 10, 9), ("ktc", 5, 9), ("klg", 0, 13), ("klg", 2, 1), ("kdoj", 1, 0), ("cluster_t08", 3, 7)])
+def test_r3_the_visit_before(stop, index, visit):
+    assert N24.visit_before(stop, index) == visit
+
+
+# R3: where the road is back at the same stop within three places: round the Cluster, round K9/10, and through KDOJ.
+def test_r3_round_again():
+    assert BACK_WITHIN == 3
+    assert {k: N24.round_again(k) for k in range(14) if N24.round_again(k)} == {6: (8,), 13: (1,)}
+    assert {k: WEEKEND.round_again(k) for k in range(12) if WEEKEND.round_again(k)} == {5: (7,), 11: (1,)}
+    assert made_up("abcadefga").round_again(0) == (3,)
+    assert made_up("abcdaefga").round_again(0) == ()
