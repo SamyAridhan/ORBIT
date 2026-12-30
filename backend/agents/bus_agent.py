@@ -15,6 +15,8 @@ Block 3 state of this module:
             departure. The estimate, and the wait of a parked bus, are agents/bus_timetable.py.
   Task 4  — how full the bus is, and whether its door counter is broken: the fields are here. What
             fills them in is agents/bus_load.py.                          TC130, TC163
+  Task 5  — when the bus has left a stop, on which trip, and whether it was full: left_full is set by
+            agents/bus_departures.py, which makes the DepartureFacts.     TC166, TC191
 
 **What a bus is doing, and whether ORBIT can hear it, are two facts** (01, 23 Dec 2026).
 ``status`` is what it was last known to be doing; :func:`not_heard_from` works out the other
@@ -74,10 +76,11 @@ class BusState:
         position: the last stop it passed on the road, whether or not it calls there;
             ``None`` = don't know.
         position_source: one of :data:`POSITION_SOURCES`; ``None`` when there is no position.
-        at_stop: ``True`` while the bus is at ``position``, ``False`` once it has left;
-            ``None`` when there is no position, and always when the position is the timetable's
-            estimate: a departure is this going from ``True`` to ``False``, and an estimate
-            must never look like one (tracker 3.20).
+        at_stop: ``True`` while the readings are in the circle of ``position``, ``False`` once
+            they are not; ``None`` when there is no position, and always when the position is the
+            timetable's estimate (tracker 3.20). **This going to ``False`` is not a departure**:
+            a bus parked 60 m from the stop's pin does it again and again. When a bus has left is
+            worked out in agents/bus_departures.py.
         next_stop: the next stop it calls at; ``None`` = don't know, or none.
         direction: ``outbound`` or ``return`` (:data:`~route_map.campus_graph.DIRECTIONS`);
             ``None`` = don't know.
@@ -95,7 +98,8 @@ class BusState:
             counter is never the ``load_source``.
         counter_fault_since: from when its numbers are no good: the last message of a silent
             counter (or when ORBIT began to listen, if there was none), the first impossible one.
-        left_full: whether it left its last stop full; ``None`` = don't know, never "no".
+        left_full: whether it left its last stop full, as far as ORBIT noticed it leaving;
+            ``None`` = don't know, never "no".
         turned_people_away: the driver's answer; ``None`` = not asked or no answer.
         seats: seats on the bus.
         capacity: seats plus standing room. "Full" means this (tracker 3.23).

@@ -92,10 +92,11 @@ class DepartureFacts:
             Agent fills it from the leg it is on (Block 3). The Stop Agent records the
             departure only in the book for this stop, route and direction (TC158).
         departed_at: when it left.
-        left_full: door counter at the bus's capacity (seats plus standing room), or the
-            driver tapped "full".
-        boarded: how many boarded here, from the door counter; ``None`` when the
-            bus has none.
+        left_full: whether the bus left full: the door counter shows its capacity (seats plus
+            standing room) minus a margin or more, or the driver tapped "full". ``None`` =
+            ORBIT doesn't know, never "it had room" (tracker 3.19).
+        boarded: how many boarded here, from the door counter; 0 when ORBIT saw the bus drive
+            past; ``None`` = ORBIT doesn't know (no working counter, say).
         turned_people_away: see :class:`TurnedAway`.
 
     Raises:
@@ -109,7 +110,7 @@ class DepartureFacts:
     stop_id: str
     direction: str
     departed_at: datetime
-    left_full: bool
+    left_full: bool | None
     boarded: int | None = None
     turned_people_away: TurnedAway | None = None
 
@@ -120,6 +121,20 @@ class DepartureFacts:
             raise ValueError(f"direction must be one of {', '.join(DIRECTIONS)}, got {self.direction!r}")
         if self.boarded is not None and self.boarded < 0:
             raise ValueError(f"boarded must be non-negative, got {self.boarded}")
+
+    def to_dict(self) -> dict[str, Any]:
+        """The Bus Agent's part of the contract, for a message or a log."""
+        return {
+            "departure_id": self.departure_id,
+            "bus_id": self.bus_id,
+            "corridor_id": self.corridor_id,
+            "stop_id": self.stop_id,
+            "direction": self.direction,
+            "departed_at": self.departed_at.isoformat(),
+            "left_full": self.left_full,
+            "boarded": self.boarded,
+            "turned_people_away": self.turned_people_away.value if self.turned_people_away else None,
+        }
 
 
 @dataclass(frozen=True)
@@ -152,19 +167,7 @@ class DepartureSnapshot:
 
     def to_dict(self) -> dict[str, Any]:
         """The contract's fields, for a message or a log. No tokens."""
-        f = self.facts
-        return {
-            "departure_id": f.departure_id,
-            "bus_id": f.bus_id,
-            "corridor_id": f.corridor_id,
-            "stop_id": f.stop_id,
-            "direction": f.direction,
-            "departed_at": f.departed_at.isoformat(),
-            "left_full": f.left_full,
-            "boarded": f.boarded,
-            "turned_people_away": (
-                f.turned_people_away.value if f.turned_people_away is not None else None
-            ),
+        return self.facts.to_dict() | {
             "waiting_at_departure": self.waiting_at_departure,
             "flagged_at_departure": self.flagged_at_departure,
             "still_waiting_taps": self.still_waiting_taps,

@@ -38,8 +38,9 @@ STOP_READINGS: int = 2
 PLACE_KEPT_FOR: timedelta = timedelta(seconds=90)
 
 #: How far from a stop's pin a bus may stand and still count as parked there, in stop radii (Block 3
-#: task 3; TC205). For arrival times only. With the circle alone (1), a bus parked 60 m from
-#: the pin seemed to have left whenever GPS drifted. PLACEHOLDER.
+#: task 3; TC205). For arrival times, and for whether ORBIT saw a bus come to KDOJ (task 5); never for
+#: departures. With the circle alone (1), a bus parked 60 m from the pin seemed to have left whenever GPS
+#: drifted. PLACEHOLDER.
 PARKED_WITHIN: int = 2
 
 #: How long a timetable time that has just passed still counts, as 0 minutes, when there is no live
@@ -68,6 +69,30 @@ TAP_KEPT_FOR: timedelta = timedelta(minutes=10)
 #: The levels a tap can have, about empty, half and full, as shares of the bus's capacity (Block 3 task 4;
 #: D1). PLACEHOLDER.
 TAP_SHARES: dict[str, float] = {"empty": 0, "half": 0.5, "full": 1}
+
+#: How much nearer to the next stop on its road than its own stop is, in metres, a bus must be to be on its way
+#: there; half the way where that is shorter (Block 3 task 5). It has to be so for STOP_READINGS readings
+#: in a row. PLACEHOLDER.
+ON_ITS_WAY_M: float = 200
+
+#: How early a bus may leave a trip's first stop and still be on that trip (Block 3 task 5). A bus that
+#: leaves earlier than this is driving empty. PLACEHOLDER.
+TRIP_EARLY: timedelta = timedelta(minutes=10)
+
+#: Below the capacity by no more than this, a door counter says "full" (Samy, 25 Dec 2026): 42 of 45.
+#: Counters miss a few people. Not the old 85% rule. PLACEHOLDER.
+FULL_MARGIN: int = 3
+
+#: ORBIT saw a bus drive past a stop when no two readings since the stop before were further apart than
+#: DRIVE_PAST_READINGS, and the bus was at the stop for less than DRIVE_PAST_WITHIN (Block 3 task 5). With
+#: readings further apart it can't tell at which of two stops people got on either. PLACEHOLDER.
+DRIVE_PAST_READINGS: timedelta = timedelta(seconds=15)
+DRIVE_PAST_WITHIN: timedelta = timedelta(seconds=25)
+
+#: No bus drives faster than this, in metres a second (90 km/h). Two places on the path that are further apart
+#: than that allows mean that ORBIT had the bus wrong, not that it passed the stops between (Block 3 task 5).
+#: PLACEHOLDER.
+TOP_SPEED: float = 25
 
 #: A box around the campus, (lowest, highest) degrees. A stop outside it is a mistake in
 #: config/stops.json (lat and lng swapped, say); a GPS position outside it is not used.

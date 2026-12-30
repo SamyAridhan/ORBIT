@@ -22,6 +22,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from agents.bus_agent import arrival_minutes, starting_state
+from agents.bus_departures import Watch, departures
 from agents.bus_load import (
     DoorCount,
     Tap,
@@ -33,7 +34,16 @@ from agents.bus_load import (
 )
 from agents.bus_timetable import arrival, refresh_with_timetable
 from agents.bus_tracking import Fix, Tracking, receive
-from agents.stop_agent import build_stop_state
+from agents.stop_agent import (
+    SignalType,
+    add_initial_signal,
+    apply_signal,
+    build_stop_state,
+    left_behind_by_departure,
+    new_signal_book,
+    record_departure,
+    waiting_count,
+)
 from config.thresholds import PLACE_KEPT_FOR, STOP_READINGS
 from contracts.departure import CAMPUS_TIME
 from demand.expected_rule import NO_EXPECTED_STOP_IDS
@@ -897,10 +907,10 @@ def _morning(doors, start="06:55", dead_from="09:00", no_gps=("09:00", "09:00"),
             drive.send(*_where(drive.now + EVERY))
         now = drive.now
         state, tracking = refresh_with_timetable(drive.state, drive.tracking, TIMETABLE, now, CAMPUS)
-        state, loads = refresh_load(state, loads, now)
+        state, loads = refresh_load(state, tracking, loads, now)
         people = doors.get(now, (0, 0) if now.second == 40 else None)
         if people is not None and now < dead:
-            state, tracking, loads = receive_count(state, tracking, loads, DoorCount(*people, now, now), CAMPUS)
+            state, tracking, loads = receive_count(state, tracking, loads, DoorCount(*people, now, now), TIMETABLE, CAMPUS)
         for clock, who, level in taps:
             tap = Tap(level, now, now)
             if _on("mon", clock) == now and who == "driver":
@@ -969,3 +979,410 @@ def test_tc130_e1s_monday_by_taps():
     assert _morning(DOORS, has_counter=False, taps=taps) == NOTHING_YET | {
         "07:03:00": (45, "rider_taps", None), "07:06:00": (22, "driver_tap", None), "07:16:10": (None, None, None),
         "07:17:00": (22, "rider_taps", None), "07:18:00": (45, "rider_taps", None), "07:25:00": (None, None, None)}
+
+
+# --- When a bus has left a stop (Block 3 task 5) ---
+
+class Run:
+    """A bus on the real road on one day, from ``start``, and all that ORBIT hears of it: a position every ``every``
+    seconds, in straight lines at 30 km/h; the door counter's sign of life at 40 seconds past each minute; and
+    what ``door`` and ``tap`` say, there and then. ``phase`` moves the positions by that many seconds. Each reported departure is kept with when it was reported.
+
+    ``gps`` and ``counter`` switch the two off and on; ``off_pin`` parks the bus that many metres north of the pin
+    while it stands; ``noise`` is the GPS error in metres."""
+
+    def __init__(self, start, bus="E1", day="mon", at=0, every=10, phase=0, has_counter=True, noise=0.0, seed=0):
+        self.midnight, self.seconds = _on(day, "00:00"), 60 * parse_time(start)
+        self.road = CAMPUS.road("E", TIMETABLE.path_variant(bus, day))
+        record = replace(FLEET.bus(bus), has_door_counter=has_counter)
+        self.state = replace(starting_state(record), path_variant=TIMETABLE.path_variant(bus, day))
+        self.tracking, self.loads, self.watch = Tracking(), starting_loads(record), Watch()
+        self.place, self.every, self.phase, self.noise, self.dice = at, every, phase, noise, random.Random(seed)
+        self.gps = self.counter = True
+        self.off_pin, self.reports = 0, []
+
+    @property
+    def now(self):
+        return self.midnight + timedelta(seconds=self.seconds)
+
+    def _look(self):
+        self.state, self.tracking, self.loads, self.watch, reports = departures(
+            self.state, self.tracking, self.loads, self.watch, TIMETABLE, self.now, CAMPUS)
+        self.reports += [(self.now, facts) for facts in reports]
+
+    def _send(self, lat, lng):
+        lat, lng = (degrees + self.dice.gauss(0, self.noise) / 111_195 for degrees in (lat, lng))
+        self.state, self.tracking = receive(
+            self.state, self.tracking, Fix("paj_gps", lat, lng, self.now, self.now), CAMPUS)
+
+    def _pass(self, seconds, here, there):
+        """That many seconds go by, on the way from one point to another."""
+        began, end = self.seconds, self.seconds + seconds
+        while self.seconds < end:
+            self.seconds = min(end, *(self.seconds + every - (self.seconds - phase) % every
+                                      for every, phase in ((self.every, self.phase), (60, 40))))
+            share = (self.seconds - began) / seconds
+            if self.gps and self.seconds % self.every == self.phase:
+                self._send(*(a + (b - a) * share for a, b in zip(here, there, strict=True)))
+            self.state, self.tracking = refresh_with_timetable(
+                self.state, self.tracking, TIMETABLE, self.now, CAMPUS)
+            self.state, self.loads = refresh_load(self.state, self.tracking, self.loads, self.now)
+            self._look()
+            if self.seconds % 60 == 40:
+                self.door(0, 0)
+
+    def _point(self, place):
+        stop = CAMPUS.stops[self.road.path[place % (len(self.road.path) - 1)]]
+        return stop.lat, stop.lng
+
+    def stand(self, until):
+        """Wait here until the clock says ``until``; a number is that many seconds."""
+        lat, lng = self._point(self.place)
+        here = lat + self.off_pin / 111_195, lng
+        self._pass(until if isinstance(until, int) else _seconds(until) - self.seconds, here, here)
+        return self
+
+    def drive(self, to, by=None):
+        """Drive to position ``to`` of the path, past the stops between; there ``by`` that time, or at 30 km/h."""
+        hops = [(self._point(k), self._point(k + 1)) for k in range(self.place, to)]
+        metres = [distance_m(*a, *b) for a, b in hops]
+        whole = sum(metres) / 30 * 3.6 if by is None else _seconds(by) - self.seconds
+        for (here, there), length in zip(hops, metres, strict=True):
+            self._pass(whole * length / sum(metres), here, there)
+        self.place = to
+        return self
+
+    def door(self, on, off):
+        """The doors close: that many got on and off."""
+        if self.counter:
+            self.state, self.tracking, self.loads = receive_count(
+                self.state, self.tracking, self.loads, DoorCount(on, off, self.now, self.now), TIMETABLE, CAMPUS)
+            self._look()
+        return self
+
+    def tap(self, level):
+        """The driver taps how full the bus is."""
+        self.state, self.tracking, self.loads = receive_driver_tap(
+            self.state, self.tracking, self.loads, Tap(level, self.now, self.now), CAMPUS)
+        return self
+
+    def hears(self, **what):
+        """From now on: ``gps`` or ``counter`` is heard, or not; ``off_pin``; or it is at another ``place`` of the path."""
+        vars(self).update(what)
+        return self
+
+    @property
+    def left(self):
+        """What was reported: ``("klg", "0700-outbound", True, 12)``, the stop, the trip, full, and got on."""
+        assert all(facts.departed_at <= heard for heard, facts in self.reports)
+        return [(f.stop_id, f.departure_id.split("-", 2)[2], f.left_full, f.boarded) for _, f in self.reports]
+
+    @property
+    def trips(self):
+        return [report[:2] for report in self.left]
+
+    @property
+    def when(self):
+        return [f"{facts.departed_at:%H:%M:%S}" for _, facts in self.reports]
+
+
+def _seconds(clock):
+    minutes, _, seconds = clock.partition("/")
+    return 60 * parse_time(minutes) + int(seconds or 0)
+
+
+def _is_about(found, clock):
+    """Whether a time is that one, or one reading later: just after leaving the bus is still in the stop's circle."""
+    hours, minutes, seconds = map(int, found.split(":"))
+    return 0 <= 3600 * hours + 60 * minutes + seconds - _seconds(clock) <= 10
+
+
+def _out_on_the_seven_o_clock(run):
+    """Row 1 of the brief's table, from 6:45: KDOJ, KLG and KDSE with its doors, to KTF 1."""
+    run.stand("06:58").door(30, 0).stand("07:00").drive(1, "07:01").stand("07:01/30").door(12, 0).stand("07:01/40")
+    return run.drive(3).stand(20).door(3, 0).stand(10)
+
+
+# TC191, R2, R3: row 1: E1 leaves KDOJ at 7:00 with 30 on board, takes 12 at KLG and is full: 42 of 45. It drives past
+# KDSE (boys) and PKU, full. At KTF 1 ten get off. (The question to the driver comes with task 6.)
+def test_r3_r2_a_full_bus_that_drives_past():
+    run = _out_on_the_seven_o_clock(Run("06:45")).drive(5).stand(20).door(1, 10).stand(10).drive(6).stand(10)
+    trip = "0700-outbound"
+    assert run.left == [("kdoj", trip, False, 30), ("klg", trip, True, 12), ("kdse_boys", trip, True, 0),
+                        ("kdse", trip, True, 3), ("pku", trip, True, 0), ("ktf_1", trip, False, 1)]
+    assert run.reports[0][1].departure_id == "E1-20261221-0700-outbound"
+    assert _is_about(run.when[0], "07:00") and _is_about(run.when[1], "07:01/40")
+
+
+def _waiting(stop, people, clock, day="mon"):
+    """The Stop Agent's book for people on the way out who began to wait at one stop at one time."""
+    book = new_signal_book(stop, "E", OUT)
+    for token in "abcdefgh"[:people]:
+        book = add_initial_signal(book, token, _on(day, clock))
+    return book
+
+
+def _told(book, run):
+    """The book once it has heard of every departure from its stop."""
+    for _, facts in run.reports:
+        if (facts.stop_id, facts.direction) == (book.stop_id, book.direction):
+            book = record_departure(book, facts)
+    return book
+
+
+# TC191, R5: rows 2 and 3: six students wait at PKU when the full bus drives past: all six are still in the count, and
+# a tap is held against this trip. So too with no counter, when the driver taps "full" at KDSE. That the driver
+# is then asked whether he left people behind comes later (task 6).
+@pytest.mark.parametrize("has_counter", [True, False])
+def test_tc191_a_full_bus_drives_past_six_students(has_counter):
+    run = Run("06:45", has_counter=has_counter)
+    _out_on_the_seven_o_clock(run)
+    run = (run if has_counter else run.tap("full")).drive(5)
+    assert run.left[-1] == ("pku", "0700-outbound", True, 0)
+    book = _told(_waiting("pku", 6, "07:02"), run)
+    assert (waiting_count(book), len(book.departures)) == (6, 1)
+    book = apply_signal(book, "a", SignalType.STILL_WAITING, _on("mon", "07:06"))
+    assert left_behind_by_departure(book) == {"E1-20261221-0700-outbound": 1}
+
+
+# R3: row 4: E1 comes to KDOJ at 9:51 and parks 60 m from the pin, with readings up to 90 m from it, until 11:00: it
+# has left once, at 11:00, on the 11:00.
+def test_r3_parked_an_hour_away_from_the_pin():
+    run = Run("09:40", at=30).drive(34, "09:51").hears(off_pin=60, noise=12)
+    assert run.stand("11:00").left[4:] == []
+    run.drive(35)
+    assert (run.left[4:], run.when[4:]) == ([("kdoj", "1100-outbound", False, 0)], ["11:00:00"])
+
+
+# R3: row 5: out on the 7:00, round the Cluster, and home from T02 at 7:30: who gets on at T06 and T08 goes home, so they
+# are the 7:30's, though the bus is there before it.
+def test_r3_round_the_cluster():
+    run = Run("06:55").stand("07:00").drive(17, "07:24").stand(20)
+    for place in (18, 19, 20):
+        run.drive(place).stand(20)
+    run.stand("07:30").drive(21, "07:34").stand(20).drive(22).stand(20)
+    assert run.trips[-5:] == [("cluster_t02", "0700-outbound"), ("cluster_t06", "0730-return"),
+                              ("cluster_t08", "0730-return"), ("cluster_t02", "0730-return"), ("ktc_a", "0730-return")]
+    assert _is_about(run.when[-2], "07:30")
+
+
+# R3: rows 6 and 7: Friday. After E2's 12:15 no trip home comes next, so T06 and T08 get no report; E3's 12:30 is
+# followed by the 14:00 from T02.
+@pytest.mark.parametrize(("bus", "leaves", "expected"), [
+    ("E2", "12:15", []), ("E3", "12:30", [("cluster_t06", "1400-return"), ("cluster_t08", "1400-return")])])
+def test_r3_the_cluster_on_a_friday(bus, leaves, expected):
+    run = Run(leaves, bus, "fri").stand(60)
+    turn = run.road.path.index("cluster_t02")
+    for place in range(turn, turn + 4):
+        run.drive(place).stand(20)
+    left_t02 = run.trips.index(("cluster_t02", f"{leaves.replace(':', '')}-outbound"))
+    assert run.trips[left_t02 + 1:] == expected
+
+
+# R3: row 8: Saturday: E1 leaves K10, the turn, at 8:00: on the trip home.
+def test_r3_k10_on_a_saturday():
+    run = Run("07:50", day="sat", at=17).drive(18).stand("08:00").drive(19).stand(20)
+    assert run.road.path[18] == "kolej_10"
+    assert run.trips[-1] == ("kolej_10", "0800-return")
+
+
+# R3, R2: row 9: E1 drives empty from KDOJ at 15:33 to T02, for the 16:00 from there. On the way it is on no trip. It
+# leaves T02 with 20 people, and ORBIT knows within a minute.
+def test_r3_empty_to_t02_for_the_evening_trip():
+    run = Run("14:50", at=33).drive(34).hears(place=0).stand("15:33").drive(17).stand("15:59").door(20, 0).stand("16:00")
+    assert run.left == []
+    run.hears(place=20).drive(21, "16:03")
+    assert run.left == [("cluster_t02", "1600-return", False, 20)]
+    heard, facts = run.reports[0]
+    assert _on("mon", "16:00") <= facts.departed_at <= heard <= _on("mon", "16:01")
+
+
+# R3: row 10: E1's next trip from KDOJ is the 11:00: leaving at 10:20 it is empty; from 10:50 to 11:30 it is on that
+# trip; after that the 12:00 is nearer, and still too far away.
+@pytest.mark.parametrize(("leaves", "trips"), [
+    ("10:20", []), ("10:51", ["1100-outbound"]), ("11:29", ["1100-outbound"]), ("11:31", [])])
+def test_r3_which_trip_a_bus_leaves_kdoj_on(leaves, trips):
+    run = Run("10:10").stand(leaves).drive(1).stand(20)
+    assert [trip for stop, trip in run.trips if stop == "kdoj"] == trips
+
+
+# R3: row 11: the 7:00 leaves at 7:28 and is stuck at KLG until 7:58: still the 7:00.
+def test_r3_a_late_bus_keeps_its_trip():
+    run = Run("06:50").stand("07:28").drive(1).stand("07:58").drive(2)
+    assert run.trips == [("kdoj", "0700-outbound"), ("klg", "0700-outbound")]
+
+
+# R3: row 12: E5 drives past KLG, KDSE (boys) and KDSE without calling there: no report for them.
+def test_r3_e5_calls_at_kdoj_and_pku_only():
+    run = Run("07:30", "E5").stand("07:40").drive(4).stand(20).drive(5).stand(20)
+    assert run.trips == [("kdoj", "0740-outbound"), ("pku", "0740-outbound")]
+
+
+# R2: row 13: full from 42 of 45; and at 38 when the driver taps "full".
+@pytest.mark.parametrize(("people", "level", "full"), [(41, None, False), (42, None, True), (38, "full", True)])
+def test_r2_full_from_42(people, level, full):
+    run = Run("06:45").stand("06:59").door(people, 0)
+    run = (run.tap(level) if level else run).stand("07:00").drive(1).stand(20)
+    assert run.left == [("kdoj", "0700-outbound", full, people)]
+
+
+# R2, D1: row 14: with no counter the driver's tap at a stop is for that stop alone: full, don't know, not full.
+def test_r2_a_tap_is_for_the_stop_it_was_made_at():
+    run = Run("06:45", has_counter=False).stand("06:59").tap("full").stand("07:00").drive(1).stand(40).drive(5)
+    run = run.stand(20).tap("half").stand(20).drive(6).stand(20)
+    full = {stop: full for stop, _, full, _ in run.left}
+    assert [full[stop] for stop in ("kdoj", "klg", "ktf_1")] == [True, None, False]
+
+
+# R2: row 15: the counter says 0 at 6:58 and dies; 30 people get on. "Don't know", never "had room", also for the load.
+def test_r2_a_counter_that_died_just_before():
+    run = Run("06:45").stand("06:58").door(0, 0).hears(counter=False).stand("07:00").drive(1, "07:01").stand(5)
+    assert (run.left, run.state.load, run.state.left_full) == ([("kdoj", "0700-outbound", None, None)], None, None)
+
+
+# TC166, R3: row 16: no live position from 6:56 to 7:06 while the 7:00 leaves: nothing is reported, and the five students
+# waiting at KDOJ are still waiting. That the app then says live tracking is off comes later.
+def test_tc166_no_live_position_no_departure():
+    run = Run("06:45").stand("06:56").hears(gps=False).stand("07:00").drive(1, "07:01").stand(40)
+    run.drive(3, "07:05").stand("07:06").hears(gps=True).drive(5).stand(30).drive(6)
+    assert not {"kdoj", "klg", "kdse_boys", "kdse"} & {stop for stop, _ in run.trips}
+    assert waiting_count(_told(_waiting("kdoj", 5, "06:50"), run)) == 5
+
+
+# R3, R2: row 17: a reading every 15 seconds; the bus passes KTF 1 between two of them, on its way from PKU to KTF 2: KTF 1 is
+# reported with the time worked out from the travel times. Nobody got on.
+def test_r3_a_stop_passed_between_two_readings():
+    run = Run("06:45", every=15, phase=13).stand("07:00").drive(4).stand("07:06").drive(6, "07:06/40").stand(30)
+    passed = run.trips.index(("ktf_1", "0700-outbound"))
+    assert (run.left[passed][3], run.when[passed]) == (0, "07:06:20")
+
+
+# --- Where the door counter's sum starts (Block 3 task 5) ---
+
+def _comes_home(quiet_from=None, no_gps_from=None):
+    """E1 on its way home on the 9:30: 20 people on board, counted since KDOJ at 9:00; at KDOJ at 9:51."""
+    run = Run("08:50", at=33).drive(34).hears(place=0).stand("08:59").door(20, 0).stand("09:00")
+    run.drive(1, "09:03").hears(gps=no_gps_from is None).drive(17, "09:25").drive(20).stand("09:30")
+    if quiet_from:
+        run.drive(28, quiet_from).hears(counter=False)
+    return run.drive(34, "09:51")
+
+
+# R2: rows 1 and 2: ORBIT sees the bus come to KDOJ at 9:51. When it hears the counter within 3 minutes the sum starts at 0;
+# when it first hears it at 9:57, some may have got on uncounted.
+@pytest.mark.parametrize(("wakes", "loads"), [("09:51", (0, 25)), ("09:53", (0, 25)), ("09:57", (None, None))])
+def test_r2_the_bus_is_seen_coming_to_kdoj(wakes, loads):
+    run = Run("09:40", at=30).hears(counter=False).drive(34, "09:51").stand(wakes).hears(counter=True).door(0, 20)
+    assert run.stand(60).state.load == loads[0]
+    assert run.stand("10:55").door(25, 0).stand(60).state.load == loads[1]
+
+
+# R2: row 3: ORBIT starts again at 10:58 with 15 people on board whom nobody counts any more; 20 more get on.
+def test_r2_orbit_starts_again_at_kdoj():
+    assert Run("10:58").stand(30).door(20, 0).stand(30).state.load is None
+
+
+# R2: rows 4 and 5: in the morning the bus is empty until its first trip, at 7:00: a counter that wakes before that starts
+# at 0, one that wakes at 7:01 doesn't.
+@pytest.mark.parametrize(("wakes", "load"), [("06:50", 30), ("07:01", None)])
+def test_r2_the_first_trip_of_the_day(wakes, load):
+    run = Run("06:45").hears(counter=False).stand(wakes).hears(counter=True)
+    assert run.stand(60).door(30, 0).stand(10).state.load == load
+
+
+# R2: rows 6 and 7: no GPS from 9:04 to 9:58, so nobody sees the bus come home. The counter kept talking: the sum goes on, 20
+# off and 25 on. If it was quiet from 9:40 as well, nobody knows what happened at the doors.
+@pytest.mark.parametrize(("quiet_from", "load"), [(None, 25), ("09:40", None)])
+def test_r2_no_gps_on_the_way_to_kdoj(quiet_from, load):
+    run = _comes_home(quiet_from, no_gps_from="09:03").stand(20).door(0, 20).stand("09:58")
+    run.hears(gps=True, counter=True).stand("10:55").door(25, 0).stand(60)
+    assert run.state.load == load
+
+
+# R2: row 8: the bus is switched off while it waits at KDOJ, GPS and counter: that is one stay, and the sum goes on.
+def test_r2_switched_off_while_it_waits_at_kdoj():
+    run = _comes_home().stand(20).door(0, 20).stand("09:55").hears(gps=False, counter=False).stand("10:50")
+    assert run.hears(gps=True, counter=True).stand("10:55").door(25, 0).stand(60).state.load == 25
+
+
+# --- A whole day (Block 3 task 5) ---
+
+def _whole_day(bus, day, seed):
+    """One bus's whole day by the real timetable, on the real road, with 10 m of GPS error: 25 to 36 km/h, it stands at
+    3 stops in 5 and drives past the rest, and comes home or drives empty between its trips. Gives the drive as ORBIT
+    saw it, and what really happened: ``(stop, trip, when it left, got on, full)``."""
+    dice = random.Random(seed)
+    legs = [leg for leg in TIMETABLE.on(day) if leg.bus_id == bus]
+    run = Run("06:40", bus, day, noise=10, seed=seed)
+    path, end, truth, load = run.road.path, len(run.road.path) - 1, [], 0
+
+    def go(to):
+        run.drive(to, _clock(run.seconds + _metres(run.road, run.place, to) / dice.uniform(7, 10)))
+
+    def leave(trip, seconds, on=0, off=0):
+        nonlocal load
+        off, on = min(off, load), min(on, 45 - load + min(off, load))
+        load += on - off
+        run.stand(seconds - 5)
+        if on or off:
+            run.door(on, off)
+        run.stand(5)
+        note(trip, on)
+
+    def note(trip, on=0):
+        if trip and path[run.place % end] in run.road.calls_at:
+            truth.append((path[run.place % end], trip, run.seconds, on, load >= 42))
+
+    def trip_of(leg):
+        return f"{leg.at // 60:02}{leg.at % 60:02}-{leg.direction}"
+
+    for number, leg in enumerate(legs):
+        before = legs[number - 1] if number else None
+        start = leg.start + end * (run.place > leg.start) if run.place % end != leg.start else run.place
+        round_the_cluster = before is not None and before.direction == OUT and 0 < start - run.place <= 2
+        while run.place < start:                # empty to the trip's start; or from T08 to T02, on the trip home already
+            if round_the_cluster:
+                leave(trip_of(leg), 30, dice.choice([0, 5, 15]), 45)
+            elif load:
+                leave(None, 60, 0, load)
+            go(run.place + 1)
+        waits = max(30, int(60 * leg.at + dice.uniform(0, 60) - run.seconds))
+        leave(trip_of(leg), waits, dice.choice([5, 20, 40]), 45 if leg.start in (0, end) else 0)
+        last = run.place + leg.end - leg.start
+        after = legs[number + 1] if number + 1 < len(legs) else None
+        while run.place < last:
+            go(run.place + 1)
+            if run.place == last:
+                break
+            trip = trip_of(leg)
+            if run.road.direction(run.place % end) != leg.direction:
+                trip = trip_of(after) if after and after.start > run.place % end else None
+            if path[run.place % end] in run.road.calls_at and dice.random() < 0.6:
+                leave(trip, dice.randrange(20, 45), dice.choice([0, 3, 8, 15]) if trip else 0, dice.choice([0, 2, 5]))
+            else:
+                note(trip)
+        run.hears(place=run.place % end)
+    return run.stand(300), truth
+
+
+def _metres(road, start, to):
+    stops = [CAMPUS.stops[road.path[k % (len(road.path) - 1)]] for k in range(start, to + 1)]
+    return sum(distance_m(a.lat, a.lng, b.lat, b.lng) for a, b in pairwise(stops))
+
+
+def _clock(seconds):
+    return f"{int(seconds) // 3600:02}:{int(seconds) // 60 % 60:02}/{int(seconds) % 60}"
+
+
+# R3, R2: a whole day on the real road and timetable, compared with what the bus really did: every departure is found,
+# once, in order, on the right trip, none is made up, and how many got on and whether it was full are right. E1's
+# Monday has 19 trips; E3's Friday the long wait round the prayers; E1's Saturday turns at K10.
+@pytest.mark.parametrize(("bus", "day"), [("E1", "mon"), ("E3", "fri"), ("E1", "sat")])
+def test_r3_r2_a_whole_day(bus, day):
+    run, truth = _whole_day(bus, day, seed=1)
+    assert run.left == [(stop, trip, full, on) for stop, trip, _, on, full in truth]
+    late = [(heard - run.midnight).total_seconds() - left for (heard, _), (_, _, left, _, _) in zip(run.reports, truth, strict=True)]
+    off_by = [(facts.departed_at - run.midnight).total_seconds() - left
+              for (_, facts), (_, _, left, _, _) in zip(run.reports, truth, strict=True)]
+    assert min(late) > 0 and max(late) <= 180
+    assert -15 <= min(off_by) and max(off_by) <= 15
